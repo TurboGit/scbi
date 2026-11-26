@@ -1,0 +1,121 @@
+# GitLab CI for the SCBI Python driver (src/scbi).
+#
+# The same commands are documented in README-DEVOPS.md (local use with uv):
+# the tools come from the extras of pyproject.toml (dev, lint, type).
+#
+# Jobs (single stage, run in parallel):
+#   tests            pytest unit tests + regression drivers - must pass
+#   lint             ruff check - allowed to fail (existing findings)
+#   static-analysis  ty check - allowed to fail (existing findings)
+#
+# The test matrix is generated dynamically as a child pipeline.
+#
+# For internal usage, define the following variables in the gitlab configuration:
+# PIP_INDEX_URL: pip server address
+# PIP_TRUSTED_HOST: to allow pip to install from custom server
+# CI_PYTHON_IMAGE_BASE: internal Docker base Python image path
+
+stages:
+  - generate
+  - check
+
+generate-test-matrix:
+  stage: generate
+
+  image: $CI_PYTHON_IMAGE_BASE:3.14
+
+  script:
+    - |
+      {
+        echo "stages:"
+        echo "  - test"
+        echo
+
+        for version in 3.9 3.10 3.11 3.12 3.13 3.14
+        do
+          job="tests-py$(echo "$version" | tr -d '.')"
+
+          cat <<EOF
+      ${job}:
+        stage: test
+
+        variables:
+          SHELL: /bin/bash
+
+        image: ${CI_PYTHON_IMAGE_BASE}:${version}
+
+        before_script:
+          - which bash || true
+          - apt-get -o Acquire::Check-Valid-Until=false update --allow-releaseinfo-change
+          - apt-get install -y -qq --no-install-recommends git subversion mercurial rsync lsb-release cmake zip
+          - rm -rf /var/lib/apt/lists/*
+          - python -m pip install --no-cache-dir uv
+          - python --version
+          - uv --version
+
+        script:
+          - uv sync --extra dev
+          - >
+            uv run --extra dev
+            pytest -q -p no:cacheprovider -n auto
+            --junitxml=tests/junit.xml
+            tests/unit tests/drivers
+
+        artifacts:
+          when: always
+          reports:
+            junit: tests/junit.xml
+
+      EOF
+
+        done
+      } > generated-tests.yml
+
+    - echo "Generated pipeline:"
+    - cat generated-tests.yml
+
+  artifacts:
+    paths:
+      - generated-tests.yml
+
+tests:
+  stage: check
+
+  trigger:
+    include:
+      - artifact: generated-tests.yml
+        job: generate-test-matrix
+
+    strategy: depend
+
+lint:
+  stage: check
+
+  image: $CI_PYTHON_IMAGE_BASE:3.14
+
+  before_script:
+    - apt-get -o Acquire::Check-Valid-Until=false update --allow-releaseinfo-change
+    - python -m pip install --no-cache-dir uv
+    - uv --version
+
+  script:
+    - uv sync --extra lint
+    - uv run --extra lint ruff check .
+
+  allow_failure: true
+
+static-analysis:
+  stage: check
+
+  image: $CI_PYTHON_IMAGE_BASE:3.14
+
+  before_script:
+    - apt-get -o Acquire::Check-Valid-Until=false update --allow-releaseinfo-change
+    - python -m pip install --no-cache-dir uv
+    - uv --version
+
+  script:
+    - uv sync --extra type
+    - uv run --extra type ty check
+
+  allow_failure: true

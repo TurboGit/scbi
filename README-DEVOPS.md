@@ -82,6 +82,12 @@ sections of `pyproject.toml`):
 uv run --extra type ty check
 ```
 
+## CI (GitLab)
+
+`.gitlab-ci.yml` runs the same commands in GitLab CI: `tests` (unit + 
+regression drivers, JUnit report) must pass, while `lint` and `static-analysis`
+are allowed to fail until the existing findings are fixed.
+
 ## Generated files
 
 The tools above (and `uv sync`) create local artefacts that must not be
