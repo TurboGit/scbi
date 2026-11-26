@@ -3,6 +3,7 @@ in src/scbi, except in the migration tools (Bash plug-ins and environment
 files converted once) and the two cases running user code by the user's
 choice (the user's $SHELL of scbi shell, a script without #! line run by
 /bin/sh as execvp does)."""
+from __future__ import annotations
 
 import ast
 from pathlib import Path
