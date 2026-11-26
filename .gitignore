@@ -26,3 +26,7 @@ tests/scbi
 __pycache__/
 *.egg-info/
 .pytest_cache/
+.venv/
+.ruff_cache/
+build/
+.cache/

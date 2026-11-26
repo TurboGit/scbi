@@ -1,0 +1,96 @@
+# DevOps: tests, lint, static analysis
+
+The Python environment and the dev tools are managed with
+[uv](https://docs.astral.sh/uv/). The tools are declared as extras in
+`pyproject.toml`:
+
+| Extra  | Tools              | Used for       |
+|--------|--------------------|----------------|
+| `dev`  | pytest, pytest-xdist | tests         |
+| `lint` | ruff               | lint / format  |
+| `type` | ty                 | static analysis |
+
+Run the commands from the directory containing `pyproject.toml`.
+
+## Setup
+
+Install the environment once (creates `.venv/` and keeps `uv.lock`
+up to date):
+
+```bash
+uv sync --extra dev --extra lint --extra type
+```
+
+`uv run` re-syncs the environment automatically before each command,
+so this step is only needed to warm up the environment.
+
+## Tests (pytest)
+
+Unit tests (`tests/unit`, the `testpaths` of `pyproject.toml`):
+
+```bash
+uv run --extra dev pytest
+```
+
+The regression test suite (`tests/drivers/testNNN.py`, in parallel with
+pytest-xdist):
+
+```bash
+uv run --extra dev pytest -n auto tests/drivers
+```
+
+One driver only:
+
+```bash
+uv run --extra dev pytest tests/drivers/test001.py
+```
+
+With a JUnit XML report (`tests/junit.xml`, ignored by git):
+
+```bash
+uv run --extra dev pytest -n auto --junitxml=tests/junit.xml tests/drivers
+```
+
+## Lint (ruff)
+
+Check (rules in `ruff.toml`):
+
+```bash
+uv run --extra lint ruff check .
+```
+
+Apply the safe automatic fixes:
+
+```bash
+uv run --extra lint ruff check . --fix
+```
+
+Format (`[format]` section of `ruff.toml`); `--check` only reports the
+files that would be changed:
+
+```bash
+uv run --extra lint ruff format --check .
+uv run --extra lint ruff format
+```
+
+## Static analysis (ty)
+
+Type check `src/` and `tests/` (configuration in the `[tool.ty.*]`
+sections of `pyproject.toml`):
+
+```bash
+uv run --extra type ty check
+```
+
+## Generated files
+
+The tools above (and `uv sync`) create local artefacts that must not be
+committed; they are listed in `.gitignore`:
+
+- `.venv/` — the uv virtual environment
+- `.ruff_cache/` — ruff's cache
+- `build/` — setuptools build output
+- `.cache/` — driver plan cache
+- `__pycache__/`, `.pytest_cache/`, `tests/junit.xml` (tests)
+
+`uv.lock` is the environment lock file: keep it tracked.
