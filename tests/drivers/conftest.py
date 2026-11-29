@@ -2,9 +2,11 @@
 ``t`` (tests/harness.py) gives each driver its own test root; the checks
 which failed are reported when the driver ends."""
 
+import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -14,12 +16,58 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harness import Driver, make_root  # noqa: E402
 
 
+#  the built-in local binary store of the user (scbi.binstore.stores):
+#  the drivers keep HOME, a run using it by mistake would fill it
+USER_STORE = Path(os.environ.get("HOME", "/nonexistent")) / ".cache" / "scbi" / "binaries"
+
+
+def _leaked_entries(since: float, roots: tuple[str, ...]) -> list[Path]:
+    """The JSON of the entries of the user's local store written since
+    ``since`` by a build of a test root (their origin sandbox in it); the
+    builds of the user, concurrent, are not touched."""
+    out = []
+    if not USER_STORE.is_dir():
+        return out
+    for path in USER_STORE.glob("*/*/*.json"):
+        try:
+            if path.stat().st_mtime < since:
+                continue
+            origin = json.loads(path.read_text()).get("origin", {})
+        except (OSError, ValueError):
+            continue
+        if any(str(v).startswith(roots) for v in origin.values()):
+            out.append(path)
+    return out
+
+
+def _remove_entry(json_path: Path) -> None:
+    key = json_path.name[:-len(".json")]
+    module_dir = json_path.parent
+    json_path.unlink(missing_ok=True)
+    for f in module_dir.glob(f"{key}.*"):
+        f.unlink(missing_ok=True)
+    for d in (module_dir, module_dir.parent):
+        try:
+            d.rmdir()
+        except OSError:
+            break
+
+
 @pytest.fixture
 def t(request, tmp_path) -> Driver:
     root = tmp_path / "tests"
     root.mkdir()
     make_root(root)
-    return Driver(root, str(request.path))
+    start = time.time() - 1
+    yield Driver(root, str(request.path))
+    #  a driver must not write to the user's local binary store: the
+    #  entries removed, the driver failed
+    leaked = _leaked_entries(start, (str(tmp_path), os.path.realpath(tmp_path)))
+    for path in leaked:
+        _remove_entry(path)
+    if leaked:
+        pytest.fail(f"entries written to the user's binary store {USER_STORE} (removed): "
+                    + ", ".join(f"{p.parent.name}/{p.name[:16]}" for p in leaked), pytrace=False)
 
 
 def pytest_configure(config):

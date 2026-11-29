@@ -108,7 +108,7 @@ XEOF''')
     t.grep('trigger: from binary store')
 
     # another environment (a variable of the environment file): no match
-    t.sh('printf "vars:\\n  OPT_FLAGS: -O3\\n" > scripts.d/.env-bs.yaml')
+    t.sh('printf "inherit: [stores]\\nvars:\\n  OPT_FLAGS: -O3\\n" > scripts.d/.env-bs.yaml')
     t.runs('./scbi -d -e bs --build-dir=$ROOTDIR/.root/d relo')
     t.ngrep('from binary store')
 
