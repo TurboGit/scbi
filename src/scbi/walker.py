@@ -196,7 +196,10 @@ class Walker:
 
             if with_meta == "true" and is_meta == "true":
                 nxl = nextl if self.d.get("DO_DEPS") == "yes-direct" else level
-                amode = self.aggregate_mode(modref)
+                #  false when not an aggregate: the Bash driver left it
+                #  empty (a typo), the arguments were then shifted and
+                #  appended to the ones of the callback
+                amode = self.aggregate_mode(modref) or "false"
                 if recurse([[cbname, with_meta, with_deps, with_ext, depth, nxl, depends_kind,
                              dmodule, module, *words(amode), *rest]
                             for dmodule in words(mods)]) != 0:

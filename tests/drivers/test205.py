@@ -236,3 +236,14 @@ lib1:#v1.2
     t.sh('sed -i "s/license: MIT/license: GPL-2.0-only/" scripts.d/lib1.yaml')
     t.runs('./scbi lib1')
     t.grep('no build needed')
+
+    # a module of a meta-module (not an aggregate) depending on an OS
+    # package: the package is not taken as a module (it was given as
+    # <pkg>/<level>:true)
+    t.sh('printf "plugin: fzmeta\\nmodules:\\n  - fzmod\\n" > scripts.d/fzmeta.yaml;'
+         ' printf "plugin: fzmod\\ndepends:\\n  - os@-make\\n" > scripts.d/fzmod.yaml')
+    t.runs('./scbi show --freeze fzmeta')
+    t.grep('^fzmod$')
+    t.grep('^fzmeta$')
+    t.grep('^#   make')
+    t.ngrep('^make')
