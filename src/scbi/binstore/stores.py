@@ -1,16 +1,14 @@
 """The binary stores: an ordered list of stores, each a URL with a mode
 (rw, the default, or ro).
 
-The list, the first set of:
+Not used by default: only with --binary-store (ini key ``binary-store =
+yes``), or --binary-store:pull to only read them. The stores then are:
 
-- SCBI_BINARY_STORE: the URLs separated by blanks, ``ro:<url>`` read-only;
-  ``no``: no store;
-- the ``binary-stores`` key of the environment file;
-- SCBI_CACHE_DIR (the former build cache);
-- ``file://$HOME/.cache/scbi/binaries``.
+- the ``binary-stores`` key of the environment file, when defined (an
+  empty list: no store);
+- otherwise the built-in local store ``file://$HOME/.cache/scbi/binaries``.
 
-For a run: --binary-store=<url> adds a store first, --binary-store:pull
-reads only, --binary-store:no uses none.
+--binary-store:no uses none (over an ini key, for example).
 
 A store gives the files of its entries by path (``<target>/<module>/
 <key>.json``...): ``get`` (copy to a local file), ``put``, ``list`` and
@@ -530,26 +528,17 @@ def is_async(driver, url: str, setting: str = "") -> bool:
 
 def configured(driver) -> list[tuple[str, str, str]]:
     """The (url, mode, async) of the stores of the run (async: yes, no or
-    "" for the default of the scheme)."""
-    value = driver.get("SCBI_BINARY_STORE")
+    "" for the default of the scheme): none unless --binary-store (or
+    :pull); then the binary-stores of the environment file, or the
+    built-in local store."""
     run = driver.get("DO_BINARY_STORE")
-    if run == "no" or value == "no":
+    if run not in ("yes", "pull"):
         return []
-    items: list[tuple[str, str, str]] = []
-    if value:
-        for item in words(value):
-            items.append((item[len("ro:"):], "ro", "") if item.startswith("ro:") else (item, "rw", ""))
-    elif getattr(driver.envfile, "binary_stores", None) is not None:
-        items = [(*x, "")[:3] for x in driver.envfile.binary_stores]
+    defined = getattr(driver.envfile, "binary_stores", None)
+    if defined is not None:
+        items = [(*x, "")[:3] for x in defined]
     else:
-        old = driver.get("SCBI_CACHE_DIR")
-        if old == "no":
-            items = []
-        else:
-            items = [(f"file://{old}" if old else default_url(driver), "rw", "")]
-    extra = driver.get("BINARY_STORE_URL")
-    if extra:
-        items.insert(0, (extra, "rw", ""))
+        items = [(default_url(driver), "rw", "")]
     return [(url, "ro" if run == "pull" else mode, a) for url, mode, a in items]
 
 

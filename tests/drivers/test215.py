@@ -11,7 +11,7 @@ def test(t):
     # options of a built-in transport), ssh:// and sftp://
 
     t.set('S', '$ROOTDIR/.root/stores')
-    t.unset('SCBI_BINARY_STORE')
+    t.binary_store_on()
     t.sh('''cat > scripts.d/bsmod.yaml <<'XEOF'
 plugin: bsmod
 
@@ -150,7 +150,7 @@ XEOF''')
          f'exec {shutil.which("sftp")} -q -b - -D {SFTP_SERVER}\n'
          'XEOF\n'
          'chmod +x $ROOTDIR/.root/bin/sftp')
-    t.set('SCBI_BINARY_STORE', 'sftp://host$S/sftp')
+    t.binary_stores('sftp://host$S/sftp')
     t.runs('./scbi --build-dir=$ROOTDIR/.root/i bsmod')
     t.runs(count('$S/sftp'))
     t.clean_diff("""\

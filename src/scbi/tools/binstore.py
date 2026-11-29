@@ -28,6 +28,8 @@ SCBI-BINARY-STORE {version}
 {argv0} binary-store [options] [plug-in...]
 
    -h | --help             this help message
+      | --binary-store:pull|:no  the stores read only, or none (the stores
+                           are used by this sub-command without --binary-store)
       | --show-key         binary keys of the modules and the stores having them
       | --list             entries of the stores (of the modules given)
       | --explain          what differs between the last build and the entries
@@ -43,7 +45,7 @@ SCBI-BINARY-STORE {version}
 
 def main(driver, args: list[str]) -> int:
     proc = subprocess.run(["getopt", "-o", "", "-l", "show-key,list,explain,gc,rm,max-size:,older-than:,dry-run,"
-                           "pending,push,daemon,retry-failed",
+                           "pending,push,daemon,retry-failed,binary-store,binary-store:pull,binary-store:no",
                            "--", *args],
                           capture_output=True, text=True, env=driver.base_env())
     if proc.returncode != 0:
@@ -52,6 +54,10 @@ def main(driver, args: list[str]) -> int:
         return 1
     action = ""
     opts: dict[str, str] = {}
+    #  the stores are used by the sub-command (as with --binary-store),
+    #  unless --binary-store:pull or :no
+    if driver.get("DO_BINARY_STORE") not in ("pull", "no"):
+        driver.set("DO_BINARY_STORE", "yes")
     parsed = shlex.split(proc.stdout)
     i = 0
     while i < len(parsed):
@@ -60,6 +66,10 @@ def main(driver, args: list[str]) -> int:
             action = a[2:]
         elif a in ("--daemon", "--retry-failed"):
             opts[a[2:]] = "yes"
+        elif a == "--binary-store":
+            driver.set("DO_BINARY_STORE", "yes")
+        elif a in ("--binary-store:pull", "--binary-store:no"):
+            driver.set("DO_BINARY_STORE", a.split(":", 1)[1])
         elif a in ("--max-size", "--older-than"):
             opts[a[2:]] = parsed[i + 1] if i + 1 < len(parsed) else ""
             i += 1
@@ -73,6 +83,12 @@ def main(driver, args: list[str]) -> int:
     if driver.get("DO_HELP") == "yes" or not action:
         print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
         return 0
+    if action in ("list", "gc", "rm", "explain"):
+        from scbi.binstore import stores
+
+        if not stores.stores(driver):
+            print("no binary store (binary-stores in the environment file, or the local one)")
+            return 0
     if action == "list":
         return list_entries(driver)
     if action == "gc":

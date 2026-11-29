@@ -3,8 +3,8 @@ def test(t):
     # done by an uploader in the background; --pending, --push, the
     # failed writes, async: no
 
-    t.unset('SCBI_BINARY_STORE')
     t.unset('SCBI_BINARY_STORE_ASYNC')
+    t.binary_store_on()
     t.set('SCBI_BINARY_STORE_PUSH_GRACE', '0')
     t.set('SCBI_BINARY_STORE_PUSH_ATTEMPTS', '1')
     t.set('S', '$ROOTDIR/.root/stores')

@@ -317,8 +317,6 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 	\end{description}
 	It can be used in the hooks of the plug-ins (values, environment actions and commands). The function \code{module-dir} gives the same values (\seeref{yaml-functions}).
 
-	\item[SCBI\_BINARY\_STORE] The binary stores: the URLs separated by blanks, \code{ro:<url>} read-only, \code{no} for no store (\seeref{binary-store}). Default is \file{file://\$HOME/.cache/scbi/binaries}. \code{SCBI\_CACHE\_DIR}, the directory of the former build cache, is read as a store when \code{SCBI\_BINARY\_STORE} is not set.
-
 	\item[SCBI\_BINARY\_STORE\_CURL\_OPTIONS] Options of \code{curl} for the binary stores \code{http://} and \code{https://} (\seeref{binary-store}).
 
 	\item[SCBI\_BINARY\_STORE\_SSH\_OPTIONS] Options of \code{ssh} and \code{sftp} for the binary stores \code{ssh://} and \code{sftp://}, e.g. \code{-i \textasciitilde/.ssh/scbi} (\seeref{binary-store}).
@@ -828,9 +826,9 @@ The following options are supported:
 
 	\item[\ddash{}parallel{[}=<k>{]}] \index{parallel build}Builds up to \code{k} modules at the same time (default 2), each by a process of the driver; needs \ddash{}deps (\seeref{parallel}). The ini key \code{parallel} (\code{yes} or a number) sets it too.
 
-	\item[\ddash{}binary-store=<url>] \index{binary store}A binary store for the run, before the other ones (\seeref{binary-store}).
+	\item[\ddash{}binary-store] \index{binary store}Uses the binary stores for the run: the \code{binary-stores} of the environment file, or, when it defines none, the built-in local store \file{file://\$HOME/.cache/scbi/binaries}. The stores are read and written: a module to build is looked up in them (in order, the first hit installed), and a module built is written to the writable ones (\code{rw}, not the \code{ro} ones), in the background for the asynchronous ones (\seeref{binary-store-async}). Without this option (or \ddash{}binary-store:pull, or the ini key \code{binary-store}) no store is used, even when the environment file defines \code{binary-stores} (\seeref{binary-store}).
 
-	\item[\ddash{}binary-store:{[}pull|no{]}] The binary stores are only read (\code{pull}), or not used (\code{no}), for the run. The ini key \code{binary-store} sets the stores (as \code{SCBI\_BINARY\_STORE}), or \code{pull} or \code{no}.
+	\item[\ddash{}binary-store:{[}pull|no{]}] \code{pull}: uses the stores as \ddash{}binary-store, but only reads them (a module to build is installed from a store having it, nothing is written). \code{no}: uses no store (over the ini key \code{binary-store}, for example).
 
 	\item[\ddash{}safe] Safe mode: when a module is built, its previous build directory is removed first, so that an old configuration or old build artifacts cannot interfere with the new build.
 
@@ -862,7 +860,7 @@ The following keys are supported in the ini files:
 	\item \code{deps}: \code{yes} for \ddash{}deps;
 	\item \code{check-deps}: \code{yes}, \code{error} or \code{trace}, as \ddash{}check-deps;
 	\item \code{parallel}: \code{yes} or the number of modules, as \ddash{}parallel;
-	\item \code{binary-store}: the binary stores (as \code{SCBI\_BINARY\_STORE}), or \code{pull} or \code{no} as \ddash{}binary-store;
+	\item \code{binary-store}: \code{yes} (as \ddash{}binary-store: the binary stores used), \code{pull} or \code{no} (as \ddash{}binary-store:pull and \ddash{}binary-store:no);
 	\item \code{modules}: the modules to build, as on the command line;
 	\item \code{enable}: the features to enable (comma or blank separated);
 	\item \code{options}: other options, as on the command line;
@@ -2732,8 +2730,10 @@ The file is read once when the driver starts. All its keys are optional:
 	a list of URLs or of \code{\{url: <url>, mode: rw|ro, async: yes|no\}}
 	(\code{async}: the writes done in the background, by default for all
 	the schemes but \code{file}, \seeref{binary-store-async}), the URLs
-	expanded as the \code{vars}. \code{SCBI\_BINARY\_STORE}, when set,
-	is used instead.
+	expanded as the \code{vars}; each store is read and written by
+	default (\code{mode: rw}). They are used only with \ddash{}binary-store
+	(the environment file can be shared: each user, each run chooses);
+	an empty list is no store.
 	\item[binary-store-transports] The transports of the binary stores, by
 	URL scheme: the functions \code{get}, \code{put}, \code{list},
 	\code{delete} and, for a built-in scheme, \code{options}
@@ -2847,15 +2847,15 @@ A module whose build is in a binary store is installed from it instead of being 
 
 \subsubsection{The stores}
 
-The stores are an ordered list, each a URL with a mode (\code{rw} or \code{ro}). It is the first set of:
+The binary stores are an advanced feature, off by default: without \ddash{}binary-store (or \ddash{}binary-store:pull, or the ini key \code{binary-store}), no store is used and the modules are built as usual, whatever the environment file says. The environment file can then be shared by a team, each user choosing at each run (a machine without network, for example). The stores are an ordered list, each a URL with a mode (\code{rw}, read and written, the default; or \code{ro}, only read). With \ddash{}binary-store they are:
 \begin{itemize}
-	\item \code{SCBI\_BINARY\_STORE} (or the ini key \code{binary-store}): URLs separated by blanks, a URL prefixed with \code{ro:} being read-only; \code{no} disables the stores;
-	\item the \code{binary-stores} key of the environment file (\seeref{env-files});
-	\item \code{SCBI\_CACHE\_DIR}, the directory of the former build cache;
-	\item \file{file://\$HOME/.cache/scbi/binaries}: the builds of the user are reused from one sandbox to another without any setting.
+	\item the \code{binary-stores} of the environment file (\seeref{env-files}), in order (an empty list: no store);
+	\item when the environment file does not define \code{binary-stores}, the built-in local store \file{file://\$HOME/.cache/scbi/binaries}: the builds of the user are reused from one sandbox to another.
 \end{itemize}
 
-For a team, in the environment file:
+To use the stores at each run, set the ini key \code{binary-store = yes} (\seeref{inifile}); \ddash{}binary-store:no then disables them for a run.
+
+For a team:
 
 \begin{lstlisting}[language={yaml}]
 binary-stores:
@@ -2864,7 +2864,7 @@ binary-stores:
   - {url: https://ci.example.org/scbi, mode: ro}
 \end{lstlisting}
 
-For a run, \ddash{}binary-store=<url> adds a store before the others, \ddash{}binary-store:pull only reads the stores and \ddash{}binary-store:no uses none.
+With \ddash{}binary-store these stores are read and written; \ddash{}binary-store:pull only reads them; \ddash{}binary-store:no uses none.
 
 The transports of the stores:
 \begin{description}
@@ -2896,7 +2896,7 @@ binary-stores:
 \begin{itemize}
 	\item An entry to write (its tarball, its metadata and signature, the stores to write) is queued in \file{\$SCBI\_BDIR/.binstore-spool}, and the module reports \code{binary store <url>: queued}.
 	\item An uploader is started in the background, one per sandbox (\code{scbi binary-store \ddash{}push \ddash{}daemon}, with the environment file, build and plug-ins directories of the run: the transports of the environment file are the same). It goes on after the end of the run, and ends when there is nothing left to write. Its messages (each entry written, with its size and duration) are in \file{\$SCBI\_LOGS/<day>/binary-store-push.log}.
-	\item A write failing is attempted again later (after 30 seconds, 2 and 10 minutes), \code{SCBI\_BINARY\_STORE\_PUSH\_ATTEMPTS} times in all; then it is set aside as failed, and reported by each run. A run starts the uploader for the writes a previous one left (the machine stopped, for example), and reports the writes still pending at its end.
+	\item A write failing is attempted again later (after 30 seconds, 2 and 10 minutes), \code{SCBI\_BINARY\_STORE\_PUSH\_ATTEMPTS} times in all; then it is set aside as failed, and reported by each run. A run using the stores (\ddash{}binary-store) starts the uploader for the writes a previous one left (the machine stopped, for example; a run without the stores does not use the network), and reports the writes still pending at its end.
 	\item \code{scbi binary-store \ddash{}pending} lists the writes queued, being done and failed; \code{scbi binary-store \ddash{}push} does them in the foreground (after the uploader running), \ddash{}retry-failed the failed ones too (\seeref{binary-store-tool}).
 	\item \code{SCBI\_BINARY\_STORE\_MAX\_SIZE} does not reduce an asynchronous store while writes are pending.
 \end{itemize}
@@ -3235,6 +3235,8 @@ The following options are supported:
 
 \begin{description}[font=\texttt]
 	\item[-h | \ddash{}help] Displays the usage and the options.
+
+	\item[\ddash{}binary-store:{[}pull|no{]}] The sub-command uses the stores (the \code{binary-stores} of the environment file, or the built-in local store) without \ddash{}binary-store; \code{pull}: only reads them, \code{no}: none.
 
 	\item[\ddash{}show-key {[}modules{]}] For each module of the build and its dependencies, the binary keys recorded by its last build (relocatable, and bound to the sandbox) and the stores having them.
 

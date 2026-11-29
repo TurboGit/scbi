@@ -3,7 +3,7 @@ def test(t):
     # signature of the entries
 
     t.set('S', '$ROOTDIR/.root/store')
-    t.set('SCBI_BINARY_STORE', 'file://$S')
+    t.binary_stores('file://$S')
     t.set('E', '$S/x86_64-linux-gnu')
     # three modules installing 300 KB of incompressible data
     t.sh('''for m in gm1 gm2 gm3; do
@@ -71,6 +71,7 @@ done''')
 
     # the signature of the metadata (environment file)
     t.sh('''cat > scripts.d/.env-sig.yaml <<'XEOF'
+inherit: [stores]
 functions:
   binary-store-sign:
     params: [FILE, SIG]
@@ -79,7 +80,7 @@ functions:
     params: [FILE, SIG]
     run: sh -c 'test "$(sha256sum "$0" | cut -c1-64)" = "$(cat "$1")"' $FILE $SIG
 XEOF''')
-    t.set('SCBI_BINARY_STORE', 'file://$ROOTDIR/.root/signed')
+    t.binary_stores('file://$ROOTDIR/.root/signed')
     t.runs('./scbi -e sig --build-dir=$ROOTDIR/.root/a gm1')
     t.runs('ls $ROOTDIR/.root/signed/x86_64-linux-gnu/gm1 | grep -c "json.sig$"')
     t.clean_diff("""\
@@ -93,7 +94,7 @@ XEOF''')
     t.grep('signature not valid')
     t.ngrep('trigger: from binary store')
     # an entry not signed (the first store): not used when verified
-    t.set('SCBI_BINARY_STORE', 'file://$S')
+    t.binary_stores('file://$S')
     t.runs('./scbi -e sig --build-dir=$ROOTDIR/.root/d gm2')
     t.grep('not signed')
     t.ngrep('trigger: from binary store')

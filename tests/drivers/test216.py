@@ -4,7 +4,7 @@ def test(t):
     # depending on it is shared; the native variant itself is not stored
 
     t.set('S', '$ROOTDIR/.root/stores')
-    t.set('SCBI_BINARY_STORE', 'file://$S/a')
+    t.binary_stores('file://$S/a')
 
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b1 lib3:#v1.2')
     t.runs('ls $ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native/binary-key')
@@ -26,10 +26,10 @@ lib3
     # a sandbox built before the binary store: the key of the native
     # variant (up to date) is recorded at the next run, lib3 is then
     # written to the store at its next build
-    t.set('SCBI_BINARY_STORE', 'no')
+    t.binary_stores()
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b3 lib3:#v1.2')
     t.nruns('ls $ROOTDIR/.root/b3/inhnat/x86_64-linux-gnu-native/binary-key')
-    t.set('SCBI_BINARY_STORE', 'file://$S/c')
+    t.binary_stores('file://$S/c')
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b3 lib3:#v1.2')
     t.runs('ls $ROOTDIR/.root/b3/inhnat/x86_64-linux-gnu-native/binary-key')
     t.runs('ls $ROOTDIR/.root/b3/lib3/x86_64-linux-gnu-default/binary-key')

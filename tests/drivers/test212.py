@@ -18,16 +18,58 @@ XEOF''')
     def count(store):
         return f'ls {store}/x86_64-linux-gnu/bsmod 2>/dev/null | grep -c json || true'
 
-    # the team store only
-    t.set('SCBI_BINARY_STORE', 'file://$S/team')
-    t.runs('./scbi --build-dir=$ROOTDIR/.root/a bsmod')
+    # no store by default
+    t.runs('./scbi --build-dir=$ROOTDIR/.root/n bsmod')
+    t.ngrep('binary store')
+
+    # --binary-store, no binary-stores: the built-in local store (in the
+    # home directory)
+    t.set('HOME', '$ROOTDIR/.root/home')
+    t.runs('./scbi --binary-store --build-dir=$ROOTDIR/.root/l bsmod')
+    t.runs(count('$HOME/.cache/scbi/binaries'))
+    t.clean_diff("""\
+1
+""")
+    t.runs('./scbi --binary-store --build-dir=$ROOTDIR/.root/m bsmod')
+    t.grep('trigger: from binary store file://.*/home/.cache/scbi/binaries')
+    # the ini key binary-store = yes, as --binary-store
+    t.sh('printf "binary-store = yes\\n" > bs.ini')
+    t.set('SCBI_INI_FILE', '$ROOTDIR/bs.ini')
+    t.runs('./scbi --build-dir=$ROOTDIR/.root/o bsmod')
+    t.grep('trigger: from binary store file://.*/home/.cache/scbi/binaries')
+    #  --binary-store:no over the ini key
+    t.runs('./scbi --binary-store:no --build-dir=$ROOTDIR/.root/o2 bsmod')
+    t.ngrep('binary store')
+    t.unset('SCBI_INI_FILE')
+    # the sub-command uses the stores without --binary-store
+    t.runs('./scbi binary-store --list bsmod')
+    t.grep('^file://.*/home/.cache/scbi/binaries (rw):')
+    t.grep('bsmod .* relocatable')
+
+    # binary-stores defined in the environment file: not used without
+    # --binary-store (an environment shared, a machine without network)
+    t.binary_stores('file://$S/team')
+    t.binary_store_on(False)
+    t.runs('./scbi --build-dir=$ROOTDIR/.root/a0 bsmod')
+    t.ngrep('binary store')
+    t.runs(count('$S/team'))
+    t.clean_diff("""\
+0
+""")
+    # with --binary-store: these stores, not the local one
+    t.runs('./scbi --binary-store --build-dir=$ROOTDIR/.root/a bsmod')
     t.runs(count('$S/team'))
     t.clean_diff("""\
 1
 """)
+    t.runs('ls $HOME/.cache/scbi/binaries/x86_64-linux-gnu/bsmod | grep -c json')
+    t.clean_diff("""\
+1
+""")
+    t.binary_store_on()
 
     # a local store first: the hit in the team store is copied into it
-    t.sh('export SCBI_BINARY_STORE="file://$S/local file://$S/team"')
+    t.binary_stores('file://$S/local', 'file://$S/team')
     t.runs('./scbi --build-dir=$ROOTDIR/.root/b bsmod')
     t.grep('trigger: from binary store file://.*/team')
     t.runs(count('$S/local'))
@@ -36,8 +78,8 @@ XEOF''')
 """)
 
     # a read-only store, --binary-store:pull: not written
-    t.sh('printf "vars:\\n  OPT_FLAGS: -O1\\n" > scripts.d/.env-o1.yaml')
-    t.sh('export SCBI_BINARY_STORE="file://$S/local ro:file://$S/ro"')
+    t.sh('printf "inherit: [stores]\\nvars:\\n  OPT_FLAGS: -O1\\n" > scripts.d/.env-o1.yaml')
+    t.binary_stores('file://$S/local', {'url': 'file://$S/ro', 'mode': 'ro'})
     t.runs('./scbi -e o1 --build-dir=$ROOTDIR/.root/c bsmod')
     t.runs(count('$S/ro'))
     t.clean_diff("""\
@@ -47,24 +89,23 @@ XEOF''')
     t.clean_diff("""\
 2
 """)
-    t.set('SCBI_BINARY_STORE', 'file://$S/pull')
+    t.binary_stores('file://$S/pull')
     t.runs('./scbi --binary-store:pull --build-dir=$ROOTDIR/.root/d bsmod')
     t.runs(count('$S/pull'))
     t.clean_diff("""\
 0
 """)
 
-    # --binary-store=<url>: a store first for the run; :no: none
-    t.runs('./scbi --binary-store=file://$S/extra --build-dir=$ROOTDIR/.root/e bsmod')
-    t.runs(count('$S/extra'))
-    t.clean_diff("""\
-1
-""")
-    t.runs('./scbi --binary-store:no --binary-store=file://$S/extra --build-dir=$ROOTDIR/.root/f bsmod')
+    # --binary-store:no: none
+    t.runs('./scbi --binary-store:no --build-dir=$ROOTDIR/.root/f bsmod')
+    t.ngrep('from binary store')
+
+    # an empty binary-stores: none, even with --binary-store
+    t.sh('printf "binary-stores: []\\n" > scripts.d/.env-none.yaml')
+    t.runs('./scbi -e none --binary-store --build-dir=$ROOTDIR/.root/g0 bsmod')
     t.ngrep('from binary store')
 
     # the stores and the transport of the environment file
-    t.unset('SCBI_BINARY_STORE')
     t.sh('''cat > scripts.d/.env-cp.yaml <<'XEOF'
 binary-stores:
   - cp://$SCBI_ROOT/stores/cp
@@ -116,7 +157,7 @@ XEOF''')
     t.sh('PORT=$(python3 -c "import socket; s=socket.socket(); s.bind((\\"127.0.0.1\\", 0)); print(s.getsockname()[1])");'
          ' (cd $S/team && exec timeout 120 python3 -m http.server --bind 127.0.0.1 $PORT > /dev/null 2>&1) & echo $! > http.pid;'
          ' echo $PORT > http.port; for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:$PORT/ && break; sleep 0.1; done')
-    t.sh('export SCBI_BINARY_STORE=ro:http://127.0.0.1:$(cat http.port)')
+    t.binary_stores({'url': 'http://127.0.0.1:$(cat http.port)', 'mode': 'ro'})
     t.runs('./scbi --build-dir=$ROOTDIR/.root/j bsmod')
     t.grep('trigger: from binary store http://127.0.0.1:')
     t.runs('./scbi binary-store --list bsmod')

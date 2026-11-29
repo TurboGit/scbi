@@ -437,3 +437,30 @@ def test_uploader_lock(tmp_path):
     finally:
         uploader._unlock(held)
     assert not uploader.is_running(d)
+
+
+def test_configured_stores():
+    from types import SimpleNamespace
+
+    from scbi.binstore import stores
+
+    def conf(defined=None, **values):
+        d = FakeDriver(HOME="/h", **values)
+        d.envfile = SimpleNamespace(binary_stores=defined)
+        return stores.configured(d)
+
+    local = ("file:///h/.cache/scbi/binaries", "rw", "")
+    team = [("file:///t", "rw", ""), ("ssh://h/s", "ro", "yes")]
+    #  none without --binary-store, binary-stores defined or not
+    assert conf() == [] and conf(team) == []
+    #  --binary-store: the binary-stores of the environment file, or the
+    #  built-in local store
+    assert conf(team, DO_BINARY_STORE="yes") == team
+    assert conf(DO_BINARY_STORE="yes") == [local]
+    assert conf([], DO_BINARY_STORE="yes") == []
+    #  pull: used, read only; no: none
+    assert conf(DO_BINARY_STORE="pull") == [(local[0], "ro", "")]
+    assert conf(team, DO_BINARY_STORE="pull") == [("file:///t", "ro", ""), ("ssh://h/s", "ro", "yes")]
+    assert conf(team, DO_BINARY_STORE="no") == []
+    #  the former variables are not read
+    assert conf(DO_BINARY_STORE="yes", SCBI_BINARY_STORE="file:///x", SCBI_CACHE_DIR="/c") == [local]

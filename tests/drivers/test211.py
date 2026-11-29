@@ -3,7 +3,7 @@ def test(t):
     # paths relocated
 
     t.set('BS', '$ROOTDIR/.root/.binaries')
-    t.set('SCBI_BINARY_STORE', 'file://$BS')
+    t.binary_stores('file://$BS')
     t.set('A', '$ROOTDIR/.root/builds')
     t.set('B', '$ROOTDIR/.root/b')
     t.set('C', '$ROOTDIR/.root/builds-a-much-longer-sandbox-path')

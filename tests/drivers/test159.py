@@ -1,6 +1,6 @@
 def test(t):
     #  the binary store: a file store of the driver
-    t.set("SCBI_BINARY_STORE", "file://$ROOTDIR/.root/.binaries")
+    t.binary_stores("file://$ROOTDIR/.root/.binaries")
 
     t.runs('./scbi --deps mod-meta')
 

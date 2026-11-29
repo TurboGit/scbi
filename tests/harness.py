@@ -35,6 +35,7 @@ from __future__ import annotations
 import difflib
 import inspect
 import io
+import json
 import os
 import re
 import shutil
@@ -112,7 +113,7 @@ def base_env(root: Path) -> dict[str, str]:
         "ROOTDIR": str(root), "TESTREPOS": f"{sroot}/repos",
         "SCBI_TESTSUITE": "yes", "SCBI_ROOT": sroot, "SCBI_ARCHIVES": f"{sroot}/.archives",
         "SCBI_PATCH": f"{sroot}/.patches", "SCBI_GIT_REPO": f"{sroot}/git", "SCBI_SVN_REPO": "",
-        "SCBI_HG_REPO": "", "TODAY": "", "SCBI_EMAIL_NOTIFICATION": "no", "SCBI_CACHE_DIR": "no", "SCBI_BINARY_STORE": "no",
+        "SCBI_HG_REPO": "", "TODAY": "", "SCBI_EMAIL_NOTIFICATION": "no",
         "SCBI_BINARY_STORE_ASYNC": "no",
     })
     return env
@@ -206,6 +207,37 @@ class Driver:
     def set(self, name: str, word: str = "", export: bool = True) -> None:
         """``NAME=word`` (all variables are given to the commands)."""
         self.env[name] = self.value(word)
+
+    def binary_store_on(self, on: bool = True) -> None:
+        """The binary stores used by the runs (as --binary-store: the ini
+        key ``binary-store = yes`` of an ini file of the test), or not."""
+        if not on:
+            self.env.pop("SCBI_INI_FILE", None)
+            return
+        ini = self.root / ".binary-store.ini"
+        ini.write_text("binary-store = yes\n")
+        self.env["SCBI_INI_FILE"] = str(ini)
+
+    def binary_stores(self, *entries) -> None:
+        """The ``binary-stores`` of the test, in ``scripts.d/.env-stores.yaml``
+        inherited by the default environment file (``.env.yaml``, written
+        when missing; another environment file of the test has them with
+        ``inherit: [stores]``), and the stores used (binary_store_on): each
+        entry a URL or a mapping (url, mode, async), the strings expanded
+        as Bash words; none without entries."""
+        sdir = self.root / "scripts.d"
+        if not (sdir / ".env.yaml").exists():
+            (sdir / ".env.yaml").write_text("inherit: [stores]\n")
+        lines = []
+        for e in entries:
+            if isinstance(e, str):
+                e = self.value(e)
+            else:
+                e = {k: self.value(v) if isinstance(v, str) else v for k, v in e.items()}
+            lines.append(f"  - {json.dumps(e)}")
+        (sdir / ".env-stores.yaml").write_text("binary-stores:\n" + "".join(x + "\n" for x in lines)
+                                              if lines else "binary-stores: []\n")
+        self.binary_store_on()
 
     def unset(self, *names: str) -> None:
         for n in names:
