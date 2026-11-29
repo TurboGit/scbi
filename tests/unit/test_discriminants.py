@@ -1,9 +1,15 @@
 
+import platform
+
+import scbi.discriminants as discriminants
 from scbi.discriminants import (
     HostInfo,
     LsbInfo,
+    _parse_os_release,
     forced_discriminants,
     get_distrib,
+    lsb_from_os_release,
+    read_os_release,
     setup_discriminants,
 )
 
@@ -59,6 +65,74 @@ def test_cross():
 def test_forced():
     assert forced_discriminants("deb", "10.1", "10") == ["10", "10.1", "deb"]
     assert forced_discriminants("", "", "") == ["default"] * 3
+
+
+OS_RELEASE = {
+    "debian12": """PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+VERSION="12 (bookworm)"
+VERSION_CODENAME=bookworm
+ID=debian
+""",
+    "debian-sid": """PRETTY_NAME="Debian GNU/Linux forky/sid"
+NAME="Debian GNU/Linux"
+VERSION_CODENAME=forky
+ID=debian
+""",
+    "ubuntu": """# Ubuntu
+PRETTY_NAME="Ubuntu 22.04.3 LTS"
+NAME="Ubuntu"
+VERSION_ID="22.04"
+VERSION_CODENAME=jammy
+ID=ubuntu
+ID_LIKE=debian
+""",
+    "redhat": """NAME="Red Hat Enterprise Linux"
+VERSION="9.2 (Plow)"
+ID="rhel"
+VERSION_ID="9.2"
+PRETTY_NAME='Red Hat Enterprise Linux 9.2 (Plow)'
+""",
+}
+
+
+def lsb_of(name):
+    return lsb_from_os_release(_parse_os_release(OS_RELEASE[name]))
+
+
+def test_parse_os_release():
+    osr = _parse_os_release(
+        '# comment\n\nA="x y"\nB=\'q "z"\'\nC=plain\nD="a\\"b"\nbroken\n'
+    )
+    assert osr == {"A": "x y", "B": 'q "z"', "C": "plain", "D": 'a"b'}
+
+
+def test_lsb_from_os_release():
+    assert lsb_of("debian12") == HOSTS["debian12"]
+    assert lsb_of("ubuntu") == HOSTS["ubuntu"]
+    assert lsb_of("debian-sid") == lsb("Debian GNU/Linux forky/sid", "n/a", "Debian", "forky")
+    assert lsb_of("redhat") == lsb("Red Hat Enterprise Linux 9.2 (Plow)", "9.2", "Rhel", "n/a")
+    assert lsb_from_os_release({"ID": "arch", "NAME": "Arch"}) == lsb("n/a", "n/a", "Arch", "n/a")
+    assert lsb_from_os_release({}) == lsb("n/a", "n/a", "n/a", "n/a")
+
+
+def test_redhat_from_os_release():
+    info = setup_discriminants(HostInfo(lsb_of("redhat"), "x86_64", "mybox", ""), "h", "h")
+    assert info.name == "rhl" and info.version == "9.2" and info.major_version == "9"
+    assert {"red", "hat", "enterprise", "rhel", "9.2", "9", "plow"} <= info.as_set()
+
+
+def test_read_os_release_fallback(monkeypatch, tmp_path):
+    expected = read_os_release()
+    monkeypatch.delattr(platform, "freedesktop_os_release", raising=False)
+    assert read_os_release() == expected
+    f = tmp_path / "os-release"
+    f.write_text(OS_RELEASE["ubuntu"])
+    monkeypatch.setattr(discriminants, "OS_RELEASE_FILES", (str(tmp_path / "none"), str(f)))
+    assert read_os_release()["VERSION_CODENAME"] == "jammy"
+    monkeypatch.setattr(discriminants, "OS_RELEASE_FILES", (str(tmp_path / "none"),))
+    assert read_os_release() == {}
 
 
 FAKE_TOOLS = r"""

@@ -11,7 +11,8 @@ from __future__ import annotations
 import os
 import platform
 import re
-import subprocess
+import shlex
+import socket
 from dataclasses import dataclass
 
 OS_NAMES = ("deb", "ubt", "cos", "rhl", "fed", "win", "mingw")
@@ -19,7 +20,10 @@ OS_NAMES = ("deb", "ubt", "cos", "rhl", "fed", "win", "mingw")
 
 @dataclass
 class LsbInfo:
-    """Raw output lines of ``lsb_release -d / -r / -i / -c``."""
+    """Lines as printed by ``lsb_release -d / -r / -i / -c``.
+
+    Built from os-release (see `lsb_from_os_release`).
+    """
 
     description: str = ""  # "Description:\tDebian GNU/Linux 12 (bookworm)"
     release: str = ""  # "Release:\t12"
@@ -126,11 +130,69 @@ def forced_discriminants(os_name: str, os_version: str, os_major: str) -> list[s
     return [os_major or "default", os_version or "default", os_name or "default"]
 
 
-def _run(cmd: list[str]) -> str:
+OS_RELEASE_FILES = ("/etc/os-release", "/usr/lib/os-release")
+
+
+def _parse_os_release(text: str) -> dict[str, str]:
+    """Parse an os-release file (``KEY=value``, shell quoting)."""
+    info: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        try:
+            words = shlex.split(value)
+        except ValueError:
+            continue
+        info[key] = " ".join(words)
+    return info
+
+
+def read_os_release() -> dict[str, str]:
+    """The os-release information of the machine, {} if not found."""
+    stdlib = getattr(platform, "freedesktop_os_release", None)
+    if stdlib is not None:
+        try:
+            return dict(stdlib())
+        except OSError:
+            return {}
+    # Python 3.9 (no platform.freedesktop_os_release): remove when the
+    # support of 3.9 is dropped.
+    for path in OS_RELEASE_FILES:
+        try:
+            with open(path, encoding="utf-8") as f:
+                return _parse_os_release(f.read())
+        except OSError:
+            continue
+    return {}
+
+
+def lsb_from_os_release(osr: dict[str, str]) -> LsbInfo:
+    """The ``lsb_release`` output computed as by lsb-release-minimal."""
+    oid = osr.get("ID", "")
+    oid = oid[:1].upper() + oid[1:]
+    name = osr.get("NAME")
+    if name is not None and name.lower() == oid.lower():
+        oid = name
+    return LsbInfo(
+        description=f"Description:\t{osr.get('PRETTY_NAME') or 'n/a'}",
+        release=f"Release:\t{osr.get('VERSION_ID') or 'n/a'}",
+        distributor=f"Distributor ID:\t{oid or 'n/a'}",
+        codename=f"Codename:\t{osr.get('VERSION_CODENAME') or 'n/a'}",
+    )
+
+
+def _hostnames() -> tuple[str, str]:
+    """Short host name and domain (``hostname --short`` / ``--domain``)."""
+    host = socket.gethostname()
+    short = host.split(".", 1)[0]
     try:
-        return subprocess.run(cmd, capture_output=True, text=True).stdout.rstrip("\n")
-    except OSError:
-        return ""
+        fqdn = socket.getaddrinfo(host, None, flags=socket.AI_CANONNAME)[0][3]
+    except (OSError, IndexError):
+        fqdn = host
+    domain = fqdn.split(".", 1)[1] if "." in fqdn else ""
+    return short, domain
 
 
 def probe_host() -> HostInfo:
@@ -139,17 +201,13 @@ def probe_host() -> HostInfo:
     is_windows = bool(re.search(r"Cygwin|Msys", uname))
     lsb = LsbInfo()
     if not is_windows:
-        lsb = LsbInfo(
-            description=_run(["lsb_release", "-d"]),
-            release=_run(["lsb_release", "-r"]),
-            distributor=_run(["lsb_release", "-i"]),
-            codename=_run(["lsb_release", "-c"]),
-        )
+        lsb = lsb_from_os_release(read_os_release())
+    short, domain = _hostnames()
     return HostInfo(
         lsb=lsb,
         machine=platform.machine(),
-        hostname_short=_run(["hostname", "--short"]),
-        domain=_run(["hostname", "--domain"]),
+        hostname_short=short,
+        domain=domain,
         is_windows=is_windows,
         mingw_prefix=os.environ.get("MINGW_PREFIX", ""),
     )
