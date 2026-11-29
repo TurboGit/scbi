@@ -156,6 +156,18 @@ command language.
   and the environment of the dependencies. Reformatting a plug-in,
   reordering its keys, its variables, its functions or its dependencies,
   or changing its own `env` hook no longer triggers a rebuild.
+- **`purge@` and `force@`**: a module of the command line (or of the
+  `modules` of an ini file) prefixed with `purge@` is purged before its
+  build, with `force@` built even when up to date, the other modules
+  being left alone: `scbi --deps force@c-gmp c-mpfr`. All the variants
+  of the module, or the one given (`purge@c-gmp/shared`); also when the
+  module is reached as a dependency; both prefixes together in any order
+  (`purge@force@c-gmp`). With `--purge:only` only the `purge@` modules
+  are purged, none built. A `force@` module keeps its build id when
+  nothing changed (the modules depending on it are not rebuilt) and is
+  not looked up in the binary stores. The prefixes are for the command
+  line only: in a dependency or a build plan they are an error (also
+  reported by `scbi lint`).
 - **Binary store** (replaces the build cache): a module whose build is in
   a store is installed from it instead of built, its paths relocated to
   the sandbox; otherwise its installation is written to the writable
