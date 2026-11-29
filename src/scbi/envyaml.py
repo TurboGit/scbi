@@ -18,6 +18,7 @@ All its keys are optional::
     binary-stores:               # the binary stores (scbi.binstore)
       - file://$HOME/.cache/scbi/binaries
       - {url: https://ci.example.org/scbi, mode: ro}
+      - {url: ssh://server/scbi, async: yes}
     binary-store-transports:     # the transports of the stores, by scheme
       s3: {get: {params: [URL, PATH, DEST], run: ...}, put: ...}
       https: {options: --cacert $SCBI_ENV_DIR/ca.pem}
@@ -107,8 +108,8 @@ class EnvFile:
     path: Path | None = None
     settings: dict[str, str] = field(default_factory=dict)
     passthrough: tuple[str, ...] = ()
-    #  the binary stores: (url, mode)
-    binary_stores: list[tuple[str, str]] | None = None
+    #  the binary stores: (url, mode, async: yes, no or "" for the default)
+    binary_stores: list[tuple[str, str, str]] | None = None
     #  scheme -> {operation: Function, "options": str}
     transports: dict[str, dict[str, object]] = field(default_factory=dict)
     #  name -> (params, Function)
@@ -249,24 +250,33 @@ def read(path: Path, variables: dict[str, str], _stack: tuple[Path, ...] = ()) -
     return env
 
 
-def _binary_stores(path: Path, items, values: dict[str, str]) -> list[tuple[str, str]]:
-    """binary-stores: a list of URLs or of {url, mode} (mode rw or ro), the
+def _binary_stores(path: Path, items, values: dict[str, str]) -> list[tuple[str, str, str]]:
+    """binary-stores: a list of URLs or of {url, mode, async} (mode rw or
+    ro; async yes or no, the default of the scheme when not given), the
     URLs expanded as the settings."""
     if items is None:
         return []
     if not isinstance(items, list):
-        raise EnvFileError(f"{path}: binary-stores must be a list of URLs or of {{url, mode}}")
+        raise EnvFileError(f"{path}: binary-stores must be a list of URLs or of {{url, mode, async}}")
     out = []
     for item in items:
+        asynchronous = ""
         if isinstance(item, str):
             url, mode = item, "rw"
-        elif isinstance(item, dict) and isinstance(item.get("url"), str) and set(item) <= {"url", "mode"}:
+        elif isinstance(item, dict) and isinstance(item.get("url"), str) and \
+                set(item) <= {"url", "mode", "async"}:
             url, mode = item["url"], str(item.get("mode", "rw"))
+            if "async" in item:
+                value = item["async"]
+                asynchronous = {True: "yes", False: "no"}.get(value, str(value)) \
+                    if isinstance(value, bool) else str(value)
+                if asynchronous not in ("yes", "no"):
+                    raise EnvFileError(f"{path}: binary-stores: {url}: async {value!r} is not yes or no")
         else:
-            raise EnvFileError(f"{path}: binary-stores: {item!r}: a URL or {{url, mode}} is expected")
+            raise EnvFileError(f"{path}: binary-stores: {item!r}: a URL or {{url, mode, async}} is expected")
         if mode not in ("rw", "ro"):
             raise EnvFileError(f"{path}: binary-stores: {url}: mode {mode!r} is not rw or ro")
-        out.append((_expand(path, url, values), mode))
+        out.append((_expand(path, url, values), mode, asynchronous))
     return out
 
 

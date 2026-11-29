@@ -12,6 +12,7 @@ relocated, under Kb otherwise.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -267,23 +268,12 @@ class Session:
                              self.variant, self.ref, tarball, extra, roots)
         self._put(targets, meta, tarball)
 
-    def _better(self, store, meta: dict) -> bool:
-        """Whether to write the entry to the store: not there yet, or there
-        with a shorter origin path (the entry relocatable to the most
-        sandboxes is kept: a path is relocated in a binary file only to a
-        path not longer)."""
-        target = self.d.get("SCBI_TARGET")
-        path = os.path.join(self._workdir(), "existing.json")
-        try:
-            if not store.get(entry_path(target, self.module, f"{meta['key']}.json"), path):
-                return True
-            with open(path) as f:
-                old = json.load(f)
-        except (OSError, ValueError, stores.StoreError):
-            return True
-        return meta["kind"] == "relocatable" and _origin_length(meta) > _origin_length(old)
-
     def _put(self, targets, meta: dict, tarball: str) -> None:
+        """Writes an entry to the writable stores: at once to the
+        synchronous ones, queued for the asynchronous ones
+        (scbi.binstore.uploader)."""
+        from scbi.binstore import uploader
+
         target = self.d.get("SCBI_TARGET")
         k = meta["key"]
         jpath = os.path.join(self._workdir(), f"put-{k}.json")
@@ -298,19 +288,58 @@ class Session:
             if sign(jpath, sig) != 0 or not os.path.isfile(sig):
                 self.b.ilog(self.module, "warning: binary store: binary-store-sign failed, not written")
                 return
+        files = {"tarball": tarball, "json": jpath, "sig": sig}
+        queued = []
         for store in targets:
             if not store.writable:
                 continue
-            if not self._better(store, meta):
+            if getattr(store, "async_", False):
+                queued.append(store.url)
                 continue
             try:
-                #  the tarball first: an entry is complete when its JSON is there
-                store.put(tarball, entry_path(target, self.module, f"{k}.tar.{meta['tarball']['compression']}"))
-                if sig:
-                    store.put(sig, entry_path(target, self.module, f"{k}.json.sig"))
-                store.put(jpath, entry_path(target, self.module, f"{k}.json"))
+                if better(self.d, store, target, self.module, meta, self._workdir()):
+                    put_entry(store, target, self.module, meta, files)
             except stores.StoreError as e:
                 self.b.ilog(self.module, f"warning: binary store: {e}")
+        if not queued:
+            return
+        try:
+            uploader.enqueue(self.d, self.module, meta, tarball, jpath, sig, queued)
+        except OSError as e:
+            self.b.ilog(self.module, f"warning: binary store: {e}, not queued")
+            return
+        for url in queued:
+            self.b.ilog(self.module, f"binary store {url}: queued")
+        uploader.ensure_running(self.d)
+
+
+def better(driver, store, target: str, module: str, meta: dict, workdir: str) -> bool:
+    """Whether to write the entry to the store: not there yet, or there
+    with a shorter origin path (the entry relocatable to the most
+    sandboxes is kept: a path is relocated in a binary file only to a path
+    not longer)."""
+    path = os.path.join(workdir, f"existing-{os.getpid()}.json")
+    try:
+        if not store.get(entry_path(target, module, f"{meta['key']}.json"), path):
+            return True
+        with open(path) as f:
+            old = json.load(f)
+    except (OSError, ValueError, stores.StoreError):
+        return True
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+    return meta["kind"] == "relocatable" and _origin_length(meta) > _origin_length(old)
+
+
+def put_entry(store, target: str, module: str, meta: dict, files: dict[str, str]) -> None:
+    """Writes the files of an entry (tarball, json, sig) to a store: the
+    tarball first, an entry is complete when its JSON is there."""
+    k = meta["key"]
+    store.put(files["tarball"], entry_path(target, module, f"{k}.tar.{meta['tarball']['compression']}"))
+    if files.get("sig"):
+        store.put(files["sig"], entry_path(target, module, f"{k}.json.sig"))
+    store.put(files["json"], entry_path(target, module, f"{k}.json"))
 
 
 def _origin_length(meta: dict) -> int:

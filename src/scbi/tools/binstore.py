@@ -35,11 +35,15 @@ SCBI-BINARY-STORE {version}
       | --max-size=<S>     with --gc: the size of a store (500M, 20G...)
       | --older-than=<D>   with --gc: entries not used for D days (or 12h, 4w)
       | --rm               remove the entries of the keys given
-      | --dry-run          with --gc and --rm: display, do not remove"""
+      | --dry-run          with --gc and --rm: display, do not remove
+      | --pending          the writes queued for the asynchronous stores
+      | --push             do the queued writes now (waits for the uploader)
+      | --retry-failed     with --push: the failed writes queued again"""
 
 
 def main(driver, args: list[str]) -> int:
-    proc = subprocess.run(["getopt", "-o", "", "-l", "show-key,list,explain,gc,rm,max-size:,older-than:,dry-run",
+    proc = subprocess.run(["getopt", "-o", "", "-l", "show-key,list,explain,gc,rm,max-size:,older-than:,dry-run,"
+                           "pending,push,daemon,retry-failed",
                            "--", *args],
                           capture_output=True, text=True, env=driver.base_env())
     if proc.returncode != 0:
@@ -52,8 +56,10 @@ def main(driver, args: list[str]) -> int:
     i = 0
     while i < len(parsed):
         a = parsed[i]
-        if a in ("--show-key", "--list", "--explain", "--gc", "--rm"):
+        if a in ("--show-key", "--list", "--explain", "--gc", "--rm", "--pending", "--push"):
             action = a[2:]
+        elif a in ("--daemon", "--retry-failed"):
+            opts[a[2:]] = "yes"
         elif a in ("--max-size", "--older-than"):
             opts[a[2:]] = parsed[i + 1] if i + 1 < len(parsed) else ""
             i += 1
@@ -75,6 +81,10 @@ def main(driver, args: list[str]) -> int:
         return remove_keys(driver, opts)
     if action == "explain":
         return explain(driver)
+    if action == "pending":
+        return list_pending(driver)
+    if action == "push":
+        return push(driver, opts)
     return show_keys(driver)
 
 
@@ -299,3 +309,46 @@ def show_keys(driver) -> int:
                      if _has(s, flow.entry_path(target, node.module, f"{k}.json"))]
             print(f"  {kind:<11} {k}  {', '.join(where) if where else 'not in a store'}")
     return 0
+
+
+def list_pending(driver) -> int:
+    """The writes queued for the asynchronous stores."""
+    import time
+
+    from scbi.binstore import uploader
+
+    entries = uploader.pending(driver)
+    now = time.time()
+    for state, label in (("inflight", "being written"), ("new", "queued"), ("failed", "failed")):
+        for entry, job in entries[state]:
+            age = int(now - job.get("created", now))
+            line = (f"{job.get('module', '?')} {job.get('key', '?')[:16]} {label}: {' '.join(job.get('urls', []))}"
+                    f" ({job.get('size', 0) // 1024} KiB, {age // 60} min ago")
+            if job.get("attempts"):
+                line += f", {job['attempts']} attempt(s): {job.get('error', '')}"
+            print(line + ")")
+    if not any(entries.values()):
+        print("no write queued")
+    elif uploader.is_running(driver):
+        print("the uploader is running")
+    return 0
+
+
+def push(driver, opts: dict[str, str]) -> int:
+    """The queued writes done: in the foreground (after the uploader
+    running), or as the uploader (--daemon)."""
+    from scbi.binstore import uploader
+
+    if opts.get("retry-failed") == "yes":
+        n = uploader.retry_failed(driver)
+        if n:
+            print(f"{n} failed write(s) queued again")
+    daemon = opts.get("daemon") == "yes"
+    if not daemon and uploader.is_running(driver):
+        print("waiting for the uploader running...", flush=True)
+    status = uploader.drain(driver, daemon=daemon)
+    if not daemon:
+        entries = uploader.pending(driver)
+        left = len(entries["new"]) + len(entries["failed"])
+        print(f"{left} write(s) left (scbi binary-store --pending)" if left else "no write left")
+    return status

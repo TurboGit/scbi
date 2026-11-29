@@ -1085,6 +1085,7 @@ class Driver:
 
         bdir = Path(self.get("SCBI_BDIR"))
         bdir.mkdir(parents=True, exist_ok=True)
+        self.binary_store_spool("start")
 
         from scbi.build import Builder
 
@@ -1126,12 +1127,38 @@ class Driver:
             from scbi.binstore import gc
 
             gc.auto(self)
+        self.binary_store_spool("end")
 
         if self.get("DO_STANDALONE") == "yes":
             from scbi.standalone import Standalone
 
             Standalone(builder).create(self.modules)
         return 0
+
+    def binary_store_spool(self, when: str) -> None:
+        """The writes queued for the asynchronous binary stores
+        (scbi.binstore.uploader): at the start of a run the uploader
+        started for the ones a previous run left, the failed ones
+        reported; at the end, the ones pending reported."""
+        from scbi import parallel
+        from scbi.binstore import uploader
+
+        if parallel.is_worker(self) or self.get("DRY_RUN") == "yes":
+            return
+        try:
+            entries = uploader.pending(self)
+        except OSError:
+            return
+        if when == "start" and entries["new"]:
+            uploader.ensure_running(self)
+        failed = len(entries["failed"])
+        if failed:
+            self.log.ilog("build", f"warning: binary store: {failed} write(s) failed"
+                                   " (scbi binary-store --pending, --push --retry-failed)")
+        left = len(entries["new"]) + len(entries["inflight"])
+        if when == "end" and left:
+            self.log.ilog("build", f"binary store: {left} write(s) pending, in the background"
+                                   " (scbi binary-store --pending)")
 
     # -------------------------------------------------------- purge@ force@
 

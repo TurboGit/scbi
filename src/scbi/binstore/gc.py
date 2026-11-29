@@ -130,8 +130,14 @@ def auto(driver) -> None:
     except ValueError as e:
         driver.log.ilog("build", f"warning: SCBI_BINARY_STORE_MAX_SIZE: {e}")
         return
+    from scbi.binstore import uploader
+
+    busy = uploader.has_pending(driver)
     for store in stores.stores(driver):
         if not store.writable:
+            continue
+        if busy and getattr(store, "async_", False):
+            #  not while entries are being written to it
             continue
         try:
             removed, _ = collect(store, max_size=max_size)

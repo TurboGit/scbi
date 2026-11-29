@@ -72,6 +72,8 @@ class Store:
     def __init__(self, url: str, mode: str = "rw"):
         self.url = url
         self.mode = mode
+        #  written in the background (scbi.binstore.uploader)
+        self.async_ = False
         #  operation -> callable (the interface of the binary-store-* hooks)
         self.overrides: dict[str, object] = {}
         #  the name of an operation in the messages
@@ -515,28 +517,40 @@ def default_url(driver) -> str:
     return f"file://{driver.get('HOME')}/.cache/scbi/binaries"
 
 
-def configured(driver) -> list[tuple[str, str]]:
-    """The (url, mode) of the stores of the run."""
+def is_async(driver, url: str, setting: str = "") -> bool:
+    """Whether the writes to a store are done in the background: the
+    ``async`` of its entry in binary-stores, by default all the schemes
+    but file; never with SCBI_BINARY_STORE_ASYNC=no."""
+    if driver.get("SCBI_BINARY_STORE_ASYNC") == "no":
+        return False
+    if setting:
+        return setting == "yes"
+    return scheme_of(url) != "file"
+
+
+def configured(driver) -> list[tuple[str, str, str]]:
+    """The (url, mode, async) of the stores of the run (async: yes, no or
+    "" for the default of the scheme)."""
     value = driver.get("SCBI_BINARY_STORE")
     run = driver.get("DO_BINARY_STORE")
     if run == "no" or value == "no":
         return []
-    items: list[tuple[str, str]] = []
+    items: list[tuple[str, str, str]] = []
     if value:
         for item in words(value):
-            items.append((item[len("ro:"):], "ro") if item.startswith("ro:") else (item, "rw"))
+            items.append((item[len("ro:"):], "ro", "") if item.startswith("ro:") else (item, "rw", ""))
     elif getattr(driver.envfile, "binary_stores", None) is not None:
-        items = list(driver.envfile.binary_stores)
+        items = [(*x, "")[:3] for x in driver.envfile.binary_stores]
     else:
         old = driver.get("SCBI_CACHE_DIR")
         if old == "no":
             items = []
         else:
-            items = [(f"file://{old}" if old else default_url(driver), "rw")]
+            items = [(f"file://{old}" if old else default_url(driver), "rw", "")]
     extra = driver.get("BINARY_STORE_URL")
     if extra:
-        items.insert(0, (extra, "rw"))
-    return [(url, "ro" if run == "pull" else mode) for url, mode in items]
+        items.insert(0, (extra, "rw", ""))
+    return [(url, "ro" if run == "pull" else mode, a) for url, mode, a in items]
 
 
 def make(url: str, mode: str, driver=None) -> Store | None:
@@ -574,7 +588,7 @@ def stores(driver) -> list[Store]:
     if cached is not None:
         return cached
     out = []
-    for url, mode in configured(driver):
+    for url, mode, asynchronous in configured(driver):
         try:
             store = make(url, mode, driver)
         except StoreError as e:
@@ -583,6 +597,7 @@ def stores(driver) -> list[Store]:
         if store is None:
             driver.log.ilog("build", f"warning: binary store {url}: unsupported transport, not used")
             continue
+        store.async_ = is_async(driver, url, asynchronous)
         out.append(store)
     driver._binary_stores = out
     return out

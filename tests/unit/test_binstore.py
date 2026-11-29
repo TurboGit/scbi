@@ -1,5 +1,6 @@
 """The binary store: keys (normalization) and relocation."""
 
+import json
 import os
 import shutil
 
@@ -113,9 +114,11 @@ def test_env_file_binary_stores(tmp_path):
     from scbi import envyaml
 
     path = Path(tmp_path / ".env.yaml")
-    assert envyaml._binary_stores(path, ["file://$H/a", {"url": "https://x/s", "mode": "ro"}], {"H": "/h"}) == [
-        ("file:///h/a", "rw"), ("https://x/s", "ro")]
-    for bad in ("file:///a", [{"url": "x", "mode": "rx"}], [{"mode": "ro"}]):
+    assert envyaml._binary_stores(path, ["file://$H/a", {"url": "https://x/s", "mode": "ro"},
+                                         {"url": "ssh://h/s", "async": False}, {"url": "f", "async": "yes"}],
+                                  {"H": "/h"}) == [
+        ("file:///h/a", "rw", ""), ("https://x/s", "ro", ""), ("ssh://h/s", "rw", "no"), ("f", "rw", "yes")]
+    for bad in ("file:///a", [{"url": "x", "mode": "rx"}], [{"mode": "ro"}], [{"url": "x", "async": "maybe"}]):
         with pytest.raises(envyaml.EnvFileError):
             envyaml._binary_stores(path, bad, {})
 
@@ -351,3 +354,86 @@ def test_transports_inherit(tmp_path):
     assert sorted(env.transports) == ["gs", "s3"]
     assert sorted(env.transports["s3"]) == ["get", "list", "put"]
     assert env.transports["s3"]["get"].script == "c"
+
+
+# ------------------------------------------------------------- uploader
+
+
+def test_is_async():
+    from scbi.binstore import stores
+
+    d = FakeDriver()
+    assert not stores.is_async(d, "file:///a") and not stores.is_async(d, "/a")
+    assert stores.is_async(d, "ssh://h/a") and stores.is_async(d, "s3://b/a")
+    assert stores.is_async(d, "file:///a", "yes") and not stores.is_async(d, "ssh://h/a", "no")
+    assert not stores.is_async(FakeDriver(SCBI_BINARY_STORE_ASYNC="no"), "ssh://h/a", "yes")
+
+
+def _queued(tmp_path, d, urls, key="k" * 64):
+    from scbi.binstore import uploader
+
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    tarball, jpath = work / f"{key}.tar.zst", work / f"put-{key}.json"
+    tarball.write_bytes(b"tar")
+    meta = {"key": key, "kind": "relocatable", "tarball": {"compression": "zst"}, "origin": {}}
+    jpath.write_text(json.dumps(meta))
+    return uploader.enqueue(d, "m", meta, str(tarball), str(jpath), "", urls)
+
+
+def test_uploader_enqueue_and_drain(tmp_path):
+    from scbi.binstore import uploader
+
+    d = FakeDriver(SCBI_BDIR=str(tmp_path / "bdir"), SCBI_TARGET="t", SCBI_BINARY_STORE_PUSH_ATTEMPTS="2")
+    entry = _queued(tmp_path, d, [f"file://{tmp_path}/s1", f"file://{tmp_path}/s2"])
+    assert entry.parent.name == "new"
+    assert sorted(os.listdir(entry)) == ["job.json", f"{'k' * 64}.json", f"{'k' * 64}.tar.zst"]
+    job = json.loads((entry / "job.json").read_text())
+    assert job["urls"] == [f"file://{tmp_path}/s1", f"file://{tmp_path}/s2"] and job["size"] == 3
+    assert uploader.has_pending(d)
+    assert uploader.drain(d, daemon=False) == 0
+    for s in ("s1", "s2"):
+        assert sorted(os.listdir(tmp_path / s / "t/m")) == [f"{'k' * 64}.json", f"{'k' * 64}.tar.zst"]
+    assert not uploader.has_pending(d) and not any(uploader.pending(d).values())
+
+
+def test_uploader_failure_and_recovery(tmp_path):
+    from scbi.binstore import uploader
+
+    d = FakeDriver(SCBI_BDIR=str(tmp_path / "bdir"), SCBI_TARGET="t", SCBI_BINARY_STORE_PUSH_ATTEMPTS="2")
+    #  a store not writable (a file where its directory should be)
+    (tmp_path / "bad").write_text("")
+    _queued(tmp_path, d, [f"file://{tmp_path}/ok", f"file://{tmp_path}/bad"])
+    assert uploader.drain(d, daemon=False) == 1
+    [(entry, job)] = uploader.pending(d)["new"]
+    assert job["urls"] == [f"file://{tmp_path}/bad"] and job["attempts"] == 1 and job["error"]
+    assert os.path.isdir(tmp_path / "ok/t/m")
+    #  the last attempt: failed/
+    assert uploader.drain(d, daemon=False) == 1
+    assert [j["attempts"] for _, j in uploader.pending(d)["failed"]] == [2]
+    #  queued again, the store fixed
+    (tmp_path / "bad").unlink()
+    assert uploader.retry_failed(d) == 1
+    assert uploader.drain(d, daemon=False) == 0
+    assert os.path.isdir(tmp_path / "bad/t/m")
+    #  an entry left in inflight/ by an uploader interrupted: done again
+    entry = _queued(tmp_path, d, [f"file://{tmp_path}/s3"], key="j" * 64)
+    (entry.parent.parent / "inflight").mkdir(exist_ok=True)
+    os.replace(entry, entry.parent.parent / "inflight" / entry.name)
+    assert uploader.drain(d, daemon=False) == 0
+    assert os.path.isdir(tmp_path / "s3/t/m")
+
+
+def test_uploader_lock(tmp_path):
+    from scbi.binstore import uploader
+
+    d = FakeDriver(SCBI_BDIR=str(tmp_path / "bdir"))
+    assert not uploader.is_running(d)
+    held = uploader._lock(uploader.spool_dir(d), wait=False)
+    try:
+        assert uploader.is_running(d)
+        #  the daemon gives up at once when another one runs
+        assert uploader.drain(d, daemon=True) == 0
+    finally:
+        uploader._unlock(held)
+    assert not uploader.is_running(d)

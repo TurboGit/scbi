@@ -323,6 +323,12 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[SCBI\_BINARY\_STORE\_SSH\_OPTIONS] Options of \code{ssh} and \code{sftp} for the binary stores \code{ssh://} and \code{sftp://}, e.g. \code{-i \textasciitilde/.ssh/scbi} (\seeref{binary-store}).
 
+	\item[SCBI\_BINARY\_STORE\_ASYNC] \code{no}: the writes to all the binary stores are done during the build, none in the background (\seeref{binary-store-async}).
+
+	\item[SCBI\_BINARY\_STORE\_PUSH\_ATTEMPTS] The number of attempts of a write to an asynchronous binary store before it is set aside as failed, 5 by default (\seeref{binary-store-async}).
+
+	\item[SCBI\_BINARY\_STORE\_PUSH\_GRACE] The seconds the uploader of the asynchronous binary stores waits for new writes when it has none left, before it ends, 10 by default (\seeref{binary-store-async}).
+
 	\item[SCBI\_BINARY\_STORE\_MAX\_SIZE] The size of the writable binary stores (\code{500M}, \code{20G}...): at the end of a build, the least recently used entries are removed beyond it (\seeref{binary-store}).
 
 	\item[SCBI\_BINARY\_KEY\_IGNORE] Variables of the environment of the build left out of the binary keys (blank-separated), for example \code{PATH} for a team whose members have different but equivalent \code{PATH}s.
@@ -2723,7 +2729,9 @@ The file is read once when the driver starts. All its keys are optional:
 	\item[passthrough] A list of variables of the user's environment given
 	to the hooks (\seeref{hookenv}).
 	\item[binary-stores] The binary stores, in order (\seeref{binary-store}):
-	a list of URLs or of \code{\{url: <url>, mode: rw|ro\}}, the URLs
+	a list of URLs or of \code{\{url: <url>, mode: rw|ro, async: yes|no\}}
+	(\code{async}: the writes done in the background, by default for all
+	the schemes but \code{file}, \seeref{binary-store-async}), the URLs
 	expanded as the \code{vars}. \code{SCBI\_BINARY\_STORE}, when set,
 	is used instead.
 	\item[binary-store-transports] The transports of the binary stores, by
@@ -2872,6 +2880,26 @@ Other schemes, and other commands for the built-in ones, are given by the enviro
 An entry is two files, \file{<target>/<module>/<key>.json} (the metadata) and \file{<key>.tar.zst} (or \file{.tar.xz} without \code{zstd}): the installation of the module (\file{install} of its sandbox, as copied to the global installation directory) and, for information, its \file{source-ref}, its build id and the logs of its steps (\file{logs/origin} of the module when installed from the store). The build tree and the sources are not stored.
 
 The stores are looked up in order; a build found in a store is copied into the writable stores before it, so that a first local store acts as a cache of the shared ones. A build is written to all the writable stores. A writing never fails the build (a warning). An entry is never replaced, except by one relocatable to more sandboxes (see below).
+
+\subsubsection{Asynchronous writes}
+\label{binary-store-async}
+
+Writing a build to a remote store can take long (a large tarball, a slow network): the writes to the \emph{asynchronous} stores are not done during the build, they are queued and done in the background, the build goes on with the next module. By default all the stores are asynchronous but the \code{file://} ones (a local disk or a NFS mount: a first local store is written at once, and acts as the cache of the remote ones); \code{async: yes|no} in an entry of \code{binary-stores} sets it for a store, \code{SCBI\_BINARY\_STORE\_ASYNC=no} makes all the writes synchronous.
+
+\begin{lstlisting}[language={yaml}]
+binary-stores:
+  - file://$HOME/.cache/scbi/binaries         # written at once
+  - ssh://server/scbi-binary-store            # in the background
+  - {url: https://ci.example.org/scbi, async: no}
+\end{lstlisting}
+
+\begin{itemize}
+	\item An entry to write (its tarball, its metadata and signature, the stores to write) is queued in \file{\$SCBI\_BDIR/.binstore-spool}, and the module reports \code{binary store <url>: queued}.
+	\item An uploader is started in the background, one per sandbox (\code{scbi binary-store \ddash{}push \ddash{}daemon}, with the environment file, build and plug-ins directories of the run: the transports of the environment file are the same). It goes on after the end of the run, and ends when there is nothing left to write. Its messages (each entry written, with its size and duration) are in \file{\$SCBI\_LOGS/<day>/binary-store-push.log}.
+	\item A write failing is attempted again later (after 30 seconds, 2 and 10 minutes), \code{SCBI\_BINARY\_STORE\_PUSH\_ATTEMPTS} times in all; then it is set aside as failed, and reported by each run. A run starts the uploader for the writes a previous one left (the machine stopped, for example), and reports the writes still pending at its end.
+	\item \code{scbi binary-store \ddash{}pending} lists the writes queued, being done and failed; \code{scbi binary-store \ddash{}push} does them in the foreground (after the uploader running), \ddash{}retry-failed the failed ones too (\seeref{binary-store-tool}).
+	\item \code{SCBI\_BINARY\_STORE\_MAX\_SIZE} does not reduce an asynchronous store while writes are pending.
+\end{itemize}
 
 \subsubsection{Transports of the environment file}
 \label{binary-store-transports}
@@ -3223,6 +3251,12 @@ The following options are supported:
 	\item[\ddash{}rm <key>...] Removes the entries of the keys (or of key prefixes of 8 characters at least, as displayed by \ddash{}list) from the writable stores.
 
 	\item[\ddash{}dry-run] With \ddash{}gc and \ddash{}rm: the entries are listed, not removed.
+
+	\item[\ddash{}pending] The writes to the asynchronous stores queued, being done and failed: module, key, stores, size, age, attempts and last error (\seeref{binary-store-async}).
+
+	\item[\ddash{}push] Does the queued writes in the foreground, each one once, after the uploader running (waited for); the status is 1 when some are left.
+
+	\item[\ddash{}retry-failed] With \ddash{}push: the failed writes are queued again first.
 \end{description}
 
 Some examples:
