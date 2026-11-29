@@ -172,6 +172,46 @@ def _script(path, text):
     path.chmod(0o755)
 
 
+def _fake_ssh(bindir, log):
+    """ssh running the command locally (the arguments logged)."""
+    _script(bindir / "ssh", f"""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+with open({str(log)!r}, "a") as f:
+    f.write(" ".join(args) + "\\n")
+i = args.index("--")
+os.execvp("sh", ["sh", "-c", " ".join(args[i + 2:])])
+""")
+
+
+SFTP_SERVER = next((p for p in ("/usr/lib/openssh/sftp-server", "/usr/libexec/openssh/sftp-server",
+                                "/usr/libexec/sftp-server", "/usr/lib/ssh/sftp-server") if os.path.exists(p)), None)
+
+
+def _fake_sftp(bindir, log):
+    """sftp talking to a local sftp-server (sftp -D)."""
+    _script(bindir / "sftp", f"""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+with open({str(log)!r}, "a") as f:
+    f.write(" ".join(args) + "\\n")
+sftp = "/usr/bin/sftp" if os.path.exists("/usr/bin/sftp") else "sftp"
+os.execvp(sftp, [sftp, "-q", "-b", "-", "-D", {SFTP_SERVER!r}])
+""")
+
+
+def test_parse_ssh_url():
+    from scbi.binstore.stores import StoreError, parse_ssh_url
+
+    assert parse_ssh_url("ssh://host/srv/scbi/") == ("", "host", "", "/srv/scbi")
+    assert parse_ssh_url("ssh://me@host:2222/srv") == ("me", "host", "2222", "/srv")
+    assert parse_ssh_url("sftp://host/~/scbi") == ("", "host", "", "~/scbi")
+    assert parse_ssh_url("ssh://[::1]:22/x") == ("", "::1", "22", "/x")
+    for bad in ("ssh://-oProxyCommand=x/a", "ssh:///a", "ssh://-u@h/a"):
+        with pytest.raises(StoreError):
+            parse_ssh_url(bad)
+
+
 def _exercise(store, tmp_path):
     src = tmp_path / "src.json"
     src.write_text("{}\n")
@@ -188,6 +228,42 @@ def _exercise(store, tmp_path):
     store.delete("t/m/k.json")
     store.delete("t/m/k.json")  # not there: nothing
     assert store.list("t/m") == []
+
+
+def test_ssh_store(tmp_path):
+    from scbi.binstore import stores
+
+    bindir, log, root = tmp_path / "bin", tmp_path / "ssh.log", tmp_path / "remote dir"
+    bindir.mkdir()
+    _fake_ssh(bindir, log)
+    d = TransportDriver(str(bindir), SCBI_BINARY_STORE_SSH_OPTIONS="-o ConnectTimeout=5")
+    store = stores.make(f"ssh://me@host:2222{root}", "rw", d)
+    assert isinstance(store, stores.SshStore)
+    _exercise(store, tmp_path)
+    store.put(str(tmp_path / "src.json"), "t/m/k.json")
+    assert oct(os.stat(root / "t/m/k.json").st_mode & 0o777) == "0o664"
+    assert store.last_used("t/m/k.json") == int(os.stat(root / "t/m/k.json").st_mtime)
+    assert store.last_used("t/m/none") is None
+    #  the URL's port, then the user's options, then BatchMode
+    first = log.read_text().split("\n")[0].split()
+    assert first[:2] == ["-p", "2222"]
+    assert first.index("ConnectTimeout=5") < first.index("BatchMode=yes")
+    assert first[first.index("--") + 1] == "me@host"
+
+
+@pytest.mark.skipif(SFTP_SERVER is None or not shutil.which("sftp"), reason="needs sftp and sftp-server")
+def test_sftp_store(tmp_path):
+    from scbi.binstore import stores
+
+    bindir, log, root = tmp_path / "bin", tmp_path / "sftp.log", tmp_path / "remote"
+    bindir.mkdir()
+    _fake_sftp(bindir, log)
+    store = stores.make(f"sftp://host{root}", "rw", TransportDriver(str(bindir)))
+    assert isinstance(store, stores.SftpStore)
+    _exercise(store, tmp_path)
+    store.put(str(tmp_path / "src.json"), "t/m/k.json")
+    assert sorted(os.listdir(root / "t/m")) == ["k.json"]  # no temporary file left
+    assert store.last_used("t/m/k.json") is None
 
 
 def _envfile(tmp_path, text, name=".env.yaml"):

@@ -21,10 +21,13 @@ A store gives the files of its entries by path (``<target>/<module>/
 - http://, https://: GET and PUT with curl (credentials of ~/.netrc,
   options SCBI_BINARY_STORE_CURL_OPTIONS), list from the directory index
   of the server;
+- ssh://[user@]host[:port]/path: POSIX commands run on the host by ssh
+  (atomic writes); sftp://...: an sftp batch, for the accounts without a
+  shell (options of both SCBI_BINARY_STORE_SSH_OPTIONS);
 - the ``binary-store-transports`` of the environment file, by scheme: the
   functions get, put, list, delete of the scheme. For a built-in scheme
   they replace the built-in operations, one by one, and ``options`` adds
-  arguments to its command (curl);
+  arguments to its command (curl, ssh, sftp);
 - another scheme: the functions binary-store-get URL PATH DEST,
   binary-store-put URL FILE PATH, binary-store-list URL DIR and
   binary-store-delete URL PATH of the environment file.
@@ -35,14 +38,17 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import secrets
+import shlex
 import shutil
+import stat
 import subprocess
 import tempfile
 
 from scbi.bashcompat import words
 
 #  the schemes with a built-in transport (a path is file)
-BUILTIN_SCHEMES = ("file", "http", "https")
+BUILTIN_SCHEMES = ("file", "http", "https", "ssh", "sftp")
 
 
 class StoreError(Exception):
@@ -255,6 +261,228 @@ class HttpStore(Store):
             raise StoreError(f"{self.url}: {proc.stderr.decode(errors='replace').strip()}")
 
 
+def parse_ssh_url(url: str) -> tuple[str, str, str, str]:
+    """(user, host, port, path) of ``ssh://[user@]host[:port]/path``
+    (sftp:// alike); a path ``/~/x`` is ``~/x``, relative to the home
+    directory."""
+    m = re.match(r"^[a-z]+://(?:([^@/]+)@)?(\[[^\]/]+\]|[^:/]+)(?::(\d+))?(/.*)?$", url)
+    if not m or m.group(2).startswith("-") or (m.group(1) or "").startswith("-"):
+        raise StoreError(f"{url}: a URL <scheme>://[user@]host[:port]/path is expected")
+    user, host, port, path = m.group(1) or "", m.group(2).strip("[]"), m.group(3) or "", m.group(4) or "/"
+    path = path.rstrip("/") or "/"
+    if path == "/~" or path.startswith("/~/"):
+        path = path[1:]
+    return user, host, port, path
+
+
+def _control_dir() -> str | None:
+    """The directory of the sockets of the ssh connections shared by the
+    commands of a run (and the processes of a parallel build): private to
+    the user, None when it cannot be made safely."""
+    if not hasattr(os, "getuid"):
+        return None
+    path = os.path.join("/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir(), f"scbi-ssh-{os.getuid()}")
+    with contextlib.suppress(FileExistsError, OSError):
+        os.mkdir(path, 0o700)
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        return None
+    return path
+
+
+class _SshBase(Store):
+    """The common part of ssh:// and sftp://: the destination and the
+    options of ssh. The user's options come first (the first value of an
+    ssh option is used): the ones of the transport, of
+    SCBI_BINARY_STORE_SSH_OPTIONS, then BatchMode (never ask a password)
+    and a connection shared by the commands (ControlMaster)."""
+
+    program = "ssh"
+    port_flag = "-p"
+
+    def __init__(self, url: str, mode: str, driver, options: list[str] | None = None):
+        super().__init__(url.rstrip("/"), mode)
+        self.d = driver
+        self.user, self.host, self.port, self.root = parse_ssh_url(url)
+        self.exe = driver.which(self.program)
+        self.options = options or []
+
+    @property
+    def destination(self) -> str:
+        host = f"[{self.host}]" if ":" in self.host and self.program == "sftp" else self.host
+        return f"{self.user}@{host}" if self.user else host
+
+    def _ssh_options(self) -> list[str]:
+        opts = [self.port_flag, self.port] if self.port else []
+        opts += [*self.options, *words(self.d.get("SCBI_BINARY_STORE_SSH_OPTIONS")), "-o", "BatchMode=yes"]
+        control = _control_dir()
+        if control is not None:
+            opts += ["-o", "ControlMaster=auto", "-o", f"ControlPath={control}/%C", "-o", "ControlPersist=60"]
+        return opts
+
+    def _run(self, args: list[str], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) -> subprocess.CompletedProcess:
+        if self.exe is None:
+            raise StoreError(f"{self.url}: {self.program} not found")
+        return subprocess.run([self.exe, *args], stdin=stdin, stdout=stdout, stderr=subprocess.PIPE,
+                              env=self.d.base_env())
+
+    def _error(self, proc: subprocess.CompletedProcess) -> StoreError:
+        text = proc.stderr.decode(errors="replace").strip()
+        return StoreError(f"{self.url}: {text or f'{self.program} failed with status {proc.returncode}'}")
+
+
+class SshStore(_SshBase):
+    """A directory of a host reached by ssh: POSIX commands run by sh on
+    the host (whatever the login shell), writes atomic (a temporary file
+    renamed), the directories and files group-writable as file://."""
+
+    scheme = "ssh"
+    #  the status of the commands for a file which is not there
+    MISSING = 3
+
+    def _path(self, rel: str = "") -> str:
+        """A remote path as a word of sh."""
+        root = self.root
+        if root == "~" or root.startswith("~/"):
+            base = '"$HOME"' + (("/" + shlex.quote(root[2:])) if root[2:] else "")
+        else:
+            base = shlex.quote(root)
+        return f"{base}/{shlex.quote(rel)}" if rel else base
+
+    def _sh(self, script: str, **kw) -> subprocess.CompletedProcess:
+        return self._run([*self._ssh_options(), "--", self.destination, "sh -c " + shlex.quote(script)], **kw)
+
+    def _get(self, rel: str, dest: str) -> bool:
+        p = self._path(rel)
+        with open(dest, "wb") as out:
+            proc = self._sh(f"test -f {p} || exit {self.MISSING}; exec cat -- {p}", stdout=out)
+        if proc.returncode == 0:
+            return True
+        with contextlib.suppress(OSError):
+            os.unlink(dest)
+        if proc.returncode == self.MISSING:
+            return False
+        raise self._error(proc)
+
+    def _put(self, src: str, rel: str) -> None:
+        p = self._path(rel)
+        d = self._path(os.path.dirname(rel)) if os.path.dirname(rel) else self._path()
+        script = (f'umask 002; mkdir -p -- {d} && t=$(mktemp {d}/.put-XXXXXX) || exit 1; '
+                  f'if cat > "$t" && chmod 664 "$t" && mv -f -- "$t" {p}; then exit 0; fi; '
+                  f'rm -f -- "$t"; exit 1')
+        with open(src, "rb") as f:
+            proc = self._sh(script, stdin=f)
+        if proc.returncode != 0:
+            raise self._error(proc)
+
+    def _list(self, rel: str) -> list[str]:
+        proc = self._sh(f"cd -- {self._path(rel)} 2>/dev/null || exit 0; ls -1A")
+        if proc.returncode != 0:
+            return []
+        return sorted(n for n in proc.stdout.decode(errors="replace").split("\n") if n and not n.startswith("."))
+
+    def _delete(self, rel: str) -> None:
+        proc = self._sh(f"rm -f -- {self._path(rel)}")
+        if proc.returncode != 0:
+            raise self._error(proc)
+
+    def last_used(self, rel: str) -> float | None:
+        p = self._path(rel)
+        try:
+            proc = self._sh(f"stat -c %Y -- {p} 2>/dev/null || stat -f %m -- {p}")
+            return float(proc.stdout.decode().split()[0]) if proc.returncode == 0 else None
+        except (StoreError, ValueError, IndexError):
+            return None
+
+    def touch(self, rel: str) -> None:
+        with contextlib.suppress(StoreError):
+            self._sh(f"touch -c -- {self._path(rel)}")
+
+
+def _sftp_quote(path: str) -> str:
+    """A path as an argument of an sftp batch command."""
+    return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+class SftpStore(_SshBase):
+    """A directory of a host reached by sftp (the accounts without a shell,
+    chrooted): batches of sftp commands. Writes to a temporary file
+    renamed (atomic with the posix-rename extension of OpenSSH)."""
+
+    scheme = "sftp"
+    program = "sftp"
+    port_flag = "-P"
+    NOT_FOUND = re.compile(r"no such file|not found|does not exist", re.IGNORECASE)
+
+    def _path(self, rel: str = "") -> str:
+        """A remote path: relative to the start directory of sftp (the
+        home directory) for ``~/``."""
+        root = self.root
+        if root == "~":
+            root = "."
+        elif root.startswith("~/"):
+            root = root[2:]
+        return f"{root.rstrip('/')}/{rel}" if rel else root
+
+    def _run_batch(self, text: str) -> subprocess.CompletedProcess:
+        if self.exe is None:
+            raise StoreError(f"{self.url}: sftp not found")
+        return subprocess.run([self.exe, "-q", "-b", "-", *self._ssh_options(), "--", self.destination],
+                              input=text.encode(), capture_output=True, env=self.d.base_env())
+
+    def _missing(self, proc: subprocess.CompletedProcess) -> bool:
+        return bool(self.NOT_FOUND.search(proc.stderr.decode(errors="replace")))
+
+    def _get(self, rel: str, dest: str) -> bool:
+        proc = self._run_batch(f"get {_sftp_quote(self._path(rel))} {_sftp_quote(dest)}")
+        if proc.returncode == 0 and os.path.isfile(dest):
+            return True
+        with contextlib.suppress(OSError):
+            os.unlink(dest)
+        if self._missing(proc):
+            return False
+        raise self._error(proc)
+
+    def _put(self, src: str, rel: str) -> None:
+        path = self._path(rel)
+        parent = os.path.dirname(path)
+        #  the directories, from the top (the existing ones are errors)
+        dirs, d = [], parent
+        while d and d not in ("/", "."):
+            dirs.insert(0, d)
+            d = os.path.dirname(d)
+        tmp = f"{parent}/.put-{os.getpid()}-{secrets.token_hex(4)}" if parent else \
+            f".put-{os.getpid()}-{secrets.token_hex(4)}"
+        lines = [f"-mkdir {_sftp_quote(x)}" for x in dirs]
+        lines += [f"put {_sftp_quote(src)} {_sftp_quote(tmp)}", f"chmod 664 {_sftp_quote(tmp)}",
+                  f"rename {_sftp_quote(tmp)} {_sftp_quote(path)}"]
+        proc = self._run_batch("\n".join(lines) + "\n")
+        if proc.returncode == 0:
+            return
+        #  a server without posix-rename: rename does not replace a file
+        retry = self._run_batch(f"-rm {_sftp_quote(path)}\nrename {_sftp_quote(tmp)} {_sftp_quote(path)}\n")
+        if retry.returncode == 0:
+            return
+        self._run_batch(f"-rm {_sftp_quote(tmp)}\n")
+        raise self._error(proc)
+
+    def _list(self, rel: str) -> list[str]:
+        proc = self._run_batch(f"ls -1 {_sftp_quote(self._path(rel))}")
+        if proc.returncode != 0:
+            return []
+        names = (os.path.basename(line.strip().rstrip("/")) for line in proc.stdout.decode(errors="replace").split("\n")
+                 if line.strip() and not line.startswith("sftp>"))
+        return sorted({n for n in names if n and not n.startswith(".")})
+
+    def _delete(self, rel: str) -> None:
+        proc = self._run_batch(f"rm {_sftp_quote(self._path(rel))}")
+        if proc.returncode != 0 and not self._missing(proc):
+            raise self._error(proc)
+
+
 class FunctionStore(Store):
     """A store whose transport is given by the functions of the
     environment file: the operations of its scheme in
@@ -324,6 +552,10 @@ def make(url: str, mode: str, driver=None) -> Store | None:
         return None
     elif scheme in ("http", "https"):
         store = HttpStore(url, mode, driver, options)
+    elif scheme == "ssh":
+        store = SshStore(url, mode, driver, options)
+    elif scheme == "sftp":
+        store = SftpStore(url, mode, driver, options)
     elif entry is not None:
         return FunctionStore(url, mode, driver, entry, label=f"transport {scheme}: {{op}}")
     elif driver.envfile.hook("binary_store_get") is not None:
@@ -343,7 +575,11 @@ def stores(driver) -> list[Store]:
         return cached
     out = []
     for url, mode in configured(driver):
-        store = make(url, mode, driver)
+        try:
+            store = make(url, mode, driver)
+        except StoreError as e:
+            driver.log.ilog("build", f"warning: binary store {e}, not used")
+            continue
         if store is None:
             driver.log.ilog("build", f"warning: binary store {url}: unsupported transport, not used")
             continue

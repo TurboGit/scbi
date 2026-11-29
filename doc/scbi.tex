@@ -320,6 +320,8 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[SCBI\_BINARY\_STORE\_CURL\_OPTIONS] Options of \code{curl} for the binary stores \code{http://} and \code{https://} (\seeref{binary-store}).
 
+	\item[SCBI\_BINARY\_STORE\_SSH\_OPTIONS] Options of \code{ssh} and \code{sftp} for the binary stores \code{ssh://} and \code{sftp://}, e.g. \code{-i \textasciitilde/.ssh/scbi} (\seeref{binary-store}).
+
 	\item[SCBI\_BINARY\_STORE\_MAX\_SIZE] The size of the writable binary stores (\code{500M}, \code{20G}...): at the end of a build, the least recently used entries are removed beyond it (\seeref{binary-store}).
 
 	\item[SCBI\_BINARY\_KEY\_IGNORE] Variables of the environment of the build left out of the binary keys (blank-separated), for example \code{PATH} for a team whose members have different but equivalent \code{PATH}s.
@@ -2857,7 +2859,10 @@ The transports of the stores:
 \begin{description}
 	\item[\code{file:///path} or a path] A directory: a local disk or a NFS mount (files and directories are created group-writable, for a team; the writings are atomic).
 	\item[\code{http://}, \code{https://}] A Web server, read with \code{curl} (GET) and written with HTTP PUT (\code{curl -T}: WebDAV, the \code{dav} module of nginx, Artifactory... the server creates the directories). The credentials come from \file{\$HOME/.netrc}, other options of \code{curl} from \code{SCBI\_BINARY\_STORE\_CURL\_OPTIONS}. \ddash{}list and \ddash{}explain read the directory index of the server (autoindex).
+	\item[\code{ssh://[user@]host[:port]/path}] A directory of a host reached by \code{ssh}: the commands run there by \code{sh} (\code{cat}, \code{mkdir}, \code{mktemp}, \code{mv}, \code{ls}, \code{rm}, \code{stat}, \code{touch}), whatever the login shell; the writings are atomic and group-writable as for \code{file://}, and \ddash{}gc knows when an entry was last used. A path \file{/\textasciitilde/dir} is relative to the home directory.
+	\item[\code{sftp://[user@]host[:port]/path}] The same with \code{sftp} (batches of commands), for the accounts without a shell (chrooted); the writings are atomic with the \code{posix-rename} extension of OpenSSH.
 \end{description}
+\code{ssh} and \code{sftp} never ask a password (\code{BatchMode}: a key, or an agent, is needed), share one connection between the commands of a run (\code{ControlMaster}, sockets in \file{/tmp/scbi-ssh-<uid>}) and get the options of \code{SCBI\_BINARY\_STORE\_SSH\_OPTIONS} (they come first: an option given there wins, e.g. \code{-o ControlMaster=no}). The settings of the host can also be in \file{\textasciitilde/.ssh/config}.
 
 Other schemes, and other commands for the built-in ones, are given by the environment file (\seeref{binary-store-transports}).
 
@@ -2889,11 +2894,13 @@ binary-store-transports:
     put: {params: [URL, FILE, PATH], run: gcloud storage cp $FILE $URL/$PATH}
 \end{lstlisting}
 
-For a built-in scheme (\code{file}, \code{http}, \code{https}) all are optional: a function given replaces the built-in operation, the other operations are kept. \code{options} (not for \code{file}) adds arguments to the command of the transport: after \code{SCBI\_BINARY\_STORE\_CURL\_OPTIONS} for \code{curl}. It is expanded as the \code{vars}:
+For a built-in scheme (\code{file}, \code{http}, \code{https}, \code{ssh}, \code{sftp}) all are optional: a function given replaces the built-in operation, the other operations are kept. \code{options} (not for \code{file}) adds arguments to the command of the transport: after \code{SCBI\_BINARY\_STORE\_CURL\_OPTIONS} for \code{curl}, before \code{SCBI\_BINARY\_STORE\_SSH\_OPTIONS} for \code{ssh} and \code{sftp}. It is expanded as the \code{vars}:
 \begin{lstlisting}[language={yaml}]
 binary-store-transports:
   https:
     options: --cacert $SCBI_ENV_DIR/team-ca.pem
+  ssh:
+    options: -o StrictHostKeyChecking=yes -i ~/.ssh/scbi
 \end{lstlisting}
 
 For a scheme which is neither built in nor in \code{binary-store-transports}, the functions \code{binary-store-get}, \code{binary-store-put}, \code{binary-store-list} and \code{binary-store-delete} of the environment file are used, with the same parameters.

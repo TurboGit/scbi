@@ -1,6 +1,14 @@
+import os
+import shutil
+
+SFTP_SERVER = next((p for p in ("/usr/lib/openssh/sftp-server", "/usr/libexec/openssh/sftp-server",
+                                "/usr/libexec/sftp-server", "/usr/lib/ssh/sftp-server") if os.path.exists(p)), None)
+
+
 def test(t):
     # the transports of the binary stores: binary-store-transports (two
-    # schemes in one environment file, a built-in operation replaced)
+    # schemes in one environment file, a built-in operation replaced, the
+    # options of a built-in transport), ssh:// and sftp://
 
     t.set('S', '$ROOTDIR/.root/stores')
     t.unset('SCBI_BINARY_STORE')
@@ -97,3 +105,58 @@ binary-store-transports:
 XEOF''')
     t.nruns('./scbi -e bad --build-dir=$ROOTDIR/.root/f bsmod')
     t.grep('binary-store-transports: s3: put expected')
+
+    # ssh://: an ssh running the commands here, its arguments logged; the
+    # options of the transport before the ones of the user
+    t.sh('mkdir -p $ROOTDIR/.root/bin && cat > $ROOTDIR/.root/bin/ssh <<XEOF\n'
+         '#!/bin/bash\n'
+         'echo "\\$@" >> $S/ssh.log\n'
+         'while [[ \\$1 != -- ]]; do shift; done\n'
+         'shift 2\n'
+         'exec sh -c "\\$*"\n'
+         'XEOF\n'
+         'chmod +x $ROOTDIR/.root/bin/ssh')
+    t.sh('export PATH=$ROOTDIR/.root/bin:$PATH')
+    t.sh('''cat > scripts.d/.env-ssh.yaml <<'XEOF'
+binary-stores: [ssh://me@host:2222$SCBI_ROOT/stores/ssh]
+binary-store-transports:
+  ssh:
+    options: -o StrictHostKeyChecking=yes
+XEOF''')
+    t.set('SCBI_BINARY_STORE_SSH_OPTIONS', '-o ConnectTimeout=7')
+    t.runs('./scbi -e ssh --build-dir=$ROOTDIR/.root/g bsmod')
+    t.runs(count('$S/ssh'))
+    t.clean_diff("""\
+1
+""")
+    t.runs('./scbi -e ssh --build-dir=$ROOTDIR/.root/h bsmod')
+    t.grep('trigger: from binary store ssh://me@host:2222')
+    t.runs('head -1 $S/ssh.log')
+    t.grep('^-p 2222 -o StrictHostKeyChecking=yes -o ConnectTimeout=7 -o BatchMode=yes .*-- me@host sh -c')
+    t.runs('./scbi binary-store -e ssh --list bsmod')
+    t.grep('^ssh://.* (rw):')
+    t.grep('bsmod .* relocatable')
+    t.unset('SCBI_BINARY_STORE_SSH_OPTIONS')
+    t.runs('ls -a $S/ssh/x86_64-linux-gnu/bsmod | grep -c "^\\.put-" || true')
+    t.clean_diff("""\
+0
+""")
+
+    # sftp://: the sftp client talking to a local sftp-server
+    if SFTP_SERVER is None or shutil.which("sftp") is None:
+        return
+    t.sh(f'cat > $ROOTDIR/.root/bin/sftp <<XEOF\n'
+         '#!/bin/bash\n'
+         f'exec {shutil.which("sftp")} -q -b - -D {SFTP_SERVER}\n'
+         'XEOF\n'
+         'chmod +x $ROOTDIR/.root/bin/sftp')
+    t.set('SCBI_BINARY_STORE', 'sftp://host$S/sftp')
+    t.runs('./scbi --build-dir=$ROOTDIR/.root/i bsmod')
+    t.runs(count('$S/sftp'))
+    t.clean_diff("""\
+1
+""")
+    t.runs('./scbi --build-dir=$ROOTDIR/.root/j bsmod')
+    t.grep('trigger: from binary store sftp://host')
+    t.runs('./scbi binary-store --list bsmod')
+    t.grep('^sftp://.* (rw):')

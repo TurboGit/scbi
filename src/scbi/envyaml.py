@@ -39,7 +39,7 @@ All its keys are optional::
   ``put``, ``list``, ``delete`` of the binary stores (functions in the
   command language, as the ``binary-store-*`` ones below) and, for a
   built-in scheme, ``options`` (extra arguments of its command). For a
-  built-in scheme (file, http, https) all are optional and
+  built-in scheme (file, http, https, ssh, sftp) all are optional and
   replace the built-in operations; for another one get and put are
   required. ``inherit`` merges them by scheme.
 - ``functions``: in the command language (scbi.hooks.cmdlang). The ones
