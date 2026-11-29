@@ -318,6 +318,8 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[SCBI\_BINARY\_STORE] The binary stores: the URLs separated by blanks, \code{ro:<url>} read-only, \code{no} for no store (\seeref{binary-store}). Default is \file{file://\$HOME/.cache/scbi/binaries}. \code{SCBI\_CACHE\_DIR}, the directory of the former build cache, is read as a store when \code{SCBI\_BINARY\_STORE} is not set.
 
+	\item[SCBI\_BINARY\_STORE\_CURL\_OPTIONS] Options of \code{curl} for the binary stores \code{http://} and \code{https://} (\seeref{binary-store}).
+
 	\item[SCBI\_BINARY\_STORE\_MAX\_SIZE] The size of the writable binary stores (\code{500M}, \code{20G}...): at the end of a build, the least recently used entries are removed beyond it (\seeref{binary-store}).
 
 	\item[SCBI\_BINARY\_KEY\_IGNORE] Variables of the environment of the build left out of the binary keys (blank-separated), for example \code{PATH} for a team whose members have different but equivalent \code{PATH}s.
@@ -2719,6 +2721,11 @@ The file is read once when the driver starts. All its keys are optional:
 	a list of URLs or of \code{\{url: <url>, mode: rw|ro\}}, the URLs
 	expanded as the \code{vars}. \code{SCBI\_BINARY\_STORE}, when set,
 	is used instead.
+	\item[binary-store-transports] The transports of the binary stores, by
+	URL scheme: the functions \code{get}, \code{put}, \code{list},
+	\code{delete} and, for a built-in scheme, \code{options}
+	(\seeref{binary-store-transports}). An inherited file gives the
+	schemes this file does not define.
 	\item[functions] Functions in the command language
 	(\seeref{yaml-command-language}), as in the plug-ins (\code{params},
 	\code{run}). Some of them are hooks of the driver:
@@ -2736,8 +2743,9 @@ The file is read once when the driver starts. All its keys are optional:
 		\item[module-final-step] Run after each module
 		(\seeref{module-final-step}).
 		\item[binary-store-get, binary-store-put, binary-store-list, binary-store-delete] The
-		transport of the binary stores whose URL scheme is not built in
-		(\seeref{binary-store}).
+		transport of the binary stores whose URL scheme is neither built in
+		nor in \code{binary-store-transports}
+		(\seeref{binary-store-transports}).
 		\item[binary-store-sign, binary-store-verify] (\code{FILE}, \code{SIG})
 		sign the metadata of an entry written to a binary store, and verify
 		the one of an entry found (\seeref{binary-store}).
@@ -2849,21 +2857,46 @@ The transports of the stores:
 \begin{description}
 	\item[\code{file:///path} or a path] A directory: a local disk or a NFS mount (files and directories are created group-writable, for a team; the writings are atomic).
 	\item[\code{http://}, \code{https://}] A Web server, read with \code{curl} (GET) and written with HTTP PUT (\code{curl -T}: WebDAV, the \code{dav} module of nginx, Artifactory... the server creates the directories). The credentials come from \file{\$HOME/.netrc}, other options of \code{curl} from \code{SCBI\_BINARY\_STORE\_CURL\_OPTIONS}. \ddash{}list and \ddash{}explain read the directory index of the server (autoindex).
-	\item[another scheme] The functions of the environment file (\seeref{env-files}) \code{binary-store-get URL PATH DEST} (copies the file \code{PATH} of the store to \code{DEST}; status 0 when found, 1 when not, another one for an error), \code{binary-store-put URL FILE PATH} and, for \ddash{}list, \ddash{}explain, \ddash{}gc and \ddash{}rm, \code{binary-store-list URL DIR} (prints the names of the files of a directory, the targets for an empty \code{DIR}) and \code{binary-store-delete URL PATH}. For example a transport by \code{rsync} over \code{ssh}, or S3 with \code{aws s3 cp}:
+\end{description}
+
+Other schemes, and other commands for the built-in ones, are given by the environment file (\seeref{binary-store-transports}).
+
+An entry is two files, \file{<target>/<module>/<key>.json} (the metadata) and \file{<key>.tar.zst} (or \file{.tar.xz} without \code{zstd}): the installation of the module (\file{install} of its sandbox, as copied to the global installation directory) and, for information, its \file{source-ref}, its build id and the logs of its steps (\file{logs/origin} of the module when installed from the store). The build tree and the sources are not stored.
+
+The stores are looked up in order; a build found in a store is copied into the writable stores before it, so that a first local store acts as a cache of the shared ones. A build is written to all the writable stores. A writing never fails the build (a warning). An entry is never replaced, except by one relocatable to more sandboxes (see below).
+
+\subsubsection{Transports of the environment file}
+\label{binary-store-transports}
+
+The key \code{binary-store-transports} of the environment file (\seeref{env-files}) gives the transports by URL scheme. Each one has functions in the command language, as the \code{functions} of the file (\code{params} and \code{run}, or a string for \code{run}), which can call the other functions of the file:
+\begin{description}
+	\item[get] (\code{URL}, \code{PATH}, \code{DEST}) copies the file \code{PATH} of the store to \code{DEST}: status 0 when found, 1 when not, another one for an error;
+	\item[put] (\code{URL}, \code{FILE}, \code{PATH}) writes \code{FILE} as \code{PATH};
+	\item[list] (\code{URL}, \code{DIR}) prints the names of the files of a directory (the targets for an empty \code{DIR}), for \ddash{}list, \ddash{}explain, \ddash{}gc and \ddash{}rm;
+	\item[delete] (\code{URL}, \code{PATH}) removes a file, for \ddash{}gc and \ddash{}rm.
+\end{description}
+For another scheme than the built-in ones, \code{get} and \code{put} are required. Several schemes can be used together:
 \begin{lstlisting}[language={yaml}]
 binary-stores:
   - s3://team-bucket/scbi
-functions:
-  binary-store-get:
-    params: [URL, PATH, DEST]
-    run: aws s3 cp --quiet $URL/$PATH $DEST
-  binary-store-put:
-    params: [URL, FILE, PATH]
-    run: aws s3 cp --quiet $FILE $URL/$PATH
+  - gs://other-bucket/scbi
+binary-store-transports:
+  s3:
+    get: {params: [URL, PATH, DEST], run: aws s3 cp --quiet $URL/$PATH $DEST}
+    put: {params: [URL, FILE, PATH], run: aws s3 cp --quiet $FILE $URL/$PATH}
+  gs:
+    get: {params: [URL, PATH, DEST], run: gcloud storage cp $URL/$PATH $DEST}
+    put: {params: [URL, FILE, PATH], run: gcloud storage cp $FILE $URL/$PATH}
 \end{lstlisting}
-\end{description} An entry is two files, \file{<target>/<module>/<key>.json} (the metadata) and \file{<key>.tar.zst} (or \file{.tar.xz} without \code{zstd}): the installation of the module (\file{install} of its sandbox, as copied to the global installation directory) and, for information, its \file{source-ref}, its build id and the logs of its steps (\file{logs/origin} of the module when installed from the store). The build tree and the sources are not stored.
 
-The stores are looked up in order; a build found in a store is copied into the writable stores before it, so that a first local store acts as a cache of the shared ones. A build is written to all the writable stores. A writing never fails the build (a warning). An entry is never replaced, except by one relocatable to more sandboxes (see below).
+For a built-in scheme (\code{file}, \code{http}, \code{https}) all are optional: a function given replaces the built-in operation, the other operations are kept. \code{options} (not for \code{file}) adds arguments to the command of the transport: after \code{SCBI\_BINARY\_STORE\_CURL\_OPTIONS} for \code{curl}. It is expanded as the \code{vars}:
+\begin{lstlisting}[language={yaml}]
+binary-store-transports:
+  https:
+    options: --cacert $SCBI_ENV_DIR/team-ca.pem
+\end{lstlisting}
+
+For a scheme which is neither built in nor in \code{binary-store-transports}, the functions \code{binary-store-get}, \code{binary-store-put}, \code{binary-store-list} and \code{binary-store-delete} of the environment file are used, with the same parameters.
 
 \subsubsection{The binary key}
 

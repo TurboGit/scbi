@@ -13,16 +13,21 @@ For a run: --binary-store=<url> adds a store first, --binary-store:pull
 reads only, --binary-store:no uses none.
 
 A store gives the files of its entries by path (``<target>/<module>/
-<key>.json``...): ``get`` (copy to a local file), ``put`` and ``list``.
+<key>.json``...): ``get`` (copy to a local file), ``put``, ``list`` and
+``delete``. The transport of a URL:
 
 - file:// or a path: a directory (a local disk or a NFS mount), atomic
   writes;
 - http://, https://: GET and PUT with curl (credentials of ~/.netrc,
   options SCBI_BINARY_STORE_CURL_OPTIONS), list from the directory index
   of the server;
+- the ``binary-store-transports`` of the environment file, by scheme: the
+  functions get, put, list, delete of the scheme. For a built-in scheme
+  they replace the built-in operations, one by one, and ``options`` adds
+  arguments to its command (curl);
 - another scheme: the functions binary-store-get URL PATH DEST,
-  binary-store-put URL FILE PATH and binary-store-list URL DIR of the
-  environment file.
+  binary-store-put URL FILE PATH, binary-store-list URL DIR and
+  binary-store-delete URL PATH of the environment file.
 """
 
 from __future__ import annotations
@@ -36,36 +41,93 @@ import tempfile
 
 from scbi.bashcompat import words
 
+#  the schemes with a built-in transport (a path is file)
+BUILTIN_SCHEMES = ("file", "http", "https")
+
 
 class StoreError(Exception):
     pass
 
 
+def scheme_of(url: str) -> str:
+    """The scheme of a URL, ``file`` for a path."""
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://", url)
+    return m.group(1).lower() if m else "file"
+
+
 class Store:
+    """A store. ``get``, ``put``, ``list`` and ``delete`` run the functions
+    of the environment file given in ``overrides`` (the operations of
+    ``binary-store-transports``), the built-in ones (``_get``...)
+    otherwise."""
+
     scheme = ""
 
     def __init__(self, url: str, mode: str = "rw"):
         self.url = url
         self.mode = mode
+        #  operation -> callable (the interface of the binary-store-* hooks)
+        self.overrides: dict[str, object] = {}
+        #  the name of an operation in the messages
+        self.label = "{op}"
 
     @property
     def writable(self) -> bool:
         return self.mode == "rw"
 
+    def _op(self, op: str):
+        return self.overrides.get(op)
+
     def get(self, rel: str, dest: str) -> bool:
         """Copies the file ``rel`` of the store to ``dest``; False when the
         store does not have it."""
-        raise NotImplementedError
+        f = self._op("get")
+        if f is None:
+            return self._get(rel, dest)
+        status = f(self.url, rel, dest)
+        if status == 0 and os.path.isfile(dest):
+            return True
+        if status in (0, 1):
+            return False
+        raise StoreError(f"{self.url}: {self.label.format(op='get')} {rel} failed with status {status}")
 
     def put(self, src: str, rel: str) -> None:
-        raise NotImplementedError
+        f = self._op("put")
+        if f is None:
+            return self._put(src, rel)
+        status = f(self.url, src, rel)
+        if status != 0:
+            raise StoreError(f"{self.url}: {self.label.format(op='put')} {rel} failed with status {status}")
+        return None
 
     def list(self, rel: str) -> list[str]:
         """The names of the files in the directory ``rel``."""
-        return []
+        f = self._op("list")
+        if f is None:
+            return self._list(rel)
+        status, out = f(self.url, rel)
+        return sorted(n for n in out.split() if n) if status == 0 else []
 
     def delete(self, rel: str) -> None:
         """Removes the file ``rel`` (nothing when it is not there)."""
+        f = self._op("delete")
+        if f is None:
+            return self._delete(rel)
+        status = f(self.url, rel)
+        if status not in (0, 1):
+            raise StoreError(f"{self.url}: {self.label.format(op='delete')} {rel} failed with status {status}")
+        return None
+
+    def _get(self, rel: str, dest: str) -> bool:
+        raise NotImplementedError
+
+    def _put(self, src: str, rel: str) -> None:
+        raise NotImplementedError
+
+    def _list(self, rel: str) -> list[str]:
+        return []
+
+    def _delete(self, rel: str) -> None:
         raise StoreError(f"{self.url}: cannot remove files")
 
     def last_used(self, rel: str) -> float | None:
@@ -88,14 +150,14 @@ class FileStore(Store):
         super().__init__(url, mode)
         self.root = url[len("file://"):] if url.startswith("file://") else url
 
-    def get(self, rel: str, dest: str) -> bool:
+    def _get(self, rel: str, dest: str) -> bool:
         path = os.path.join(self.root, rel)
         if not os.path.isfile(path):
             return False
         shutil.copyfile(path, dest)
         return True
 
-    def put(self, src: str, rel: str) -> None:
+    def _put(self, src: str, rel: str) -> None:
         path = os.path.join(self.root, rel)
         tmp = ""
         old = os.umask(0o002)
@@ -114,13 +176,13 @@ class FileStore(Store):
         finally:
             os.umask(old)
 
-    def list(self, rel: str) -> list[str]:
+    def _list(self, rel: str) -> list[str]:
         try:
             return sorted(os.listdir(os.path.join(self.root, rel)))
         except OSError:
             return []
 
-    def delete(self, rel: str) -> None:
+    def _delete(self, rel: str) -> None:
         try:
             os.unlink(os.path.join(self.root, rel))
         except FileNotFoundError:
@@ -145,19 +207,20 @@ class HttpStore(Store):
 
     scheme = "http"
 
-    def __init__(self, url: str, mode: str, driver):
+    def __init__(self, url: str, mode: str, driver, options: list[str] | None = None):
         super().__init__(url.rstrip("/"), mode)
         self.d = driver
         self.curl = driver.which("curl")
+        self.options = options or []
 
     def _curl(self, *args: str) -> subprocess.CompletedProcess:
         if self.curl is None:
             raise StoreError(f"{self.url}: curl not found")
         return subprocess.run([self.curl, "-f", "-s", "-S", "-L", "--netrc-optional",
-                               *words(self.d.get("SCBI_BINARY_STORE_CURL_OPTIONS")), *args],
+                               *words(self.d.get("SCBI_BINARY_STORE_CURL_OPTIONS")), *self.options, *args],
                               capture_output=True, env=self.d.base_env(), stdin=subprocess.DEVNULL)
 
-    def get(self, rel: str, dest: str) -> bool:
+    def _get(self, rel: str, dest: str) -> bool:
         proc = self._curl("-o", dest, f"{self.url}/{rel}")
         if proc.returncode == 0:
             return True
@@ -168,12 +231,12 @@ class HttpStore(Store):
             return False
         raise StoreError(f"{self.url}: {proc.stderr.decode(errors='replace').strip()}")
 
-    def put(self, src: str, rel: str) -> None:
+    def _put(self, src: str, rel: str) -> None:
         proc = self._curl("-T", src, f"{self.url}/{rel}")
         if proc.returncode != 0:
             raise StoreError(f"{self.url}: {proc.stderr.decode(errors='replace').strip()}")
 
-    def list(self, rel: str) -> list[str]:
+    def _list(self, rel: str) -> list[str]:
         with tempfile.TemporaryDirectory() as tmp:
             page = os.path.join(tmp, "index.html")
             try:
@@ -186,7 +249,7 @@ class HttpStore(Store):
         names = {os.path.basename(h.rstrip("/")) for h in re.findall(r'href="([^"?#]+)"', text)}
         return sorted(n for n in names if n and not n.startswith("."))
 
-    def delete(self, rel: str) -> None:
+    def _delete(self, rel: str) -> None:
         proc = self._curl("-X", "DELETE", "-o", os.devnull, f"{self.url}/{rel}")
         if proc.returncode not in (0, 22):
             raise StoreError(f"{self.url}: {proc.stderr.decode(errors='replace').strip()}")
@@ -194,42 +257,30 @@ class HttpStore(Store):
 
 class FunctionStore(Store):
     """A store whose transport is given by the functions of the
-    environment file (binary-store-get/put/list)."""
+    environment file: the operations of its scheme in
+    binary-store-transports, or the binary-store-get/put/list/delete
+    functions."""
 
-    def __init__(self, url: str, mode: str, driver):
+    def __init__(self, url: str, mode: str, driver, ops: dict[str, object] | None = None,
+                 label: str = "binary-store-{op}"):
         super().__init__(url, mode)
         self.d = driver
+        if ops is None:
+            ops = {op: driver.envfile.hook(f"binary_store_{op}") for op in ("get", "put", "list", "delete")}
+        self.overrides = {op: f for op, f in ops.items() if f is not None and op != "options"}
+        self.label = label
 
-    def _hook(self, name: str):
-        hook = self.d.envfile.hook(name)
-        if hook is None:
-            raise StoreError(f"{self.url}: no function {name.replace('_', '-')} in the environment file")
-        return hook
+    def _missing(self, op: str) -> StoreError:
+        return StoreError(f"{self.url}: no function {self.label.format(op=op)} in the environment file")
 
-    def get(self, rel: str, dest: str) -> bool:
-        status = self._hook("binary_store_get")(self.url, rel, dest)
-        if status == 0 and os.path.isfile(dest):
-            return True
-        if status in (0, 1):
-            return False
-        raise StoreError(f"{self.url}: binary-store-get {rel} failed with status {status}")
+    def _get(self, rel: str, dest: str) -> bool:
+        raise self._missing("get")
 
-    def put(self, src: str, rel: str) -> None:
-        status = self._hook("binary_store_put")(self.url, src, rel)
-        if status != 0:
-            raise StoreError(f"{self.url}: binary-store-put {rel} failed with status {status}")
+    def _put(self, src: str, rel: str) -> None:
+        raise self._missing("put")
 
-    def list(self, rel: str) -> list[str]:
-        hook = self.d.envfile.hook("binary_store_list")
-        if hook is None:
-            return []
-        status, out = hook(self.url, rel)
-        return sorted(n for n in out.split() if n) if status == 0 else []
-
-    def delete(self, rel: str) -> None:
-        status = self._hook("binary_store_delete")(self.url, rel)
-        if status not in (0, 1):
-            raise StoreError(f"{self.url}: binary-store-delete {rel} failed with status {status}")
+    def _delete(self, rel: str) -> None:
+        raise self._missing("delete")
 
 
 def default_url(driver) -> str:
@@ -262,13 +313,27 @@ def configured(driver) -> list[tuple[str, str]]:
 
 def make(url: str, mode: str, driver=None) -> Store | None:
     """The store of a URL, None when its transport is not supported."""
-    if url.startswith("file://") or url.startswith("/"):
-        return FileStore(url, mode)
-    if driver is not None and url.startswith(("http://", "https://")):
-        return HttpStore(url, mode, driver)
-    if driver is not None and driver.envfile.hook("binary_store_get") is not None:
+    scheme = scheme_of(url)
+    envfile = getattr(driver, "envfile", None) if driver is not None else None
+    entry = envfile.transport(scheme) if envfile is not None and hasattr(envfile, "transport") else None
+    options = words(str(entry.get("options", ""))) if entry else []
+    store: Store | None = None
+    if scheme == "file":
+        store = FileStore(url, mode)
+    elif driver is None:
+        return None
+    elif scheme in ("http", "https"):
+        store = HttpStore(url, mode, driver, options)
+    elif entry is not None:
+        return FunctionStore(url, mode, driver, entry, label=f"transport {scheme}: {{op}}")
+    elif driver.envfile.hook("binary_store_get") is not None:
         return FunctionStore(url, mode, driver)
-    return None
+    else:
+        return None
+    if entry:
+        store.overrides = {op: f for op, f in entry.items() if op != "options"}
+        store.label = f"transport {scheme}: {{op}}"
+    return store
 
 
 def stores(driver) -> list[Store]:

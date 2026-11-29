@@ -142,3 +142,136 @@ def test_relocate_longer_rpath_patchelf(tmp_path):
     assert rpath == f"{longer}/lib1/install/lib"
     assert relocate.remaining(str(tree), files, [(origin, longer)]) == []
     assert subprocess.run([str(exe)]).returncode == 0
+
+
+# ------------------------------------------------------------- transports
+
+
+class TransportDriver:
+    """A driver for the stores: which() finds the programs of ``bindir``
+    first."""
+
+    def __init__(self, bindir, envfile=None, **values):
+        self.bindir = bindir
+        self.values = values
+        self.envfile = envfile
+
+    def get(self, name):
+        return self.values.get(name, "")
+
+    def which(self, prog):
+        path = os.path.join(self.bindir, prog)
+        return path if os.path.exists(path) else shutil.which(prog)
+
+    def base_env(self):
+        return dict(os.environ)
+
+
+def _script(path, text):
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+def _exercise(store, tmp_path):
+    src = tmp_path / "src.json"
+    src.write_text("{}\n")
+    dest = str(tmp_path / "dest")
+    assert not store.get("t/m/k.json", dest)
+    assert not os.path.exists(dest)
+    store.put(str(src), "t/m/k.json")
+    store.put(str(src), "t/m/k.json")  # replaced
+    assert store.get("t/m/k.json", dest)
+    assert open(dest).read() == "{}\n"
+    assert store.list("t/m") == ["k.json"]
+    assert store.list("") == ["t"]
+    assert store.list("nope") == []
+    store.delete("t/m/k.json")
+    store.delete("t/m/k.json")  # not there: nothing
+    assert store.list("t/m") == []
+
+
+def _envfile(tmp_path, text, name=".env.yaml"):
+    from scbi import envyaml
+
+    path = tmp_path / name
+    path.write_text(text)
+    env = envyaml.read(path, {"D": str(tmp_path)})
+    envyaml._make_hooks(env)
+    return env
+
+
+def test_transports(tmp_path):
+    from types import SimpleNamespace
+
+    from scbi import envyaml
+    from scbi.bashenv import ShellVars
+    from scbi.binstore import stores
+    from scbi.plan import PlanState
+
+    env = _envfile(tmp_path, r"""
+binary-store-transports:
+  cp:
+    get:
+      params: [URL, PATH, DEST]
+      run: |-
+        SRC = ${URL#cp://}/$PATH
+        if is-file($SRC):
+            cp $SRC $DEST
+        else:
+            return 1
+    put:
+      params: [URL, FILE, PATH]
+      run: |-
+        DST = ${URL#cp://}/$PATH
+        mkdir -p $(dirname $DST)
+        cp $FILE $DST
+    list: {params: [URL, DIR], run: "ls ${URL#cp://}/$DIR"}
+    delete: {params: [URL, PATH], run: "rm -f ${URL#cp://}/$PATH"}
+  file:
+    get:
+      params: [URL, PATH, DEST]
+      run: return 1
+  https:
+    options: --cacert $D/ca.pem
+""")
+    d = TransportDriver(str(tmp_path), envfile=env)
+    env.bind(SimpleNamespace(sv=ShellVars({"PATH": os.environ["PATH"]}, {"PATH"}), plan=PlanState({}),
+                             get=lambda n: ""))
+    store = stores.make(f"cp://{tmp_path}/cp", "rw", d)
+    assert isinstance(store, stores.FunctionStore)
+    _exercise(store, tmp_path)
+    #  file: get replaced (never found), put built in
+    fstore = stores.make(f"file://{tmp_path}/f", "rw", d)
+    assert isinstance(fstore, stores.FileStore)
+    fstore.put(str(tmp_path / "src.json"), "a/b.json")
+    assert os.path.isfile(tmp_path / "f/a/b.json")
+    assert not fstore.get("a/b.json", str(tmp_path / "x"))
+    assert fstore.list("a") == ["b.json"]
+    hstore = stores.make("https://h/s", "ro", d)
+    assert hstore.options == ["--cacert", f"{tmp_path}/ca.pem"]
+    #  an unknown scheme without the unscoped functions
+    assert stores.make("gs://b/s", "rw", d) is None
+
+
+@pytest.mark.parametrize("text, message", [
+    ("s3: {get: {run: x}}", "s3: put expected"),
+    ("file: {options: -k}", "file: unknown options"),
+    ("ssh: {copy: {run: x}}", "ssh: unknown copy"),
+    ("S3: {get: x, put: x}", "'S3' is not a URL scheme"),
+    ("s3: {get: x, put: x, options: y}", "s3: unknown options"),
+    ("- s3", "must be a mapping"),
+])
+def test_transports_errors(tmp_path, text, message):
+    from scbi import envyaml
+
+    with pytest.raises(envyaml.EnvFileError, match=message):
+        _envfile(tmp_path, "binary-store-transports:\n" + "\n".join("  " + x for x in text.split("\n")) + "\n")
+
+
+def test_transports_inherit(tmp_path):
+    _envfile(tmp_path, "binary-store-transports:\n  s3: {get: a, put: b}\n  gs: {get: a, put: b}\n",
+             ".env-shared.yaml")
+    env = _envfile(tmp_path, "inherit: [shared]\nbinary-store-transports:\n  s3: {get: c, put: d, list: e}\n")
+    assert sorted(env.transports) == ["gs", "s3"]
+    assert sorted(env.transports["s3"]) == ["get", "list", "put"]
+    assert env.transports["s3"]["get"].script == "c"

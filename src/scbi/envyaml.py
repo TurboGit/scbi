@@ -18,6 +18,9 @@ All its keys are optional::
     binary-stores:               # the binary stores (scbi.binstore)
       - file://$HOME/.cache/scbi/binaries
       - {url: https://ci.example.org/scbi, mode: ro}
+    binary-store-transports:     # the transports of the stores, by scheme
+      s3: {get: {params: [URL, PATH, DEST], run: ...}, put: ...}
+      https: {options: --cacert $SCBI_ENV_DIR/ca.pem}
     functions:                   # hooks and helpers, command language
       define-var: {params: [ACTION, NAME, VALUE], run: apply-var $ACTION $NAME $VALUE}
       rewrite-vcs: {params: [PROXY, OPTIONS, PROTOCOL, URL, DIR], run: ...}
@@ -32,6 +35,13 @@ All its keys are optional::
 - ``vars``: the settings, expanded in order as values (``$VAR``,
   ``${VAR:-default}``, ``$(output ...)``...) with the driver variables and
   the previous settings; they become exported driver variables.
+- ``binary-store-transports``: by URL scheme, the operations ``get``,
+  ``put``, ``list``, ``delete`` of the binary stores (functions in the
+  command language, as the ``binary-store-*`` ones below) and, for a
+  built-in scheme, ``options`` (extra arguments of its command). For a
+  built-in scheme (file, http, https) all are optional and
+  replace the built-in operations; for another one get and put are
+  required. ``inherit`` merges them by scheme.
 - ``functions``: in the command language (scbi.hooks.cmdlang). The ones
   named as the hooks below are called by the driver through adapters
   (:meth:`EnvFile.hook` keeps the interface of the call sites):
@@ -52,8 +62,8 @@ All its keys are optional::
 
   - ``binary-store-get URL PATH DEST``, ``binary-store-put URL FILE PATH``,
     ``binary-store-list URL DIR``, ``binary-store-delete URL PATH``: the
-    transport of the binary stores of another scheme than file and
-    http(s); ``binary-key MODULE VARIANT TARGET``: a value added to the
+    transport of the binary stores of a scheme which is neither built in
+    nor in ``binary-store-transports``; ``binary-key MODULE VARIANT TARGET``: a value added to the
     binary keys; ``binary-store-sign FILE SIG`` and ``binary-store-verify
     FILE SIG``: the signature of the metadata of the entries
     (scbi.binstore).
@@ -74,7 +84,10 @@ import yaml
 
 from scbi.envfile import env_file_name, find_env_file
 
-KEYS = ("inherit", "vars", "passthrough", "binary-stores", "functions")
+KEYS = ("inherit", "vars", "passthrough", "binary-stores", "binary-store-transports", "functions")
+#  the operations of a transport of the binary stores
+TRANSPORT_OPS = ("get", "put", "list", "delete")
+_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*$")
 #  function name -> name of the hook of the driver
 HOOKS = {"define-var": "define_var", "rewrite-vcs": "rewrite_vcs", "rewrite-archive": "rewrite_archive",
          "proxy": "proxy", "module-final-step": "module_final_step",
@@ -96,14 +109,23 @@ class EnvFile:
     passthrough: tuple[str, ...] = ()
     #  the binary stores: (url, mode)
     binary_stores: list[tuple[str, str]] | None = None
+    #  scheme -> {operation: Function, "options": str}
+    transports: dict[str, dict[str, object]] = field(default_factory=dict)
     #  name -> (params, Function)
     functions: dict[str, object] = field(default_factory=dict)
     hooks: dict[str, Callable] = field(default_factory=dict)
+    #  scheme -> {operation: callable, "options": str}
+    transport_ops: dict[str, dict[str, object]] = field(default_factory=dict)
     #  the driver, given by bind() (contexts of the hooks)
     driver: object = None
 
     def hook(self, name: str) -> Callable | None:
         return self.hooks.get(name)
+
+    def transport(self, scheme: str) -> dict[str, object] | None:
+        """The transport of the binary stores of ``scheme``: the callables
+        of its operations (get, put, list, delete) and its ``options``."""
+        return self.transport_ops.get(scheme)
 
     def bind(self, driver) -> None:
         """The driver running the hooks (after the settings are set)."""
@@ -195,6 +217,7 @@ def read(path: Path, variables: dict[str, str], _stack: tuple[Path, ...] = ()) -
         env.functions.update(base.functions)
         if base.binary_stores is not None:
             env.binary_stores = base.binary_stores
+        env.transports.update(base.transports)
 
     values = {**variables, **env.settings, "SCBI_ENV_DIR": str(path.parent)}
     for name, value in (data.get("vars") or {}).items():
@@ -211,6 +234,8 @@ def read(path: Path, variables: dict[str, str], _stack: tuple[Path, ...] = ()) -
 
     if "binary-stores" in data:
         env.binary_stores = _binary_stores(path, data["binary-stores"], values)
+    if "binary-store-transports" in data:
+        env.transports.update(_transports(path, data["binary-store-transports"], values))
 
     for name, f in (data.get("functions") or {}).items():
         f = {"run": f} if isinstance(f, str) else f
@@ -242,6 +267,50 @@ def _binary_stores(path: Path, items, values: dict[str, str]) -> list[tuple[str,
         if mode not in ("rw", "ro"):
             raise EnvFileError(f"{path}: binary-stores: {url}: mode {mode!r} is not rw or ro")
         out.append((_expand(path, url, values), mode))
+    return out
+
+
+def _transports(path: Path, items, values: dict[str, str]) -> dict[str, dict[str, object]]:
+    """binary-store-transports: scheme -> {get, put, list, delete: a
+    function; options: a string, expanded as the settings}."""
+    from scbi.binstore.stores import BUILTIN_SCHEMES
+    from scbi.plugin import construct
+    from scbi.plugin.construct import DefinitionError
+
+    where = f"{path}: binary-store-transports"
+    if items is None:
+        return {}
+    if not isinstance(items, dict):
+        raise EnvFileError(f"{where} must be a mapping of URL schemes")
+    out: dict[str, dict[str, object]] = {}
+    for scheme, ops in items.items():
+        scheme = str(scheme)
+        if not _SCHEME.match(scheme):
+            raise EnvFileError(f"{where}: {scheme!r} is not a URL scheme")
+        if not isinstance(ops, dict):
+            raise EnvFileError(f"{where}: {scheme}: a mapping of operations is expected")
+        builtin = scheme in BUILTIN_SCHEMES
+        allowed = (*TRANSPORT_OPS, "options") if builtin and scheme != "file" else TRANSPORT_OPS
+        unknown = [str(k) for k in ops if k not in allowed]
+        if unknown:
+            raise EnvFileError(f"{where}: {scheme}: unknown {', '.join(unknown)} "
+                               f"(expected: {', '.join(allowed)})")
+        missing = [] if builtin else [op for op in ("get", "put") if op not in ops]
+        if missing:
+            raise EnvFileError(f"{where}: {scheme}: {' and '.join(missing)} expected")
+        entry: dict[str, object] = {}
+        for op, f in ops.items():
+            if op == "options":
+                entry["options"] = _expand(path, "" if f is None else str(f), values)
+                continue
+            f = {"run": f} if isinstance(f, str) else f
+            if not isinstance(f, dict) or not isinstance(f.get("run", ""), str) or not set(f) <= {"params", "run"}:
+                raise EnvFileError(f"{where}: {scheme}: {op}: a mapping with params and run is expected")
+            try:
+                entry[op] = construct.function([str(p) for p in f.get("params") or []], f.get("run") or "")
+            except DefinitionError as e:
+                raise EnvFileError(f"{where}: {scheme}: {op}: {e}") from None
+        out[scheme] = entry
     return out
 
 
@@ -281,12 +350,13 @@ def _runner(env: EnvFile, where: str, **kw):
 
 
 def _call(env: EnvFile, name: str, args: list[str], out, err=None, environ: dict | None = None,
-          variables: dict | None = None, **kw) -> tuple[int, dict]:
-    """Run the function ``name`` of the environment file; returns its
-    status and its environment (exports)."""
+          variables: dict | None = None, function=None, **kw) -> tuple[int, dict]:
+    """Run the function ``name`` of the environment file (or ``function``,
+    ``name`` naming it in the messages); returns its status and its
+    environment (exports)."""
     from scbi.hooks.cmdlang import State
 
-    f = env.functions[name]
+    f = function if function is not None else env.functions[name]
     runner = _runner(env, name, **kw)
     state = State(dict(variables or {}), dict(environ if environ is not None else env.driver.sv.environ()),
                   os.getcwd(), out, err or (lambda t: sys.stderr.write(t)))
@@ -339,6 +409,25 @@ def _make_hooks(env: EnvFile) -> None:
                 status, _ = _call(env, fname, [str(a) for a in args], out=chunks.append)
                 return status, "".join(chunks)
             env.hooks[HOOKS[fname]] = output
+
+    #  binary-store-transports: the same interface, by scheme
+    for scheme, entry in env.transports.items():
+        ops: dict[str, object] = {}
+        for op, f in entry.items():
+            if op == "options":
+                ops[op] = f
+            elif op == "list":
+                def output(*args, f=f, where=f"{scheme}: {op}"):
+                    chunks: list[str] = []
+                    status, _ = _call(env, where, [str(a) for a in args], out=chunks.append, function=f)
+                    return status, "".join(chunks)
+                ops[op] = output
+            else:
+                def transport(*args, f=f, where=f"{scheme}: {op}"):
+                    status, _ = _call(env, where, [str(a) for a in args], out=lambda t: None, function=f)
+                    return status
+                ops[op] = transport
+        env.transport_ops[scheme] = ops
 
     if "module-final-step" in env.functions:
         def module_final_step(ctx):
