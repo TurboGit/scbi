@@ -51,6 +51,9 @@ with the Bash driver of the `master` branch. The reference manual
   a condition), the Bash runtime files, the `module-src` link (where a
   plug-in put its own sources in the source tree): use the `source-tree`
   hook.
+- **Build cache**: `SCBI_CACHE_DIR` is no longer read; the binary store
+  replaces the build cache and is used only with `--binary-store` (or
+  the ini key `binary-store = yes`), see below.
 - **First build**: the build identifier of a module is now computed from
   its resolved plug-in (see below): the modules are rebuilt once after the
   upgrade.
@@ -153,20 +156,37 @@ command language.
   and the environment of the dependencies. Reformatting a plug-in,
   reordering its keys, its variables, its functions or its dependencies,
   or changing its own `env` hook no longer triggers a rebuild.
-- **Binary store** (replaces the build cache `SCBI_CACHE_DIR`): a module
-  whose build is in a store (`SCBI_BINARY_STORE`, a directory or a NFS
-  mount; `~/.cache/scbi/binaries` by default) is installed from it
-  instead of built, its paths relocated to the sandbox; otherwise its
-  installation is written to the store. The key covers the build id, the
-  keys of the dependencies, the normalized environment of the build and
-  the OS: builds are shared between sandboxes and users. Stores: file
-  (local, NFS), http(s) (GET, PUT), or any transport given by functions
-  of the environment file (`binary-stores` key); `--binary-store=<url>`,
-  `--binary-store:pull|:no`. `scbi binary-store --show-key|--list|
-  --explain` (what differs when a build is not shared), `--gc`
-  (`--max-size`, `--older-than`, least recently used first), `--rm`;
-  `SCBI_BINARY_STORE_MAX_SIZE`; signed entries (`binary-store-sign`,
-  `binary-store-verify`); a longer RPATH relocated with patchelf.
+- **Binary store** (replaces the build cache): a module whose build is in
+  a store is installed from it instead of built, its paths relocated to
+  the sandbox; otherwise its installation is written to the writable
+  stores. The key covers the build id, the keys of the dependencies (the
+  `native` variants included), the normalized environment of the build
+  and the OS: builds are shared between sandboxes, machines and users.
+  - Off by default, used only with `--binary-store` (or the ini key
+    `binary-store = yes`): the stores of the `binary-stores` key of the
+    environment file (in order, read and written by default, `mode: ro`
+    for read only), or the built-in local store `~/.cache/scbi/binaries`
+    when the environment file defines none. An environment file listing
+    stores can be shared: each run chooses (a machine without network
+    builds without them). `--binary-store:pull` only reads the stores,
+    `--binary-store:no` uses none (over the ini key).
+  - Transports: `file://` (a directory, a NFS mount), `http(s)://` (GET,
+    PUT), `ssh://` and `sftp://` (non-interactive, one shared connection,
+    `SCBI_BINARY_STORE_SSH_OPTIONS`), and any scheme given by functions of
+    the environment file (`binary-store-transports`, by scheme; for a
+    built-in scheme they replace its operations one by one, and `options`
+    adds arguments to curl, ssh or sftp).
+  - Asynchronous writes: the remote stores (all but `file://`, or
+    `async: yes|no` per store, `SCBI_BINARY_STORE_ASYNC=no` for none) are
+    written in the background by an uploader, after the end of the run
+    too, the failed writes retried; the build does not wait for the
+    network.
+  - `scbi binary-store --show-key|--list|--explain` (what differs when a
+    build is not shared), `--gc` (`--max-size`, `--older-than`, least
+    recently used first), `--rm`, `--pending` and `--push` (the queued
+    writes); `SCBI_BINARY_STORE_MAX_SIZE`; signed entries
+    (`binary-store-sign`, `binary-store-verify`); a longer RPATH relocated
+    with patchelf.
 - **Parallel build**: `--parallel[=k]` (with `--deps`) builds up to k
   independent modules at the same time, one `build` or `tests` step at a
   time (`SCBI_BUILD_SLOTS`), the output of each module printed as one
