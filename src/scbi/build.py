@@ -1221,6 +1221,11 @@ class Builder:
                 session.record()
             session.cleanup()
             d.registry.functions.pop(f"{module}-cached", None)
+        elif (variant == "native" and not keep and kind != "DEV" and binflow.enabled(d)
+                and module not in binflow.tree_users(d)):
+            #  nothing built: the key of the OS packages, for the modules
+            #  depending on it
+            binflow.record_native(self, formodule, modref, module, variant, tvdir)
 
         final = self.d.envfile.hook("module_final_step")
         if final is not None:

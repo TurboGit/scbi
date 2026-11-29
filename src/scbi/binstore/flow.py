@@ -340,6 +340,33 @@ def record_meta(builder, meta: str, variant: str, tvdir: str) -> None:
     session.record()
 
 
+
+def record_native(builder, formodule: str, modref: str, module: str, variant: str, tvdir: str) -> None:
+    """The binary key of a native variant (OS packages, nothing built,
+    never stored): its build id (its resolved plug-in with the packages,
+    the OS version and codename, the target) and the binary keys of its
+    dependencies which are modules (none when one is not known), so that
+    the modules depending on it can be shared."""
+    from scbi.sources import buildid
+
+    d = builder.d
+    for name in (KEY_FILE, f"{KEY_FILE}.json"):
+        try:
+            os.unlink(os.path.join(tvdir, name))
+        except OSError:
+            pass
+    #  computed again: the build-id file of a native variant is the one of
+    #  its first installation (not checked again), the key follows the
+    #  plug-in and the OS of this run
+    build_id = buildid.build_id(builder, d.get("SCBI_PREFIX"), d.get("SCBI_TARGET"), formodule, modref,
+                                "no-sources")
+    session = Session(builder, "@root", modref, module, variant, "", tvdir)
+    deps = session.depends_keys()
+    if deps is None:
+        return
+    session.kr = key.digest({"format": key.FORMAT, "native": build_id, "depends": dict(sorted(deps.items()))})
+    session.record()
+
 def _int(value: str) -> int:
     try:
         return int(value)

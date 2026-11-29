@@ -2944,7 +2944,8 @@ An entry with an occurrence elsewhere (in a compressed file for example) is not 
 
 A module is looked up in the stores when it has to be built, for a whole build (not with \ddash{}force, \ddash{}tests, nor a part of the steps); it is written to the stores after a whole build (\ddash{}force included). The modules never shared:
 \begin{itemize}
-	\item the \code{native} variants (nothing is built) and the user's checkouts (\code{dev});
+	\item the \code{native} variants (nothing is built): they record a binary key (their build id: the OS packages of the plug-in, the OS version and codename, the target), so that the modules depending on them are shared; the versions of the packages installed are not in the key, as for the \code{os@} dependencies;
+	\item the user's checkouts (\code{dev});
 	\item a module whose build or source tree is used by a plug-in (\code{\$(module-dir <module> build)}, \code{\$\{SCBI\_MODULES\_DIR[<module>@build]\}}...): its installation is not enough;
 	\item a module installing nothing (nothing to reuse), and the meta-modules (they record a key, for the modules depending on them);
 	\item a module whose dependency has no binary key (a dependency built before the binary store records one at the next run).
