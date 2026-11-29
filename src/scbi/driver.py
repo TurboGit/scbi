@@ -820,6 +820,10 @@ class Driver:
         if self.get("DO_CLEAR_CACHE") == "yes":
             shutil.rmtree(f"{bdir}/.cache", ignore_errors=True)
 
+        #  purge@ removed first: the modules of the command line set their
+        #  variant and version in the plan without it
+        self.split_purge_modules()
+
         #  Plan cache key
         planmd5 = self.module_plan_md5(self.get("SCBI_PLAN"))
         osmd5 = self.install_md5()
@@ -1070,7 +1074,6 @@ class Driver:
         os.makedirs(f"{self.get('SCBI_LOGS')}/{self.get('TODAY')}", exist_ok=True)
         os.makedirs(self.get("SCBI_ARCHIVES") or ".", exist_ok=True)
 
-        self.split_purge_modules()
         if self.get("DRY_RUN") == "yes":
             for v in ("DO_PURGE", "DO_INSTALL", "DO_ARCHIVE", "DO_UPDATE", "DO_FORCE", "DO_CLEAN_INSTALL"):
                 self.set(v, "no")

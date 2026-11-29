@@ -40,6 +40,8 @@ def test(t):
     t.grep('Purging lib1 for .*/other')
     t.ngrep('Purging lib1 for .*/default')
     t.ngrep('Purging dep1')
+    #  as lib1/other: dep1 built with this variant
+    t.ngrep('Building lib1 \\[default\\]')
 
     # purge@ in a dependency: an error
     t.sh("sed -i 's/- lib1/- purge@lib1/' scripts.d/dep1.yaml")
