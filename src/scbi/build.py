@@ -281,7 +281,9 @@ class Builder:
         mver = get_version_number((words(mver) or [""])[0])
         nref = "0" if ref.upper() == "NONE" else get_version_number((words(ref) or [""])[0])
 
-        if self.get("DO_FORCE") == "yes":
+        #  --force, force@<module>
+        forced = self.d.is_forced(module, variant)
+        if forced:
             (tvdir / "build-id").unlink(missing_ok=True)
             rbid = ebid = True
         else:
@@ -301,7 +303,7 @@ class Builder:
         if mver == VERSION_ERROR:
             return V_ERROR
         if rbid:
-            if self.get("DO_FORCE") == "yes":
+            if forced:
                 return B_FORCED
             return B_NOTYET if ebid else B_NOT_UPTODATE
         return V_MATCHING
@@ -687,7 +689,8 @@ class Builder:
         os.chdir(mdir)
         Path(f"build-id-{variant}").write_text(
             build_id(self, self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), formodule, meta, variant))
-        if _same(Path(f"build-id-{variant}"), Path(tvdir, "build-id")) and self.get("DO_FORCE") == "no":
+        forced = d.is_forced(meta, variant)
+        if _same(Path(f"build-id-{variant}"), Path(tvdir, "build-id")) and not forced:
             is_utd = "yes"
         else:
             #  written when the wrapup completed: an interrupted or failed
@@ -700,7 +703,7 @@ class Builder:
             self.needed_by(formodule, log)
 
         if is_utd == "no":
-            if self.get("DO_FORCE") == "yes":
+            if forced:
                 self.ilog(meta, "trigger: forced")
             elif Path(tvdir, "build-deps").is_file():
                 self.ilog(meta, "trigger: build not up-to-date")
@@ -979,11 +982,11 @@ class Builder:
                    "svn": "trunk", "subversion": "trunk"}.get(vcs_name)
         return ref.replace("NONE", default, 1) if default else ref
 
-    def binary_store_lookup(self) -> bool:
+    def binary_store_lookup(self, module: str, variant: str) -> bool:
         """A build to look up in the binary stores: a full build (not
         forced, not partial steps), without testsuite (it needs the build
         tree)."""
-        return (self.get("SCBI_CHECK_BUILD_CACHE") == "yes" and self.get("DO_FORCE") != "yes"
+        return (self.get("SCBI_CHECK_BUILD_CACHE") == "yes" and not self.d.is_forced(module, variant)
                 and self.get("DO_TEST") == "no" and self.binary_store_upload())
 
     def binary_store_upload(self) -> bool:
@@ -1077,7 +1080,7 @@ class Builder:
                 and module not in binflow.tree_users(d)):
             session = binflow.Session(self, formodule, modref, module, variant, ref, tvdir)
             if is_uptodate == "no":
-                if session.compute() and self.binary_store_lookup() and session.lookup():
+                if session.compute() and self.binary_store_lookup(module, variant) and session.lookup():
                     msg = f"trigger: from binary store {session.store_name}"
                     d.registry.functions[f"{module}-cached"] = Commands("true")
             elif not Path(tvdir, binflow.KEY_FILE).is_file() and Path(tvdir, "build-id").is_file():

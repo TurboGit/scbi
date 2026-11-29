@@ -13,9 +13,10 @@ interpreted when registering a plan (``SCBI_MODVER`` keys).
 ``host@`` (a dependency): the build of the module for the host, whatever
 the target. It is not part of the module name (``ModuleRef.host``).
 
-``purge@`` (a module of the command line only): the module purged before
-it is built. It is not part of the reference: removed by the driver
-(``split_purge``) before the reference is used.
+``purge@`` and ``force@`` (a module of the command line only, in any
+order): the module purged before it is built, the module built even when
+it is up to date. They are not part of the reference: removed by the
+driver (``split_prefixes``) before the reference is used.
 """
 
 from __future__ import annotations
@@ -34,6 +35,10 @@ KIND_BRANCH = "BRANCH"  # VCS reference (branch, tag, SHA-1) or keyword
 HOST_PREFIX = "host@"
 #  Prefix of a module of the command line purged before its build
 PURGE_PREFIX = "purge@"
+#  Prefix of a module of the command line built even when up to date
+FORCE_PREFIX = "force@"
+#  The prefixes of the modules of the command line only
+CLI_PREFIXES = (PURGE_PREFIX, FORCE_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -92,12 +97,22 @@ def is_host_prefixed(modref: str) -> bool:
     return modref.startswith(HOST_PREFIX)
 
 
-def split_purge(modref: str) -> tuple[str, bool]:
-    """The reference without its ``purge@`` prefix, and whether it had
-    one."""
-    if modref.startswith(PURGE_PREFIX):
-        return modref[len(PURGE_PREFIX):], True
-    return modref, False
+def split_prefixes(modref: str) -> tuple[str, frozenset[str]]:
+    """The reference without its ``purge@`` / ``force@`` prefixes (in any
+    order), and the prefixes it had."""
+    found: set[str] = set()
+    while True:
+        prefix = next((p for p in CLI_PREFIXES if modref.startswith(p)), None)
+        if prefix is None:
+            return modref, frozenset(found)
+        found.add(prefix)
+        modref = modref[len(prefix):]
+
+
+def cli_prefix(modref: str) -> str | None:
+    """The ``purge@`` / ``force@`` prefix of a reference (host@ removed),
+    None without one."""
+    return next((p for p in CLI_PREFIXES if strip_host(modref).startswith(p)), None)
 
 
 def strip_host(modref: str) -> str:

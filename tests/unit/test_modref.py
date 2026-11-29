@@ -1,12 +1,15 @@
 import pytest
 
 from scbi.modref import (
+    FORCE_PREFIX,
+    PURGE_PREFIX,
     ModuleRef,
     all_variants,
+    cli_prefix,
     has_variant,
     is_host_prefixed,
     parse_module_ref,
-    split_purge,
+    split_prefixes,
     strip_host,
 )
 
@@ -53,7 +56,13 @@ def test_host_prefix():
     assert parse_module_ref("host@gpr").to_bash_array() == ["gpr", "default", "NONE", "NONE"]
 
 
-def test_purge_prefix():
-    assert split_purge("purge@gpr/v:1") == ("gpr/v:1", True)
-    assert split_purge("gpr") == ("gpr", False)
-    assert split_purge("host@gpr") == ("host@gpr", False)
+def test_cli_prefixes():
+    assert split_prefixes("purge@gpr/v:1") == ("gpr/v:1", {PURGE_PREFIX})
+    assert split_prefixes("gpr") == ("gpr", frozenset())
+    assert split_prefixes("host@gpr") == ("host@gpr", frozenset())
+    assert split_prefixes("force@gpr") == ("gpr", {FORCE_PREFIX})
+    assert split_prefixes("force@purge@gpr:1") == ("gpr:1", {PURGE_PREFIX, FORCE_PREFIX})
+    assert split_prefixes("purge@force@gpr") == ("gpr", {PURGE_PREFIX, FORCE_PREFIX})
+    assert cli_prefix("host@force@gpr") == FORCE_PREFIX
+    assert cli_prefix("purge@gpr") == PURGE_PREFIX
+    assert cli_prefix("gpr") is None

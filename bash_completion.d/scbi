@@ -367,16 +367,21 @@ _scbi()
             _scbicomp "$(_scbi_list)" "" "${cur##--list:}"
             return 0
             ;;
-        purge@*/*)
-            local pcur=${cur#purge@}
+        purge@*/*|force@*/*)
+            #  the prefixes (purge@, force@, both) kept
+            local prefix
+            prefix=$(sed -E 's/^(((purge|force)@)+).*/\1/' <<< "$cur")
+            local pcur=${cur#"$prefix"}
             local mod=${pcur%/*}
             if [[ -f $HOME/.config/scbi/$mod.yaml ]]; then
-                _scbicomp "$(_scbi_variants "$mod" "")" "purge@$mod/" "${pcur##*/}"
+                _scbicomp "$(_scbi_variants "$mod" "")" "$prefix$mod/" "${pcur##*/}"
             fi
             return 0
             ;;
-        purge@*)
-            _scbicomp "$(cd $HOME/.config/scbi; ls [a-z]*.yaml | sed 's/\.yaml$//')" "purge@" "${cur#purge@}"
+        purge@*|force@*)
+            local prefix
+            prefix=$(sed -E 's/^(((purge|force)@)+).*/\1/' <<< "$cur")
+            _scbicomp "$(cd $HOME/.config/scbi; ls [a-z]*.yaml | sed 's/\.yaml$//')" "$prefix" "${cur#"$prefix"}"
             return 0
             ;;
         */*)

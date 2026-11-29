@@ -215,6 +215,7 @@ A module is described by an SCBI plug-in (one plug-in per file). It can be refer
 	\item[host@] \index{host prefix (dependency)}In a dependency (\code{depends}, \code{build-depends}, \code{tests-depends}): the build of the module for the host, whatever the target. In a native build it is the module itself; in a cross build the module is not built for the target, its build for the host is used (\seeref{host-deps}).
 
 	\item[purge@] \index{purge prefix}On the command line only (and in the \code{modules} of an ini file): the module is purged before it is built, as with \ddash{}purge but for this module only, see \ddash{}purge (\seeref{purge-prefix}). It is not part of the reference: a dependency or a build plan using it is an error.
+	\item[force@] \index{force prefix}On the command line only (and in the \code{modules} of an ini file): the module is built even when it is up to date, as with \ddash{}force but for this module only (\seeref{force-prefix}). It can be combined with \code{purge@} (\code{purge@force@c-gmp}). As \code{purge@}, it is not part of the reference.
 
 	\item[name] The name of the plug-in. This is the main reference for the plug-in. The corresponding plug-in file (\file{<name>.yaml}) must be located in \code{\$SCBI\_PLUGINS}.
 
@@ -784,6 +785,8 @@ The following options are supported:
 	\item[-l | \ddash{}log:{[}yes|no|on-failure{]}] What is displayed of the command logs: everything, nothing, or (default \code{on-failure}) the end of the log of a failing step.
 
 	\item[-f | \ddash{}force] Rebuilds, without checking whether the build id has changed.
+
+	\label{force-prefix}\index{force prefix}To rebuild some modules only, give them on the command line with the \code{force@} prefix: \code{scbi \ddash{}deps force@c-gmp c-mpfr} rebuilds \code{c-gmp} (all its variants handled, or the one given: \code{force@c-gmp/shared}), \code{c-mpfr} is built only when it is not up to date. The module is rebuilt also when it is reached as a dependency of another module of the command line. A module rebuilt keeps its build id when nothing changed: the modules depending on it are not rebuilt. As with \ddash{}force, a \code{force@} module is not looked up in the binary stores.
 
 	\index{build id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies, and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}, \code{tests-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits. The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
 
@@ -2942,7 +2945,7 @@ An entry with an occurrence elsewhere (in a compressed file for example) is not 
 
 \subsubsection{The modules built}
 
-A module is looked up in the stores when it has to be built, for a whole build (not with \ddash{}force, \ddash{}tests, nor a part of the steps); it is written to the stores after a whole build (\ddash{}force included). The modules never shared:
+A module is looked up in the stores when it has to be built, for a whole build (not with \ddash{}force or \code{force@}, \ddash{}tests, nor a part of the steps); it is written to the stores after a whole build (\ddash{}force included). The modules never shared:
 \begin{itemize}
 	\item the \code{native} variants (nothing is built): they record a binary key (their build id: the OS packages of the plug-in, the OS version and codename, the target), so that the modules depending on them are shared; the versions of the packages installed are not in the key, as for the \code{os@} dependencies;
 	\item the user's checkouts (\code{dev});

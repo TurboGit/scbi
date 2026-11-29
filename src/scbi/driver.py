@@ -80,6 +80,7 @@ USAGE_OPTIONS = """
       | --standalone             create a standalone source archive
    -l | --log:n                  log display control yes|no|on-failure
    -f | --force                  force rebuild, do not check build id
+                                 (force@<module>: this module only)
    -p | --purge[:only]           remove build directory, build eventually
                                  (purge@<module>: this module only)
       | --safe                   clean-up build directory before configure
@@ -141,9 +142,10 @@ class Driver:
         self.ini = IniDB()
         self.ini_modules: list[str] = []
         self.ini_options: list[str] = []
-        #  the modules given as purge@<module>[/<variant>]: module -> the
-        #  variants to purge (None: all of them)
+        #  the modules given as purge@<module>[/<variant>] (force@...):
+        #  module -> the variants to purge (to build), None: all of them
         self.purge_modules: dict[str, set[str] | None] = {}
+        self.force_modules: dict[str, set[str] | None] = {}
         self.ini_subcmd = ""
         #  the modules of the build (planned_modules)
         self._planned: list[tuple[str, str, str, str, str]] | None = None
@@ -820,9 +822,9 @@ class Driver:
         if self.get("DO_CLEAR_CACHE") == "yes":
             shutil.rmtree(f"{bdir}/.cache", ignore_errors=True)
 
-        #  purge@ removed first: the modules of the command line set their
-        #  variant and version in the plan without it
-        self.split_purge_modules()
+        #  purge@ and force@ removed first: the modules of the command line
+        #  set their variant and version in the plan without them
+        self.split_cli_prefixes()
 
         #  Plan cache key
         planmd5 = self.module_plan_md5(self.get("SCBI_PLAN"))
@@ -1079,6 +1081,7 @@ class Driver:
                 self.set(v, "no")
             self.set("STEPS", "")
             self.purge_modules = {}
+            self.force_modules = {}
 
         bdir = Path(self.get("SCBI_BDIR"))
         bdir.mkdir(parents=True, exist_ok=True)
@@ -1130,46 +1133,67 @@ class Driver:
             Standalone(builder).create(self.modules)
         return 0
 
-    # --------------------------------------------------------------- purge@
+    # -------------------------------------------------------- purge@ force@
 
-    def split_purge_modules(self) -> None:
-        """The purge@ prefix removed from the modules of the command line
-        (and of the ini file), the modules recorded in purge_modules."""
-        from scbi.modref import parse_module_ref, split_purge
+    #  prefix -> (attribute, variable of the workers of a parallel build)
+    CLI_TABLES = {"purge@": ("purge_modules", "SCBI_PURGE_MODULES"),
+                  "force@": ("force_modules", "SCBI_FORCE_MODULES")}
 
-        def add(ref: str) -> None:
+    def split_cli_prefixes(self) -> None:
+        """The purge@ and force@ prefixes removed from the modules of the
+        command line (and of the ini file), the modules recorded in
+        purge_modules and force_modules."""
+        from scbi import parallel
+        from scbi.modref import parse_module_ref, split_prefixes
+
+        def add(table: dict[str, set[str] | None], ref: str) -> None:
             module = parse_module_ref(ref).module
             if "/" not in ref.split(":", 1)[0]:
-                self.purge_modules[module] = None
-            elif self.purge_modules.get(module, set()) is not None:
-                self.purge_modules.setdefault(module, set()).add(parse_module_ref(ref).variant)
+                table[module] = None
+            elif table.get(module, set()) is not None:
+                table.setdefault(module, set()).add(parse_module_ref(ref).variant)
 
-        #  a worker of a parallel build: the purge@ modules of the main run
-        #  (with --purge:only, the other modules are not purged)
-        from scbi import parallel
-
+        #  a worker of a parallel build: the modules of the main run (with
+        #  --purge:only, the other modules are not purged)
         if parallel.is_worker(self):
-            for ref in words(self.environ.get("SCBI_PURGE_MODULES", "")):
-                add(ref)
+            for attr, var in self.CLI_TABLES.values():
+                for ref in words(self.environ.get(var, "")):
+                    add(getattr(self, attr), ref)
         modules = []
         for m in self.modules:
-            ref, purge = split_purge(m)
-            if purge:
-                add(ref)
+            ref, prefixes = split_prefixes(m)
+            for prefix in prefixes:
+                add(getattr(self, self.CLI_TABLES[prefix][0]), ref)
             modules.append(ref)
         self.modules = modules
 
-    def purge_modules_env(self) -> str:
-        """The purge@ modules for the workers (SCBI_PURGE_MODULES)."""
-        return " ".join(m if v is None else " ".join(f"{m}/{x}" for x in sorted(v))
-                        for m, v in self.purge_modules.items())
+    def cli_modules_env(self) -> dict[str, str]:
+        """The purge@ and force@ modules for the workers
+        (SCBI_PURGE_MODULES, SCBI_FORCE_MODULES), the empty ones left
+        out."""
+        out = {}
+        for attr, var in self.CLI_TABLES.values():
+            table = getattr(self, attr)
+            if table:
+                out[var] = " ".join(m if v is None else " ".join(f"{m}/{x}" for x in sorted(v))
+                                    for m, v in table.items())
+        return out
+
+    @staticmethod
+    def _selected(table: dict[str, set[str] | None], module: str, variant: str) -> bool:
+        if module not in table:
+            return False
+        variants = table[module]
+        return variants is None or variant in variants
 
     def is_purged(self, module: str, variant: str) -> bool:
         """A module given as purge@<module>[/<variant>]."""
-        if module not in self.purge_modules:
-            return False
-        variants = self.purge_modules[module]
-        return variants is None or variant in variants
+        return self._selected(self.purge_modules, module, variant)
+
+    def is_forced(self, module: str, variant: str) -> bool:
+        """A module built even when up to date: --force, or given as
+        force@<module>[/<variant>]."""
+        return self.get("DO_FORCE") == "yes" or self._selected(self.force_modules, module, variant)
 
     # ------------------------------------------------------------ progress
 
