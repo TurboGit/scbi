@@ -3135,7 +3135,7 @@ The following options are supported:
 		\item[depends] Its direct dependencies: objects with the keys \code{id} and \code{kind} (\code{default} for \code{depends}, \code{build}, \code{modules} for the modules of a meta-module).
 	\end{description}
 
-	\item[\ddash{}archive-sha256] \index{archive-sha256}Displays the lines of the \code{archive-sha256} hook (\seeref{hookarchivesha}) of the archives of the modules of the build and of their dependencies, computed from the archive store, preceded by a comment naming the module; an archive not downloaded yet is given as a comment. The lines are to be pasted in the plug-ins:
+	\item[\ddash{}archive-sha256] \index{archive-sha256}Displays, for each module and each of its dependencies built from an archive, the lines of its \code{archive-sha256} hook (\seeref{hookarchivesha}), computed from the archive store, under a comment naming the module; an archive not downloaded yet is given as a comment. The version of an archive is the one of the module reference (command line or build plan), else the one of the last build. Without module on the command line, the modules of the build plan are used. The lines are to be pasted in the plug-ins:
 
 	\cmd{scbi show \ddash{}archive-sha256 c-gmp:\#6.3.0}
 
