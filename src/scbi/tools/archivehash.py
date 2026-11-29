@@ -14,13 +14,14 @@ from scbi.tools.planwalk import root_modules, source_ref, walk
 
 
 def archive_file(driver, builder, node) -> tuple[str, str] | None:
-    """(version, file) of the archive of a module: the one of its last
-    build, else the one of its module reference; None without archive."""
+    """(version, file) of the archive of a module: the one of its module
+    reference (command line, build plan), else the one of its last build;
+    None without archive."""
     sr = source_ref(driver, node.module)
-    if sr is not None and sr.origin == "archive":
-        version = sr.ref
-    elif node.kind == "VERSION":
+    if node.kind == "VERSION":
         version = node.version
+    elif sr is not None and sr.origin == "archive":
+        version = sr.ref
     else:
         return None
     data, rc = archive_data(builder, node.module, node.variant, version)

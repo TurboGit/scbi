@@ -16,6 +16,12 @@ def test(t):
 83d171134b09bf6df5b6ba0527fc7b02740d2c258110a5076b083eb4aa454ee6  lib1-v1.2-src.tar.bz2
 """)
 
+    # the version of the command line, not the one of the last build
+    t.runs('./scbi show --archive-sha256 lib1:#v2.0')
+    t.clean_diff("""\
+# lib1: lib1-v2.0-src.tar.bz2 not downloaded
+""")
+
     # the right SHA-256 (sha256sum format, binary marker): not part of the
     # build id, nothing to rebuild
     t.sh('printf "archive-sha256:\\n  - $SUM *lib1-v1.2-src.tar.bz2\\n" >> scripts.d/lib1.yaml')
