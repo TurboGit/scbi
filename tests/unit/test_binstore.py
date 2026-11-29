@@ -464,3 +464,81 @@ def test_configured_stores():
     assert conf(team, DO_BINARY_STORE="no") == []
     #  the former variables are not read
     assert conf(DO_BINARY_STORE="yes", SCBI_BINARY_STORE="file:///x", SCBI_CACHE_DIR="/c") == [local]
+
+
+#  --gc: the age, the size, the orphans
+
+DAY = 86400.0
+
+
+def _gc_store(tmp_path, now):
+    """A file store: entries (module, size, days since the last use) and
+    files without their JSON."""
+    from scbi.binstore import stores
+
+    root = tmp_path / "store"
+    for module, size, age in (("old", 100, 40), ("mid", 300, 10), ("new", 200, 1)):
+        d = root / "t" / module
+        d.mkdir(parents=True)
+        (d / f"k{module}.json").write_text(json.dumps({"tarball": {"size": size}, "date": "2020-01-01T00:00:00Z"}))
+        (d / f"k{module}.tar.xz").write_text("x")
+        os.utime(d / f"k{module}.json", (now - age * DAY, now - age * DAY))
+    d = root / "t" / "old"
+    for name, age in (("korphan.tar.xz", 2), ("korphan.json.sig", 2), ("krecent.tar.xz", 0.5), (".put-x", 5)):
+        (d / name).write_text("x")
+        os.utime(d / name, (now - age * DAY, now - age * DAY))
+    return stores.FileStore(f"file://{root}")
+
+
+def test_gc_age_and_size(tmp_path):
+    from scbi.binstore import gc
+
+    now = 1.8e9
+    store = _gc_store(tmp_path, now)
+    removed, kept = gc.collect(store, older_than=gc.parse_age(gc.DEFAULT_MAX_AGE), now=now)
+    assert [(e.module, e.reason) for e in removed] == [("old", "unused 40d")]
+    assert [e.module for e in kept] == ["mid", "new"]
+    #  then the least recently used beyond the size
+    removed, kept = gc.collect(store, older_than=30 * DAY, max_size=250, now=now)
+    assert [(e.module, e.reason) for e in removed] == [("old", "unused 40d"), ("mid", "size")]
+    #  never: the size only
+    removed, _ = gc.collect(store, older_than=gc.parse_age("never"), max_size=500, now=now)
+    assert [(e.module, e.reason) for e in removed] == [("old", "size")]
+
+
+def test_gc_unknown_use(tmp_path):
+    """A store not recording the use: the build date, by age only when
+    asked for."""
+    from scbi.binstore import gc
+
+    now = 1.8e9
+    store = _gc_store(tmp_path, now)
+    store.last_used = lambda rel: None
+    removed, _ = gc.collect(store, older_than=30 * DAY, now=now, age_unknown_use=False)
+    assert removed == []
+    removed, _ = gc.collect(store, older_than=30 * DAY, now=now)
+    assert len(removed) == 3
+    assert gc.orphans(store, now=now) == []
+
+
+def test_gc_orphans(tmp_path):
+    from scbi.binstore import gc
+
+    now = 1.8e9
+    store = _gc_store(tmp_path, now)
+    found = gc.orphans(store, now=now)
+    assert [(e.module, e.key, sorted(e.files), e.reason) for e in found] == \
+        [("old", "korphan", ["korphan.json.sig", "korphan.tar.xz"], "orphan")]
+    gc.remove(store, found[0])
+    assert sorted(os.listdir(tmp_path / "store/t/old")) == [".put-x", "kold.json", "kold.tar.xz", "krecent.tar.xz"]
+
+
+def test_gc_parse_age():
+    from scbi.binstore import gc
+
+    assert gc.parse_age("30") == 30 * DAY
+    assert gc.parse_age("12h") == 12 * 3600
+    assert gc.parse_age("never") == float("inf")
+    assert gc.days(45.5 * DAY) == "45d"
+    with pytest.raises(ValueError):
+        gc.parse_age("soon")

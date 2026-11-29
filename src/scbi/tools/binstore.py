@@ -3,12 +3,15 @@
     scbi binary-store --show-key [modules]   the binary keys of the modules
                                              of the build and the stores
                                              having them
-    scbi binary-store --list [modules]       the entries of the stores
+    scbi binary-store --list [--older-than=D] [modules]
+                                             the entries of the stores
     scbi binary-store --explain <module>     why the entries of the stores
                                              do not match the last build
     scbi binary-store --gc [--max-size=S] [--older-than=D] [--dry-run]
-                                             remove the least recently used
-                                             entries of the writable stores
+                                             remove the entries of the
+                                             writable stores not used for 30
+                                             days, the least recently used
+                                             beyond a size, the orphan files
     scbi binary-store --rm <key>...          remove entries (a key prefix of
                                              at least 8 characters)
 """
@@ -16,11 +19,13 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shlex
 import subprocess
 import sys
 import tempfile
+import time
 
 USAGE = """
 SCBI-BINARY-STORE {version}
@@ -31,11 +36,15 @@ SCBI-BINARY-STORE {version}
       | --binary-store:pull|:no  the stores read only, or none (the stores
                            are used by this sub-command without --binary-store)
       | --show-key         binary keys of the modules and the stores having them
-      | --list             entries of the stores (of the modules given)
+      | --list             entries of the stores (of the modules given), with
+                           the days since their last use
       | --explain          what differs between the last build and the entries
-      | --gc               remove the least recently used entries (writable stores)
+      | --gc               remove from the writable stores the entries not used
+                           for 30 days, the least recently used beyond
+                           SCBI_BINARY_STORE_MAX_SIZE, the orphan files
       | --max-size=<S>     with --gc: the size of a store (500M, 20G...)
-      | --older-than=<D>   with --gc: entries not used for D days (or 12h, 4w)
+      | --older-than=<D>   with --gc: entries not used for D days (or 12h, 4w,
+                           never); with --list: only these entries
       | --rm               remove the entries of the keys given
       | --dry-run          with --gc and --rm: display, do not remove
       | --pending          the writes queued for the asynchronous stores
@@ -90,7 +99,7 @@ def main(driver, args: list[str]) -> int:
             print("no binary store (binary-stores in the environment file, or the local one)")
             return 0
     if action == "list":
-        return list_entries(driver)
+        return list_entries(driver, opts)
     if action == "gc":
         return garbage_collect(driver, opts)
     if action == "rm":
@@ -124,11 +133,21 @@ def _entries(driver, store, module: str) -> list[dict]:
     return out
 
 
-def list_entries(driver) -> int:
-    """The entries of the stores, for the modules given or all."""
+def list_entries(driver, opts: dict[str, str]) -> int:
+    """The entries of the stores, for the modules given or all, with the
+    days since their last use (``-``: not recorded by the store);
+    --older-than: only the entries not used for this time."""
     from scbi.bashcompat import words
     from scbi.binstore import stores
 
+    from scbi.binstore import flow, gc
+
+    try:
+        older = gc.parse_age(opts["older-than"]) if opts.get("older-than") else None
+    except ValueError as e:
+        print(f"scbi binary-store: {e}")
+        return 1
+    now = time.time()
     target = driver.get("SCBI_TARGET")
     modules = words(" ".join(driver.modules))
     for store in stores.stores(driver):
@@ -136,12 +155,19 @@ def list_entries(driver) -> int:
         names = [m.split("/", 1)[0].split(":", 1)[0] for m in modules] or store.list(target)
         for module in names:
             for meta in sorted(_entries(driver, store, module), key=lambda m: (m.get("variant", ""), m.get("date", ""))):
+                #  the days since the last use, as --gc --older-than
+                used = store.last_used(flow.entry_path(target, module, f"{meta.get('key', '')}.json"))
+                #  --older-than: as --gc, the build date when the use is not known
+                if older is not None and now - (gc.entry_date(meta) if used is None else used) <= older:
+                    continue
                 size = meta.get("tarball", {}).get("size", 0)
                 variant = meta.get("variant", "default")
                 name = module if variant == "default" else f"{module}/{variant}"
                 ref = meta.get("ref") or "NONE"
+                last = "-" if used is None else gc.days(now - used)
                 print(f"  {name:<30} {ref:<12} {meta.get('kind', ''):<11} {size / 1048576:8.1f} MB  "
-                      f"{meta.get('date', '')}  {meta.get('origin', {}).get('bdir', '')}  {meta.get('key', '')[:16]}")
+                      f"{meta.get('date', '')} {last:>5}  {meta.get('origin', {}).get('bdir', '')}  "
+                      f"{meta.get('key', '')[:16]}")
     return 0
 
 
@@ -212,33 +238,41 @@ def _describe(e) -> str:
 
 
 def garbage_collect(driver, opts: dict[str, str]) -> int:
-    """--gc: the writable stores reduced (age, size), the least recently
-    used entries first."""
+    """--gc: the writable stores reduced, the least recently used entries
+    first: the entries not used for --older-than (SCBI_BINARY_STORE_MAX_AGE,
+    30 days by default), beyond --max-size (SCBI_BINARY_STORE_MAX_SIZE, no
+    limit by default), and the files of the entries without their JSON."""
     from scbi.binstore import gc, stores
 
+    #  an option, else its variable, else the default
+    age_text = opts.get("older-than") or driver.get("SCBI_BINARY_STORE_MAX_AGE")
+    explicit_age = bool(age_text)
+    size_text = opts.get("max-size") or driver.get("SCBI_BINARY_STORE_MAX_SIZE")
     try:
-        max_size = gc.parse_size(opts["max-size"]) if opts.get("max-size") else None
-        older = gc.parse_age(opts["older-than"]) if opts.get("older-than") else None
+        older = gc.parse_age(age_text or gc.DEFAULT_MAX_AGE)
+        max_size = gc.parse_size(size_text) if size_text else None
     except ValueError as e:
         print(f"scbi binary-store: {e}")
         return 1
-    if max_size is None and older is None:
-        value = driver.get("SCBI_BINARY_STORE_MAX_SIZE")
-        if not value:
-            print("scbi binary-store --gc: --max-size or --older-than expected (or SCBI_BINARY_STORE_MAX_SIZE)")
-            return 1
-        max_size = gc.parse_size(value)
     dry = opts.get("dry-run") == "yes"
     status = 0
     for store in stores.stores(driver):
         if not store.writable:
             continue
-        removed, kept = gc.collect(store, max_size=max_size, older_than=older)
+        everything = gc.entries(store)
+        #  a store not recording the use of its entries: by age only when
+        #  asked for (else the entries in use would go with their build date)
+        removed, kept = gc.collect(store, max_size=max_size, older_than=older,
+                                   age_unknown_use=explicit_age, all_entries=everything)
+        removed += gc.orphans(store)
         print(f"{store.url}: {len(removed)} entr{'y' if len(removed) == 1 else 'ies'} "
               f"{'to remove' if dry else 'removed'} ({sum(e.size for e in removed) / 1048576:.1f} MB), "
               f"{len(kept)} kept ({sum(e.size for e in kept) / 1048576:.1f} MB)")
+        if not explicit_age and older != math.inf and any(not e.use_known for e in everything):
+            print("  (the store does not record the use of its entries: no removal by age"
+                  " without --older-than or SCBI_BINARY_STORE_MAX_AGE)")
         for e in removed:
-            print(f"  {_describe(e)}")
+            print(f"  {_describe(e)}  [{e.reason}]")
             if not dry:
                 try:
                     gc.remove(store, e)
