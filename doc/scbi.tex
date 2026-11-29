@@ -327,7 +327,11 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[SCBI\_BINARY\_STORE\_PUSH\_GRACE] The seconds the uploader of the asynchronous binary stores waits for new writes when it has none left, before it ends, 10 by default (\seeref{binary-store-async}).
 
-	\item[SCBI\_BINARY\_STORE\_MAX\_SIZE] The size of the writable binary stores (\code{500M}, \code{20G}...): at the end of a build, the least recently used entries are removed beyond it (\seeref{binary-store}).
+	\item[SCBI\_BINARY\_STORE\_MAX\_SIZE] The size of the writable binary stores (\code{500M}, \code{20G}...): at the end of a build, the least recently used entries are removed beyond it (\seeref{binary-store}); it is also the size of \code{scbi binary-store \ddash{}gc} without \ddash{}max-size (\seeref{binary-store-tool}).
+
+	\item[SCBI\_BINARY\_STORE\_AUTO\_GC] \code{no}: the writable binary stores are not reduced to \code{SCBI\_BINARY\_STORE\_MAX\_SIZE} at the end of each build (listing a large remote store takes time); \code{scbi binary-store \ddash{}gc} still uses this size (\seeref{binary-store-tool}).
+
+	\item[SCBI\_BINARY\_STORE\_MAX\_AGE] The age of \code{scbi binary-store \ddash{}gc} without \ddash{}older-than: the entries not used for this time are removed (\code{30}, \code{12h}, \code{4w}, \code{never}), 30 days by default (\seeref{binary-store-tool}).
 
 	\item[SCBI\_BINARY\_KEY\_IGNORE] Variables of the environment of the build left out of the binary keys (blank-separated), for example \code{PATH} for a team whose members have different but equivalent \code{PATH}s.
 
@@ -3240,15 +3244,23 @@ The following options are supported:
 
 	\item[\ddash{}show-key {[}modules{]}] For each module of the build and its dependencies, the binary keys recorded by its last build (relocatable, and bound to the sandbox) and the stores having them.
 
-	\item[\ddash{}list {[}modules{]}] The entries of the stores (of the modules given, or all): variant, reference, kind, size, date, origin sandbox and key.
+	\item[\ddash{}list {[}modules{]}] The entries of the stores (of the modules given, or all): variant, reference, kind, size, date, the days since the last use (\code{-} when the store does not record it: \code{http://}), origin sandbox and key. With \ddash{}older-than, only the entries not used for this time (the ones \ddash{}gc removes by age).
 
 	\item[\ddash{}explain <module>] Compares the components of the binary key of the last build of the module with the ones of the entries of the stores for its variant, and displays what differs (a variable of the environment, the key of a dependency, the OS...): why a build is not shared.
 
-	\item[\ddash{}gc] Removes from the writable stores the entries not used for the time given by \ddash{}older-than, and the least recently used ones beyond the size given by \ddash{}max-size (\code{SCBI\_BINARY\_STORE\_MAX\_SIZE} without these options). An entry is used when written or installed (the time of its metadata in a file store, its date otherwise).
+	\item[\ddash{}gc] Removes from the writable stores:
+	\begin{itemize}
+		\item the entries not used for the time given by \ddash{}older-than (\code{SCBI\_BINARY\_STORE\_MAX\_AGE} without it, 30 days by default);
+		\item then the least recently used entries beyond the size given by \ddash{}max-size (\code{SCBI\_BINARY\_STORE\_MAX\_SIZE} without it, no limit by default);
+		\item the files of the entries without their metadata (a write interrupted), not written for a day.
+	\end{itemize}
+	An entry is used when written or installed: the time of its metadata in the stores recording it (\code{file://}, \code{ssh://}, \code{sftp://}), its date otherwise. In a store not recording it (\code{http://}), the age applies only when given by \ddash{}older-than or \code{SCBI\_BINARY\_STORE\_MAX\_AGE}: else the entries in use would be removed 30 days after their build. Each entry removed is displayed with its reason (\code{unused <N>d}, \code{size}, \code{orphan}).
+
+	The age, rather than the number of entries of a module, tells the entries superseded by a new build from the ones still in use: a module of the same sources has several keys at the same time in a team, for example when some of its \code{/auto} dependencies are native for some users and built for others; the entries of each configuration in use are installed, so used, while a superseded one is not any more.
 
 	\item[\ddash{}max-size=<S>] With \ddash{}gc: the size of a store (\code{500M}, \code{20G}...).
 
-	\item[\ddash{}older-than=<D>] With \ddash{}gc: the entries not used for \code{D} days (or \code{12h}, \code{4w}).
+	\item[\ddash{}older-than=<D>] With \ddash{}gc and \ddash{}list: the entries not used for \code{D} days (or \code{12h}, \code{4w}); \code{never}: no removal by age.
 
 	\item[\ddash{}rm <key>...] Removes the entries of the keys (or of key prefixes of 8 characters at least, as displayed by \ddash{}list) from the writable stores.
 
@@ -3271,6 +3283,14 @@ Some examples:
 	\item To list the entries of the stores for \code{c-gmp}
 
 	\cmd{scbi binary-store \ddash{}list c-gmp}
+
+	\item To clean the stores with the defaults (the entries not used for 30 days)
+
+	\cmd{scbi binary-store \ddash{}gc}
+
+	\item To list the entries not used for 2 weeks
+
+	\cmd{scbi binary-store \ddash{}list \ddash{}older-than=2w}
 
 	\item To see what would be removed to keep the stores under 20 GB, without the entries unused for 4 weeks
 

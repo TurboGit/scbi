@@ -194,9 +194,13 @@ command language.
     too, the failed writes retried; the build does not wait for the
     network.
   - `scbi binary-store --show-key|--list|--explain` (what differs when a
-    build is not shared), `--gc` (`--max-size`, `--older-than`, least
-    recently used first), `--rm`, `--pending` and `--push` (the queued
-    writes); `SCBI_BINARY_STORE_MAX_SIZE`; signed entries
+    build is not shared; `--list` shows the days since the last use of
+    each entry), `--gc` (by default the entries not used for 30 days and
+    the files left by interrupted writes; `--older-than`,
+    `SCBI_BINARY_STORE_MAX_AGE`, `--max-size`, least recently used first),
+    `--rm`, `--pending` and `--push` (the queued writes);
+    `SCBI_BINARY_STORE_MAX_SIZE` (applied at the end of each build unless
+    `SCBI_BINARY_STORE_AUTO_GC=no`); signed entries
     (`binary-store-sign`, `binary-store-verify`); a longer RPATH relocated
     with patchelf.
 - **Parallel build**: `--parallel[=k]` (with `--deps`) builds up to k
