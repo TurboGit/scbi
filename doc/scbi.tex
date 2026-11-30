@@ -3248,17 +3248,19 @@ The following options are supported:
 
 \begin{description}[font=\texttt]
 
-	\item[\ddash{}mode:{[}dev|sandbox|sb|tests|use{]}] The environment set and the directory of the shell. The default mode is \code{use}.
+	\item[\ddash{}mode:{[}build|tests|use{]}] The environment set in the shell, and the directory where it starts. The default mode is \code{use}, also with \ddash{}run.
 
 	\begin{description}[font=\texttt]
-		\item[sandbox] (or \code{sb}) The shell goes to the build directory of the module in the sandbox, with the environment of its dependencies and its build environment: exactly the environment of the configuration, build and install steps. This mode is meant to debug the build of the module, or try other options.
+		\item[build] The environment of the dependencies of the module and its build environment: exactly the environment of the configuration, build and install steps. The shell goes to the build directory of the module in the sandbox. This mode is meant to debug the build of the module, or try other options.
 
-		\item[tests] As \code{sandbox}, with the tests environment too (the environment of the tests dependencies).
+		\item[tests] The environment of the tests step (the environment of the tests dependencies and the tests environment of the module). The shell goes to the build directory of the module in the sandbox, as with \code{build}.
 
-		\item[dev] As \code{sandbox}, but the shell goes to the user's checkout of the module (as with the version \code{dev}).
-
-		\item[use] The shell stays in the current directory, with the environment needed to use the modules (as a dependency: their environment and the one of their dependencies, recursively).
+		\item[use] The environment needed to use the modules (as a dependency: their environment and the one of their dependencies, recursively). The shell stays in the current directory.
 	\end{description}
+
+	With the version \code{dev} of the module (\code{<module>:dev}), the \code{build} and \code{tests} modes go to the user's checkout of the module instead of the sandbox. In both modes the shell stays in the current directory when it is already in (a sub-directory of) the directory it would go to.
+
+	The variable \code{SCBI\_SHELL} is set in the shell to \code{<m>:<module>}, \code{<m>} being \code{b}, \code{t} or \code{u} for the mode.
 
 	\item[\ddash{}run{[}="command args..."{]}] \label{cmd!run}Runs the command in the environment of the modules, for example a program using libraries of the sandbox. Without a command, the one given by the \code{run} hook of the module is run.
 
@@ -3851,7 +3853,7 @@ The compilation is now fixed using sources in the sandbox, be sure to apply the 
 
 Another way is to start a shell with the environment of the module, to run the configuration and build commands by hand in the sandbox:
 
-\cmd{scbi shell --mode:sandbox h-handson-lib}
+\cmd{scbi shell --mode:build h-handson-lib}
 
 This starts a shell in the build directory of the module in the sandbox, with the environment of the module and of its dependencies. The issue is reproduced by running the build command, here \code{make} (see the \code{build} hook of \code{h-handson-lib}):
 
