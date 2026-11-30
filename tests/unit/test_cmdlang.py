@@ -709,6 +709,46 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     assert status == 1 and "SCBI_BDIR" in out and not os.path.lexists(sandbox / "m" / "x")
 
 
+def test_read_from_the_module_sources(tmp_path):
+    #  a developer's checkout: $SCBI_BDIR/<module>/src a link outside the
+    #  sandbox, read (copy, sync-tree, edit-file with DEST, the target of
+    #  link-dir), never written
+    sandbox = tmp_path / "bdir"
+    checkout = tmp_path / "checkout"
+    (checkout / ".git").mkdir(parents=True)
+    (checkout / "f").write_text("a=1\n")
+    (sandbox / "m" / "tv" / "src").mkdir(parents=True)
+    (sandbox / "m" / "tv" / "build").mkdir()
+    (sandbox / "m" / "vcs").symlink_to(checkout)
+    (sandbox / "m" / "src").symlink_to("vcs")
+    other = tmp_path / "other"
+    other.mkdir()
+    env = {"SCBI_BDIR": str(sandbox)}
+
+    def go(text):
+        out = []
+        state = State({}, {"PATH": os.environ["PATH"]}, str(sandbox / "m" / "tv" / "build"), out.append, out.append)
+        return make(tmp_path, env).run(parse(text, 10), state), "".join(out)
+
+    assert go("link-dir ../../src/.git ../src/.git\ncopy ../../src/f g\nsync-tree ../../src/. ../s\n"
+              "edit-file s/1/2/ ../../src/f h") == (0, "")
+    assert os.readlink(sandbox / "m" / "tv" / "src" / ".git") == "../../src/.git"
+    assert (sandbox / "m" / "tv" / "build" / "g").read_text() == "a=1\n"
+    assert (sandbox / "m" / "tv" / "s" / "f").is_file()
+    assert (sandbox / "m" / "tv" / "build" / "h").read_text() == "a=2\n"
+    #  written: refused, the checkout unchanged
+    for text in ("edit-file s/1/2/ ../../src/f", "copy g ../../src/x", "sync-tree g ../../src",
+                 "link-dir ../tv ../../src/l", "make-dir ../../src/d", "delete ../../src/f"):
+        status, out = go(f"{text} || echo never\necho never")
+        assert status == 1 and "is not in the sandbox" in out and "never" not in out, text
+    assert sorted(os.listdir(checkout)) == [".git", "f"] and (checkout / "f").read_text() == "a=1\n"
+    #  the sources of another module: not read
+    (sandbox / "o").mkdir()
+    (sandbox / "o" / "src").symlink_to(other)
+    status, out = go("link-dir ../../../o/src l || echo never")
+    assert status == 1 and "is not in the sandbox" in out
+
+
 def test_format_line(tmp_path):
     ref = "c-aws-lib git master sha-1 db3b4969\nc-aws-tools   git\tmaster sha-1 db3b4969\n"
     (tmp_path / "source-ref").write_text(ref)

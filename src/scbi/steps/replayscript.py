@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 import shlex
 
-from scbi.hooks import cmdlang
+from scbi.hooks import cmdlang, sandbox
 from scbi.hooks.builtins import TIMESTAMP_FORMAT
 from scbi.hooks.cmdlang import FUNCTIONS, AndOr, Assign, For, If, Pipeline, Simple, State, Word, Write
 from scbi.hooks.evaluate import GuardContext
@@ -225,13 +225,14 @@ _FORMAT_LINE_HELPER = r"""_scbi_format_line()
 """
 
 #  link-dir: ln -sfn only when the target (its real location) is a
-#  directory in the sandbox ($SCBI_BDIR, the install prefix) and the link
+#  directory in the sandbox ($SCBI_BDIR, the install prefix) or the
+#  module's sources (a developer's checkout, read only) and the link
 #  (its directory real, then its name) in the sandbox, as the built-in (a
 #  refusal stops the hook: exit); an existing file or directory is an error
 _LINK_DIR_HELPER = """\
 _scbi_link_dir()
 {
-    local bdir=@SANDBOX@ prefix=@PREFIX@ sandbox target link name lreal treal r ok
+    local bdir=@SANDBOX@ prefix=@PREFIX@ sources=@SOURCES@ sandbox target link name lreal treal r ok
     local roots=()
     [[ -n $bdir ]] || { echo "link-dir: no sandbox, nothing linked" >&2; exit 1; }
     [[ $1 != -* && $2 != -* ]] || { echo "link-dir: no option supported" >&2; return 1; }
@@ -253,6 +254,7 @@ _scbi_link_dir()
         exit 1
     fi
     if [[ $target == /* ]]; then treal=$(realpath -m -- "$target"); else treal=$(realpath -m -- "${lreal%/*}/$target"); fi
+    [[ -z $sources ]] || roots+=("$sources")
     ok=no
     for r in "${roots[@]}"; do [[ $treal != "$r"/* && $treal != "$r" ]] || ok=yes; done
     if [[ $ok == no ]]; then
@@ -272,19 +274,20 @@ _scbi_link_dir()
 """
 
 #  copy: cp -r only when the sources (symbolic links resolved) are in the
-#  sandbox ($SCBI_BDIR, the install prefix) or the plug-ins directory
-#  ($SCBI_PLUGINS) and the destination in the sandbox, as the built-in (a
+#  sandbox ($SCBI_BDIR, the install prefix), the module's sources or the
+#  plug-ins directory ($SCBI_PLUGINS) and the destination in the sandbox, as the built-in (a
 #  refusal stops the hook: exit)
 _COPY_HELPER = """\
 _scbi_copy()
 {
-    local bdir=@SANDBOX@ prefix=@PREFIX@ plugins=@PLUGINS@ sandbox p real r ok n=0
+    local bdir=@SANDBOX@ prefix=@PREFIX@ plugins=@PLUGINS@ sources=@SOURCES@ sandbox p real r ok n=0
     local roots=() src_roots=()
     [[ -n $bdir ]] || { echo "copy: no sandbox, nothing copied" >&2; exit 1; }
     sandbox=$(realpath -m -- "$bdir") || return 1
     roots=("$sandbox")
     [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
     src_roots=("${roots[@]}")
+    [[ -z $sources ]] || src_roots+=("$sources")
     [[ -z $plugins ]] || src_roots+=("$(realpath -m -- "$plugins")")
     for p in "$@"; do
         n=$((n + 1))
@@ -309,17 +312,20 @@ _scbi_copy()
 """
 
 #  sync-tree: rsync -a only when the sources and the destination (symbolic
-#  links resolved) are in the sandbox ($SCBI_BDIR, the install prefix), not
+#  links resolved) are in the sandbox ($SCBI_BDIR, the install prefix), the
+#  sources also in the module's sources, not
 #  --delete on one of them, as the built-in (a refusal stops the hook: exit)
 _SYNC_HELPER = """\
 _scbi_sync_tree()
 {
-    local bdir=@SANDBOX@ prefix=@PREFIX@ sandbox p real r ok n=0 delete=no
-    local roots=() opts=() paths=()
+    local bdir=@SANDBOX@ prefix=@PREFIX@ sources=@SOURCES@ sandbox p real r ok n=0 delete=no
+    local roots=() src_roots=() opts=() paths=()
     [[ -n $bdir ]] || { echo "sync-tree: no sandbox, nothing synchronized" >&2; exit 1; }
     sandbox=$(realpath -m -- "$bdir") || return 1
     roots=("$sandbox")
     [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
+    src_roots=("${roots[@]}")
+    [[ -z $sources ]] || src_roots+=("$sources")
     for p in "$@"; do
         case $p in
             --delete) delete=yes; opts+=("$p");;
@@ -340,7 +346,11 @@ _scbi_sync_tree()
         n=$((n + 1))
         real=$(realpath -m -- "$p") || return 1
         ok=no
-        for r in "${roots[@]}"; do [[ $real != "$r"/* && $real != "$r" ]] || ok=yes; done
+        if [[ $n -lt ${#paths[@]} ]]; then
+            for r in "${src_roots[@]}"; do [[ $real != "$r"/* && $real != "$r" ]] || ok=yes; done
+        else
+            for r in "${roots[@]}"; do [[ $real != "$r"/* && $real != "$r" ]] || ok=yes; done
+        fi
         if [[ $ok == no ]]; then
             echo "sync-tree: '$p' ($real) is not in the sandbox $sandbox, nothing synchronized" >&2
             exit 1
@@ -359,12 +369,12 @@ _scbi_sync_tree()
 """
 
 #  edit-file SCRIPT FILE [DEST]: sed -i, or sed > DEST, only when FILE (also in
-#  the plug-ins directory with DEST) and DEST are in the sandbox, as the
+#  the module's sources or the plug-ins directory with DEST) and DEST are in the sandbox, as the
 #  built-in (a refusal stops the hook: exit)
 _EDIT_FILE_HELPER = """\
 _scbi_edit_file()
 {
-    local bdir=@SANDBOX@ prefix=@PREFIX@ plugins=@PLUGINS@ sandbox real r ok
+    local bdir=@SANDBOX@ prefix=@PREFIX@ plugins=@PLUGINS@ sources=@SOURCES@ sandbox real r ok
     local roots=() src_roots=()
     if [[ $# -ne 2 && $# -ne 3 ]]; then
         echo "edit-file: SCRIPT FILE [DEST] expected" >&2
@@ -375,6 +385,7 @@ _scbi_edit_file()
     roots=("$sandbox")
     [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
     src_roots=("${roots[@]}")
+    [[ $# -eq 2 || -z $sources ]] || src_roots+=("$sources")
     [[ $# -eq 2 || -z $plugins ]] || src_roots+=("$(realpath -m -- "$plugins")")
     real=$(realpath -m -- "$2") || return 1
     ok=no
@@ -952,13 +963,16 @@ class _Translator:
     @staticmethod
     def _sandboxed(helper: str, r) -> list[str]:
         """The lines of a helper with the sandbox ($SCBI_BDIR), the
-        install prefix ($SCBI_PREFIX) and the plug-ins directory
-        ($SCBI_PLUGINS) of the replayed step."""
+        install prefix ($SCBI_PREFIX), the plug-ins directory
+        ($SCBI_PLUGINS) and the module's sources (sandbox.source_root) of
+        the replayed step."""
         def get(name: str) -> str:
             return r.driver.get(name) or r.environment.get(name, "")
 
         text = helper.replace("@SANDBOX@", q(get("SCBI_BDIR"))).replace("@PREFIX@", q(get("SCBI_PREFIX")))
         text = text.replace("@PLUGINS@", q(get("SCBI_PLUGINS")))
+        sources = sandbox.source_root({"SCBI_BDIR": get("SCBI_BDIR")}, r.module)
+        text = text.replace("@SOURCES@", q(sources))
         return text.rstrip("\n").split("\n")
 
     def script(self) -> str:

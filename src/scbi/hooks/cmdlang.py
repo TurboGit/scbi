@@ -1224,8 +1224,9 @@ class Runner:
     def link_dir(self, args: list[str], state: State, error) -> int:
         """``link-dir TARGET LINK``: LINK a symbolic link to the directory
         TARGET (as ``ln -sfn``), both in the sandbox ($SCBI_BDIR, the
-        install prefix; scbi.hooks.sandbox.link_dir): a refusal stops the
-        hook. On Windows a junction or a copy when a symbolic link cannot
+        install prefix; scbi.hooks.sandbox.link_dir), TARGET may also be
+        in the module's sources (a developer's checkout): a refusal stops
+        the hook. On Windows a junction or a copy when a symbolic link cannot
         be created."""
         if any(a.startswith("-") for a in args):
             error(f"no option supported: {' '.join(a for a in args if a.startswith('-'))}")
@@ -1233,7 +1234,8 @@ class Runner:
         if len(args) != 2:
             error("TARGET and LINK expected" if args else "missing operand")
             return 1
-        return sandbox.link_dir(args[0], args[1], state.cwd, self._sandbox(), error)
+        return sandbox.link_dir(args[0], args[1], state.cwd, self._sandbox(), error,
+                                read_roots=self._sources())
 
     def format_line(self, args: list[str], state: State, out: Callable[[str], None], error) -> int:
         """``format-line FORMAT FILE...``: the lines of the files with their
@@ -1273,6 +1275,13 @@ class Runner:
         without $SCBI_BDIR."""
         return sandbox.sandbox_roots(self.ctx.env)
 
+    def _sources(self) -> list[str]:
+        """The real path of the module's sources ($SCBI_BDIR/<module>/src,
+        a developer's checkout may be elsewhere) as a list: a read-only
+        root of copy, sync-tree, edit-file (with DEST) and link-dir."""
+        src = sandbox.source_root(self.ctx.env, self.ctx.module)
+        return [src] if src else []
+
     def store_set_key(self, args: list[str], state: State, error) -> int:
         """``store-set-key KEY VALUE``: records KEY in the private store
         ($SCBI_PLUGINS/.store), replacing its value (as ``scbi store KEY
@@ -1305,8 +1314,9 @@ class Runner:
         symbolic links kept as links) copied as ``cp -r`` does: into DEST
         when it is a directory (or for several sources), else to DEST.
         Existing files are replaced, existing directories merged. The
-        sources (symbolic links resolved) must be in the sandbox or in the
-        plug-ins directory ($SCBI_PLUGINS, read only), the destination in
+        sources (symbolic links resolved) must be in the sandbox, the
+        module's sources or the plug-ins directory ($SCBI_PLUGINS), both
+        read only, the destination in
         the sandbox: otherwise nothing is copied and the hook stops (a
         refusal is an error of the plug-in)."""
         if any(a.startswith("-") for a in args):
@@ -1324,7 +1334,7 @@ class Runner:
         if not roots:
             error("no sandbox (SCBI_BDIR not set), nothing copied", refuse=True)
         plugins = self.ctx.env.get("SCBI_PLUGINS") if self.ctx.env is not None else ""
-        src_roots = roots + ([os.path.realpath(plugins)] if plugins else [])
+        src_roots = roots + self._sources() + ([os.path.realpath(plugins)] if plugins else [])
         for a in sources:
             real = os.path.realpath(self._path(a, state))
             if not _inside(real, src_roots, itself=True):
@@ -1371,7 +1381,8 @@ class Runner:
         links kept as links; with --delete (one SOURCE) the files of DEST
         not in SOURCE removed (not the excluded ones). The sources and the
         destination (their real locations) must be in the sandbox
-        ($SCBI_BDIR, the install prefix $SCBI_PREFIX): otherwise nothing is
+        ($SCBI_BDIR, the install prefix $SCBI_PREFIX), the sources may also
+        be in the module's sources (read only): otherwise nothing is
         synchronized and the hook stops (a refusal is an error of the
         plug-in); --delete on the sandbox or the prefix itself is refused."""
         from scbi import fsync
@@ -1397,9 +1408,10 @@ class Runner:
         roots = self._sandbox()
         if not roots:
             error("no sandbox (SCBI_BDIR not set), nothing synchronized", refuse=True)
+        src_roots = roots + self._sources()
         for a in sources:
             real = os.path.realpath(self._path(a, state))
-            if not _inside(real, roots, itself=True):
+            if not _inside(real, src_roots, itself=True):
                 error(f"'{a}' ({real}) is not in the sandbox {roots[0]}, nothing synchronized", refuse=True)
         dpath = self._path(dest, state)
         real = os.path.realpath(dpath)
@@ -1430,7 +1442,8 @@ class Runner:
         SCRIPT FILE DEST``: FILE edited into DEST (scbi.sedscript: s, d, a, i, c with
         addresses, GNU sed semantics). FILE and DEST (their real
         locations) must be in the sandbox, FILE may also be in the
-        plug-ins directory when not edited in place: otherwise nothing is
+        module's sources or the plug-ins directory when not edited in
+        place: otherwise nothing is
         written and the hook stops (a refusal is an error of the plug-in).
         A file edited in place is written as a new file (its hard links not
         changed) only when it changes."""
@@ -1450,7 +1463,7 @@ class Runner:
             error("no sandbox (SCBI_BDIR not set), nothing edited", refuse=True)
         plugins = self.ctx.env.get("SCBI_PLUGINS") if self.ctx.env is not None else ""
         spath = self._path(src, state)
-        src_roots = roots + ([os.path.realpath(plugins)] if plugins and dest else [])
+        src_roots = roots + ((self._sources() + ([os.path.realpath(plugins)] if plugins else [])) if dest else [])
         real = os.path.realpath(spath)
         if not _inside(real, src_roots):
             error(f"'{src}' ({real}) is not in the sandbox {roots[0]}, nothing edited", refuse=True)

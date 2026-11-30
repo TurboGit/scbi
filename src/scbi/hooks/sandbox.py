@@ -21,6 +21,19 @@ def sandbox_roots(env) -> list[str]:
     return roots
 
 
+def source_root(env, module: str) -> str:
+    """The real path of the sources of ``module``
+    ($SCBI_BDIR/<module>/src, symbolic links resolved: a developer's
+    checkout may be outside $SCBI_BDIR), a read-only root of the safe
+    built-ins (copied, linked to, never written); "" without $SCBI_BDIR,
+    module or sources."""
+    bdir = env.get("SCBI_BDIR") if env is not None else ""
+    if not bdir or not module:
+        return ""
+    src = os.path.join(bdir, module, "src")
+    return os.path.realpath(src) if os.path.isdir(src) else ""
+
+
 def inside(real: str, roots: list[str], itself: bool = False) -> bool:
     """``real`` (a real path) is under one of the ``roots`` (or one of
     them, with ``itself``: never for a deletion)."""
@@ -120,12 +133,14 @@ def make_dir_link(target: str, real_target: str, link: str, platform: str | None
 
 
 def link_dir(target: str, link: str, cwd: str, roots: list[str],
-             error: Callable[..., None], platform: str | None = None) -> int:
+             error: Callable[..., None], platform: str | None = None,
+             read_roots: list[str] | None = None) -> int:
     """``link-dir TARGET LINK``: ``link`` made a symbolic link to the
     directory ``target`` (as ``ln -sfn``; a relative ``target`` is
     relative to the directory of ``link``, kept as written). The real
     location of ``target`` must be an existing directory in the sandbox
-    ``roots`` (or one of them), the location of ``link`` (its directory
+    ``roots`` or the read-only ``read_roots`` (the module's sources:
+    source_root), or one of them, the location of ``link`` (its directory
     real, then its name) in the sandbox: else ``error(message,
     refuse=True)`` (which must not return) and nothing is done. An
     existing link ``link`` is replaced, an existing file or directory is
@@ -142,7 +157,7 @@ def link_dir(target: str, link: str, cwd: str, roots: list[str],
         error(f"'{link}' ({lreal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
     tpath = target if os.path.isabs(target) else os.path.join(os.path.dirname(lreal), target)
     treal = os.path.realpath(tpath)
-    if not inside(treal, roots, itself=True):
+    if not inside(treal, roots + (read_roots or []), itself=True):
         error(f"'{target}' ({treal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
     if not os.path.isdir(treal):
         error(f"'{target}' ({treal}) is not a directory, nothing linked")

@@ -164,3 +164,25 @@ def test_values_written(tmp_path):
 def test_not_available(tmp_path):
     with pytest.raises(ScriptError, match="all-modules"):
         script(make(tmp_path, "for M in $(all-modules):\n    echo $M"))
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["script", "inline"])
+def test_read_from_the_module_sources(tmp_path, inline):
+    #  $SCBI_BDIR/<module>/src a developer's checkout outside the sandbox:
+    #  read (copy, sync-tree, edit-file with DEST, link-dir), never written
+    body = ("link-dir ../../src/.git ../src/.git\ncopy ../../src/f g\nsync-tree ../../src/. ../s\n"
+            "edit-file s/1/2/ ../../src/f h\nreadlink ../src/.git\ncat g ../s/f h\n"
+            "edit-file s/1/2/ ../../src/f || echo never\necho never")
+    results = []
+    for name, run_it in (("a", interpreted), ("b", lambda r: scripted(r, inline))):
+        d = tmp_path / name
+        checkout = tmp_path / f"checkout-{name}"
+        (checkout / ".git").mkdir(parents=True)
+        (checkout / "f").write_text("a=1\n")
+        (d / "m" / "tv" / "src").mkdir(parents=True)
+        (d / "m" / "tv" / "build").mkdir()
+        (d / "m" / "src").symlink_to(checkout)
+        r = make(d, body, cwd=str(d / "m" / "tv" / "build"), driver={"SCBI_BDIR": str(d)})
+        results.append(run_it(r))
+        assert (checkout / "f").read_text() == "a=1\n"
+    assert results[0] == results[1] == (1, "../../src/.git\na=1\na=1\na=2\n")

@@ -1428,7 +1428,7 @@ install: |-
   sync-tree --delete --exclude=.git src/. install
 \end{lstlisting}
 
-	The sources and the destination (their real locations) must be in the sandbox, as for \code{copy} (but not the plug-ins directory), and \ddash{}delete is refused on the sandbox or the install prefix itself.
+	The sources and the destination (their real locations) must be in the sandbox, as for \code{copy} (the sources also in the sources of the module, but not in the plug-ins directory), and \ddash{}delete is refused on the sandbox or the install prefix itself.
 	\item[edit-file <script> <file> {[}<destination>{]}] \index{edit-file}Edits \code{<file>} in place (as \code{sed -i}), or writes it edited to \code{<destination>} (as \code{sed <script> <file> > <destination>}), without the tool. The script has the syntax and the semantics of GNU sed for a subset of its commands, separated by \code{;} or new lines, each with an optional address (a line number, \code{\$} the last line, \code{/<regex>/} the lines matching it):
 	\begin{description}[font=\texttt,style=standard]
 		\item[s/<regex>/<replacement>/<flags>] substitution, with any delimiter (\code{s,a,b,}); the flags \code{g} (all the matches), \code{<n>} (the n-th match, \code{<n>g} the n-th and the next ones) and \code{I} (case insensitive); in the replacement \code{\&} is the match, \code{\textbackslash{}1}\ldots{}\code{\textbackslash{}9} the groups, \code{\textbackslash{}n} a new line;
@@ -1442,7 +1442,7 @@ pre-config: |-
   edit-file "s,__VERSION__,$VERSION,g" $SCBI_PLUGINS/support/setup.in setup
 \end{lstlisting}
 
-	The file and the destination (their real locations) must be in the sandbox; the file may also be in the plug-ins directory when it is not edited in place. A file edited in place is written as a new file (its hard links are not changed) and only when it changes. \code{sed} itself is always the system tool.
+	The file and the destination (their real locations) must be in the sandbox; the file may also be in the sources of the module or the plug-ins directory when it is not edited in place. A file edited in place is written as a new file (its hard links are not changed) and only when it changes. \code{sed} itself is always the system tool.
 	\item[make-dir <dir>...] \index{make-dir}Creates the directories with
 	their parents, as \code{mkdir -p}; an existing directory is not an
 	error. The directories (their real locations) must be in the sandbox,
@@ -1454,7 +1454,8 @@ pre-config: |-
 	relative \code{<target>} is relative to the directory of
 	\code{<link>} and kept as written. The real location of
 	\code{<target>} must be an existing directory in the sandbox (or the
-	install prefix itself), the location of \code{<link>} (its directory
+	install prefix itself) or in the sources of the module (read only,
+	see below), the location of \code{<link>} (its directory
 	with \code{..} and symbolic links resolved, then its name) in the
 	sandbox. An existing link is replaced; an existing file or directory
 	is an error (nothing is removed). On Windows, when a symbolic link
@@ -1507,7 +1508,15 @@ c-aws-lib                 git         master               sha-1     db3b4969
 	\code{delete-tree} and the link of \code{link-dir} the location of each path (its directory with
 	\code{..} and symbolic links resolved, then its name) must be in the
 	sandbox, for \code{copy} the real location of each source (also
-	allowed in \code{\$SCBI\_PLUGINS}) and of the destination. All the
+	allowed in \code{\$SCBI\_PLUGINS}) and of the destination. The
+	sources of the module, \file{\$SCBI\_BDIR/<module>/src} at its real
+	location, are read only for these commands: the sources of
+	\code{copy} and \code{sync-tree}, the file of \code{edit-file} with
+	a destination and the target of \code{link-dir} may be there. A
+	developer's checkout (\code{<module>:dev}), which is outside
+	\code{\$SCBI\_BDIR}, can then be read, never written: for example
+	\code{link-dir ../../src/.git ../src/.git} links the \file{.git}
+	directory of the checkout into the copy of the sources. All the
 	paths are checked first. A refused path (outside the allowed
 	directories, no \code{\$SCBI\_BDIR}, a directory given to
 	\code{delete}) is an error of the plug-in: nothing is deleted or
