@@ -44,15 +44,15 @@ def move_sources(io, tmp: str, dest: str, tardir: str, tarsrc: str, elog) -> boo
         top = entries[0]
         if tardir:
             if os.path.isdir(os.path.join(tmp, top, tardir)):
-                io.run(["mv", f"{top}/{tardir}", "../archive-src"], tmp)
+                io.mv([f"{top}/{tardir}"], "../archive-src", tmp)
             else:
                 elog("no", "directory", *words(tardir), "in", "archive", *words(tarsrc))
                 return False
         else:
-            io.run(["mv", top, "../archive-src"], tmp)
+            io.mv([top], "../archive-src", tmp)
     elif tardir:
         if os.path.isdir(os.path.join(tmp, tardir)):
-            io.run(["mv", tardir, "../archive-src"], tmp)
+            io.mv([tardir], "../archive-src", tmp)
         else:
             elog("no", "directory", *words(tardir), "in", "archive", *words(tarsrc))
             return False
@@ -63,5 +63,5 @@ def move_sources(io, tmp: str, dest: str, tardir: str, tarsrc: str, elog) -> boo
         names = os.listdir(tmp)
         visible = sorted(e for e in names if not e.startswith(".")) or ["*"]
         hidden = sorted(e for e in names if e.startswith(".")) or [".*"]
-        io.run(["mv", *visible, *hidden, "../archive-src"], tmp)
+        io.mv([*visible, *hidden], "../archive-src", tmp)
     return True

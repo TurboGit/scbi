@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 
+from scbi import coreutils
 from scbi.bashcompat import read_lines_escaped, words
 from scbi.sources import buildid
 
@@ -367,8 +368,7 @@ class Generic:
                     self.say(f"rm: cannot remove '{path}': {e.strerror}\n")
             dirs.add(file.rsplit("/", 1)[0] if "/" in file else file)
         for dname in sorted(dirs):
-            subprocess.run(["rmdir", "--ignore-fail-on-non-empty", "--parents", f"{idir}/{dname}"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            coreutils.rmdir_parents(f"{idir}/{dname}")
         #  "cd $MPREFIX && rm -fr ." in Bash: rm refuses to remove "."
         if (mprefix.rsplit("/", 1)[-1] == "install"
                 and os.path.basename(os.path.dirname(mprefix)) == self.get("module")):

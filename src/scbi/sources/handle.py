@@ -342,12 +342,12 @@ class Sources:
 
     def _ln(self, target: str, name: str) -> int:
         """``ln -s TARGET NAME`` (errors to the console)."""
-        import subprocess
+        from scbi import coreutils
 
-        proc = subprocess.run(["ln", "-s", target, name], capture_output=True, text=True)
-        for line in (proc.stdout + proc.stderr).splitlines():
+        status, msgs = coreutils.ln_s(target, name)
+        for line in msgs.splitlines():
             self.out(line)
-        return proc.returncode
+        return status
 
 
 class _Null:

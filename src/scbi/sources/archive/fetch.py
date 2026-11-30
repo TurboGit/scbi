@@ -20,6 +20,7 @@ import shutil
 import subprocess
 from collections.abc import Callable
 
+from scbi import coreutils
 from scbi.bashcompat import words
 from scbi.sources.archive import extract, registry
 from scbi.sources.data import archive_data
@@ -45,6 +46,23 @@ class _Io:
             except FileNotFoundError:
                 f.write(f"bash: {args[0]}: command not found\n")
                 return 127
+
+    def _report(self, result: tuple[int, str]) -> int:
+        """The messages of a file command (scbi.coreutils) to the log."""
+        status, msgs = result
+        if msgs:
+            with open(self.log, "a") as f:
+                f.write(msgs)
+        return status
+
+    def mv(self, sources: list[str], dest: str, cwd: str) -> int:
+        return self._report(coreutils.mv(sources, dest, cwd))
+
+    def ln_s(self, target: str, name: str, cwd: str) -> int:
+        return self._report(coreutils.ln_s(target, name, cwd))
+
+    def mkdir_p(self, path: str, cwd: str) -> int:
+        return self._report(coreutils.mkdir_p(path, cwd))
 
 
 def get_archive(builder, module: str, variant: str, version: str, log: str,
@@ -113,7 +131,7 @@ def _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, t
         out(line)
 
     if not os.path.isdir(mdir):
-        io.run(["mkdir", "-p", mdir], cwd)
+        io.mkdir_p(mdir, cwd)
     for name in ("tarsrc", "tar", "tar-sha1", "archive-src", "archive", "archive-sha1", "archivetmp"):
         _rm_rf(os.path.join(mdir, name))
     os.makedirs(f"{mdir}/archivetmp", exist_ok=True)
@@ -132,10 +150,9 @@ def _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, t
     _rm_rf(tmp)
     #  realpath --relative-to="$PWD" (both resolved)
     here = os.path.realpath(mdir)
-    io.run(["ln", "-s", os.path.relpath(os.path.realpath(f"{archives}/{tarsrc}"), here), "archive"], mdir)
+    io.ln_s(os.path.relpath(os.path.realpath(f"{archives}/{tarsrc}"), here), "archive", mdir)
     if os.path.isfile(f"{archives}/{tarsrc}.sha1"):
-        io.run(["ln", "-s", os.path.relpath(os.path.realpath(f"{archives}/{tarsrc}.sha1"), here),
-                "archive-sha1"], mdir)
+        io.ln_s(os.path.relpath(os.path.realpath(f"{archives}/{tarsrc}.sha1"), here), "archive-sha1", mdir)
     return 0
 
 

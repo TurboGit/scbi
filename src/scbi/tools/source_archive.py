@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 
+from scbi import coreutils
 from scbi.bashcompat import words
 from scbi.getopt import error_text, getopt
 
@@ -145,8 +146,10 @@ def _handle(driver, builder, modref, cdir, clean, lower, sha) -> None:
             #  git tag | grep $(echo $REF | sed "s/[A-Z]\|[a-z]//g")
             cwd = vdir if os.path.isdir(vdir) else None
             tags = subprocess.run(["git", "tag"], cwd=cwd, env=driver.base_env(), stdout=subprocess.PIPE).stdout
-            subprocess.run(["grep", *re.sub("[A-Za-z]", "", ref).split()], input=tags, cwd=cwd,
-                           env=driver.base_env())
+            _, found, err = coreutils.grep(re.sub("[A-Za-z]", "", ref).split(),
+                                           tags.decode(errors="surrogateescape"), cwd)
+            _write(sys.stdout, found)
+            _write(sys.stderr, err)
         return
 
     mdir = f"{workdir_of(driver)}/{module}"
@@ -173,17 +176,22 @@ def _handle(driver, builder, modref, cdir, clean, lower, sha) -> None:
     out(" ".join(["  from ", *words(url)]))
     out(" ".join(["    to ", *words(archive_name)]))
 
-    if os.path.islink("src"):
-        subprocess.run(["mv", "src", rep])
-    else:
-        subprocess.run(["mv", "vcs", rep])
+    _, msgs = coreutils.mv(["src" if os.path.islink("src") else "vcs"], rep)
+    _write(sys.stderr, msgs)
 
     _create(archive_name, rep, cdir)
 
     if sha != "no":
-        tool = {"md5": "md5sum", "sha1": "sha1sum", "sha256": "sha256sum"}[sha]
+        _, sums, err = coreutils.checksum(sha, words(archive_name), cdir)
         with open(os.path.join(cdir, f"{archive_name}.{sha}"), "w") as f:
-            subprocess.run([tool, *words(archive_name)], cwd=cdir, stdout=f)
+            f.write(sums)
+        _write(sys.stderr, err)
+
+
+def _write(stream, text: str) -> None:
+    if text:
+        stream.write(text)
+        stream.flush()
 
 
 def workdir_of(driver) -> str:

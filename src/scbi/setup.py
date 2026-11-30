@@ -84,9 +84,10 @@ def clean_logs(logs: str, home: str, days: str) -> None:
     """Port of ``clean-scbi-logs`` (only logs under $HOME)."""
     if not logs or not home or not logs.startswith(home):
         return
-    for args in (["-name", "*.log", "-ctime", f"+{days}", "-delete"],
-                 ["-ctime", f"+{days}", "-empty", "-type", "d", "-delete"]):
-        subprocess.run(["find", logs, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    from scbi.coreutils import find_delete_old
+
+    #  find -name "*.log" -ctime +DAYS -delete, then the empty directories
+    find_delete_old(logs, days)
 
 
 def line_sep_file() -> str:
