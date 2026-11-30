@@ -301,5 +301,5 @@ build: |
                             (WARNING, "build", f"line 9: rm {msg.format('delete')}"),
                             (WARNING, "build", f"line 10: rsync {msg.format('sync-tree')}"),
                             (WARNING, "build", f"line 11: rsync {msg.format('sync-tree')}"),
-                            (WARNING, "build", f"line 14: sed {msg.format('sed')}"),
-                            (WARNING, "build", f"line 15: sed {msg.format('sed')}")]
+                            (WARNING, "build", f"line 14: sed {msg.format('edit-file')}"),
+                            (WARNING, "build", f"line 15: sed {msg.format('edit-file')}")]

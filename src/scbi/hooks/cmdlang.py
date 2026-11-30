@@ -75,15 +75,12 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "sed", "delete", "delete-tree", "store-set-key", "apply-var",
+            "check-versions", "copy", "sync-tree", "edit-file", "delete", "delete-tree", "store-set-key", "apply-var",
             "log")
 
 
 def _builtin(argv: list[str], functions) -> bool:
-    """Whether the command ``argv`` is a built-in (or a plug-in function):
-    ``sed`` with an option is the system one (``sed -i ...``)."""
-    if argv[0] == "sed" and len(argv) > 1 and argv[1].startswith("-") and argv[1] != "-":
-        return False
+    """Whether the command ``argv`` is a built-in (or a plug-in function)."""
     return argv[0] in COMMANDS or argv[0] in functions
 
 def _inside(real: str, roots: list[str], itself: bool = False) -> bool:
@@ -1102,8 +1099,8 @@ class Runner:
                 return self.copy(args, state, self._reporter(err, line, name))
             if name == "sync-tree":
                 return self.sync_tree(args, state, self._reporter(err, line, name))
-            if name == "sed":
-                return self.sed(args, state, self._reporter(err, line, name))
+            if name == "edit-file":
+                return self.edit_file(args, state, self._reporter(err, line, name))
             if name == "apply-var":
                 if self.apply_var is None:
                     err(f"{self.where}: line {line}: apply-var: only in the define-var of an environment file\n")
@@ -1374,9 +1371,9 @@ class Runner:
                 status = 1
         return status
 
-    def sed(self, args: list[str], state: State, error) -> int:
-        """``sed SCRIPT FILE``: FILE edited in place; ``sed SCRIPT FILE
-        DEST``: FILE edited into DEST (scbi.sedscript: s, d, a, i, c with
+    def edit_file(self, args: list[str], state: State, error) -> int:
+        """``edit-file SCRIPT FILE``: FILE edited in place; ``edit-file
+        SCRIPT FILE DEST``: FILE edited into DEST (scbi.sedscript: s, d, a, i, c with
         addresses, GNU sed semantics). FILE and DEST (their real
         locations) must be in the sandbox, FILE may also be in the
         plug-ins directory when not edited in place: otherwise nothing is
@@ -1421,7 +1418,7 @@ class Runner:
                 if new == text:
                     return 0
                 mode = stat.S_IMODE(os.stat(spath).st_mode)
-                tmp = f"{spath}.scbi-sed"
+                tmp = f"{spath}.scbi-edit"
                 with open(tmp, "wb") as f:
                     f.write(data)
                 os.chmod(tmp, mode)
@@ -1625,10 +1622,6 @@ class Runner:
         for cmd in p.commands:
             env_extra, argv = self._argv(cmd, state)
             if not argv:
-                continue
-            if argv[0] == "sed":
-                #  a filter: the system sed
-                chain.append((cmd, env_extra, argv))
                 continue
             if argv[0] in COMMANDS or argv[0] in self.functions:
                 self.error(state, line, f"{argv[0]}: built-ins cannot be used in a pipe")

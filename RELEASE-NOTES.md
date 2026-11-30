@@ -111,14 +111,14 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   (recursive, replaces `cp`), `delete` and `delete-tree` (replace `rm`),
   `sync-tree [--delete] [--exclude=PATTERN]... SOURCE... DEST` (replaces
   `rsync -a`: only the changed files copied, the links kept),
-  `sed SCRIPT FILE [DEST]` (replaces `sed -i`, GNU sed semantics for
-  the commands `s`, `d`, `a`, `i`, `c` with an address; with an option
-  or in a pipe `sed` is the system tool),
+  `edit-file SCRIPT FILE [DEST]` (replaces `sed -i`, GNU sed script
+  syntax and semantics for the commands `s`, `d`, `a`, `i`, `c` with an
+  address; `sed` itself is always the system tool),
   `check-versions`, `apply-var`, `store-set-key <key> <value>` (records a
   key in the private store, read back with `$(store-key <key>)`), and
   `log <level> <message>` (a message of the driver for the module, on the
   console and in the report log).
-- **Safe `copy`, `sync-tree`, `sed`, `delete` and `delete-tree`**: they
+- **Safe `copy`, `sync-tree`, `edit-file`, `delete` and `delete-tree`**: they
   only work in the sandbox (`$SCBI_BDIR`, and the install prefix when it is elsewhere).
   Every path is checked first, at its real location (symbolic links
   resolved): a path outside the sandbox is an error of the plug-in,
