@@ -144,6 +144,12 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   themselves as destination (`copy lib $SCBI_PREFIX`, `make-dir $PREFIX`); `delete`,
   `delete-tree` and `sync-tree --delete` refuse them.
   `link-dir` needs its target (a directory) and its link in the sandbox.
+  The sources of the module (`$SCBI_BDIR/<module>/src`, at its real
+  location) are read only for them: the sources of `copy` and
+  `sync-tree`, the file of `edit-file` with a destination and the target
+  of `link-dir` may be there, so a developer's checkout (`<module>:dev`,
+  outside `$SCBI_BDIR`) is read, never written
+  (`link-dir ../../src/.git ../src/.git`).
   `scbi lint` reports the `cp`, `rm`, `rsync -a`, `sed -i`, `mkdir` and
   `ln -s` commands these built-ins can replace. The environment action `mkdir`
   is renamed `make-dir` and is restricted to the sandbox too.
