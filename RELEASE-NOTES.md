@@ -118,12 +118,14 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   syntax and semantics for the commands `s`, `d`, `a`, `i`, `c` with an
   address; `sed` itself is always the system tool),
   `make-dir DIR...` (replaces `mkdir -p`; `mkdir` itself is always the
-  system tool),
+  system tool), `link-dir TARGET LINK` (replaces `ln -s` for a
+  directory, as `ln -sfn`; on Windows a junction or a copy when a
+  symbolic link cannot be created),
   `check-versions`, `apply-var`, `store-set-key <key> <value>` (records a
   key in the private store, read back with `$(store-key <key>)`), and
   `log <level> <message>` (a message of the driver for the module, on the
   console and in the report log).
-- **Safe `copy`, `sync-tree`, `edit-file`, `make-dir`, `delete` and `delete-tree`**: they
+- **Safe `copy`, `sync-tree`, `edit-file`, `make-dir`, `link-dir`, `delete` and `delete-tree`**: they
   only work in the sandbox (`$SCBI_BDIR`, and the install prefix when it is elsewhere).
   Every path is checked first, at its real location (symbolic links
   resolved): a path outside the sandbox is an error of the plug-in,
@@ -137,8 +139,9 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   `copy`, `sync-tree` and `make-dir` accept the sandbox and the install prefix
   themselves as destination (`copy lib $SCBI_PREFIX`, `make-dir $PREFIX`); `delete`,
   `delete-tree` and `sync-tree --delete` refuse them.
-  `scbi lint` reports the `cp`, `rm`, `rsync -a`, `sed -i` and `mkdir`
-  commands these built-ins can replace. The environment action `mkdir`
+  `link-dir` needs its target (a directory) and its link in the sandbox.
+  `scbi lint` reports the `cp`, `rm`, `rsync -a`, `sed -i`, `mkdir` and
+  `ln -s` commands these built-ins can replace. The environment action `mkdir`
   is renamed `make-dir` and is restricted to the sandbox too.
 - Functions, as `$(...)` in a word or `NAME = <function> <args>` in an
   assignment: `config-options`, `get-version [<plug-in>]`,
