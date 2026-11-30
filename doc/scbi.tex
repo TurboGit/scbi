@@ -297,6 +297,8 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 	\item[SCBI\_VERSION] The version of the scbi driver.
 	\\This version is \version.
 
+	\item[SCBI\_MAJOR\_VERSION, SCBI\_MINOR\_VERSION] The major and the minor parts of the version of the scbi driver: \code{12} and \code{6} for \code{v12.6} (or \code{v12.6-270-g2b869c76}). Empty when the driver is not installed (run from the sources). Like \code{SCBI\_VERSION} they are set by the driver, can be used in the plug-ins (values, environment actions and commands) and are in the environment of the hooks, e.g. \code{if \$SCBI\_MAJOR\_VERSION >= 13:}.
+
 	\item[SCBI\_PLUGINS] The directory of the plug-ins.
 	Default is \file{\$HOME/.config/scbi}.
 

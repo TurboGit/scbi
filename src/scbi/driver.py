@@ -38,6 +38,15 @@ from scbi.plan import PlanError, PlanLoader, PlanState
 #  Replaced by the installation (as in the Bash driver)
 SCBI_VERSION = "@VERSION@"
 
+
+def version_parts(version: str) -> tuple[str, str]:
+    """The major and minor parts of a version of the driver (``v12.6``,
+    ``v12.6-270-g2b869c76`` give 12 and 6), empty when not known (a driver
+    not installed: @VERSION@)."""
+    m = re.match(r"v?(\d+)(?:\.(\d+))?", version)
+    return (m.group(1), m.group(2) or "") if m else ("", "")
+
+
 OS_NAMES = ("deb", "ubt", "cos", "rhl", "fed", "win", "mingw")
 
 
@@ -189,6 +198,9 @@ class Driver:
         s = self.set
         s("CDPATH", "")
         s("SCBI_VERSION", SCBI_VERSION, export=True)
+        major, minor = version_parts(SCBI_VERSION)
+        s("SCBI_MAJOR_VERSION", major, export=True)
+        s("SCBI_MINOR_VERSION", minor, export=True)
         s("SCBI_BINARY", os.path.realpath(self.argv0), export=True)
         s("SCBI_IS_WINDOWS", "no", export=True)
         s("SCBI_OS_MODULE", "")
