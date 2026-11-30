@@ -354,11 +354,15 @@ class Driver:
 
     def clean_diff(self, expected: str) -> bool:
         """CLEAN-DIFF: DIFF after masking time stamps, directories,
-        hashes... in the output and time stamps in ``expected``."""
+        hashes... in the output and time stamps in ``expected``. The
+        ``timing:`` lines (printed for builds taking 5s or more) are
+        removed."""
         self.clean_output()
         self.trim_output()
         exp = _drop_last_empty([_TS.sub("xxxx/xx/xx xx:xx:xx :", ln) for ln in _split(expected)])
-        self.output = _join([ln for ln in _split(self.output) if not re.search(r"_[_]*TRACE:", ln)])
+        self.output = _join([ln for ln in _split(self.output)
+                             if not re.search(r"_[_]*TRACE:", ln)
+                             and not re.search(r"^xxxx/xx/xx xx:xx:xx : timing: [0-9:]+$", ln)])
         return self.diff(_join(exp))
 
     def _grep(self, args: tuple[str, ...]) -> int:
