@@ -102,18 +102,40 @@ def test_values_and_env_actions(tmp_path):
     from scbi.plugin.model import EnvOp, Guarded
 
     c = ctx(tmp_path, params={"PREFIX": "/p", "REF": "7.8.1"},
-            plan=PlanState({"lib2": "lib2:2.0.1"}), env=Environment(ShellVars({"A": "x"}, {"A"})))
+            plan=PlanState({"lib2": "lib2:2.0.1"}),
+            env=Environment(ShellVars({"A": "x", "SCBI_BDIR": str(tmp_path)}, {"A"})))
     vals = Values(("a", Guarded("ref =~ ^7.8", ("fix.diff",)), Guarded("version(lib2) < 1.9", ("old",))))
     assert eval_values(vals, c) == ["a", "fix.diff"]
     apply_env(EnvOps((
         LocalAssign("L", "$PREFIX/lib"),
         EnvOp("add-to-var", ("A", "$L")),
         EnvOp("export", ("B", "${L%/lib}")),
-        EnvOp("mkdir", ("out/dir",)),
+        EnvOp("make-dir", ("out/dir",)),
         Guarded("cross", (EnvOp("set-var", ("C", "1")),)),
     )), c)
     assert c.env.get("A") == "/p/lib:x" and c.env.get("B") == "/p" and "C" not in c.env.vars.values
     assert (tmp_path / "out" / "dir").is_dir()
+
+
+def test_env_make_dir_sandbox(tmp_path):
+    from scbi.hooks.evaluate import EvalError
+    from scbi.plugin.model import EnvOp
+
+    bdir = tmp_path / "bdir"
+    bdir.mkdir()
+    c = ctx(bdir, params={"PREFIX": "/elsewhere/prefix"},
+            env=Environment(ShellVars({"SCBI_BDIR": str(bdir), "SCBI_PREFIX": str(tmp_path / "pfx")})))
+    #  in the sandbox, the install prefix (itself too), parents created
+    apply_env(EnvOps((EnvOp("make-dir", ("a/b", str(tmp_path / "pfx"), str(tmp_path / "pfx/c/d"))),)), c)
+    assert (bdir / "a" / "b").is_dir() and (tmp_path / "pfx" / "c" / "d").is_dir()
+    #  outside: refused, nothing created (all checked first)
+    with pytest.raises(EvalError, match=r"make-dir: '\.\./out' .* is not in the sandbox"):
+        apply_env(EnvOps((EnvOp("make-dir", ("x", "../out")),)), c)
+    assert not (bdir / "x").exists() and not (tmp_path / "out").exists()
+    #  no sandbox
+    c.env = Environment(ShellVars({}))
+    with pytest.raises(EvalError, match="no sandbox"):
+        apply_env(EnvOps((EnvOp("make-dir", ("y",)),)), c)
 
 
 def test_string_functions_and_if(tmp_path):

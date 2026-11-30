@@ -60,6 +60,7 @@ from scbi.bashcompat import glob_in
 from scbi.bashenv import quote
 from scbi.hooks import builtins as _builtins
 from scbi.hooks.context import HookContext
+from scbi.hooks import sandbox
 from scbi.hooks.expand import ExpandError, _split_if, expand
 from scbi.plugin import expr
 from scbi.plugin.model import BUILTINS
@@ -75,7 +76,7 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "edit-file", "delete", "delete-tree", "store-set-key", "apply-var",
+            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "delete", "delete-tree", "store-set-key", "apply-var",
             "log")
 
 
@@ -83,10 +84,7 @@ def _builtin(argv: list[str], functions) -> bool:
     """Whether the command ``argv`` is a built-in (or a plug-in function)."""
     return argv[0] in COMMANDS or argv[0] in functions
 
-def _inside(real: str, roots: list[str], itself: bool = False) -> bool:
-    """``real`` (a real path) is under one of the ``roots`` (or one of
-    them, with ``itself``: never for a deletion)."""
-    return any(real.startswith(r + os.sep) or (itself and real == r) for r in roots)
+_inside = sandbox.inside
 
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -1121,6 +1119,8 @@ class Runner:
                 else:
                     out("  " * int(level) + message + "\n")
                 return 0
+            if name == "make-dir":
+                return self.make_dir(args, state, self._reporter(err, line, name))
             if name in ("delete", "delete-tree"):
                 return self.delete(args, state, self._reporter(err, line, name),
                                    tree=name == "delete-tree")
@@ -1205,19 +1205,23 @@ class Runner:
                 status = 1
         return status
 
+    def make_dir(self, args: list[str], state: State, error) -> int:
+        """``make-dir DIR...``: the directories created with their parents
+        (as ``mkdir -p``), only in the sandbox ($SCBI_BDIR, the install
+        prefix; scbi.hooks.sandbox.make_dirs): a refusal stops the hook."""
+        if any(a.startswith("-") for a in args):
+            error(f"no option supported: {' '.join(a for a in args if a.startswith('-'))}")
+            return 1
+        if not args:
+            error("missing operand")
+            return 1
+        return sandbox.make_dirs([(a, self._path(a, state)) for a in args], self._sandbox(), error)
+
     def _sandbox(self) -> list[str]:
         """The real paths of the sandbox: $SCBI_BDIR and the install
         prefix ($SCBI_PREFIX, given by --prefix outside $SCBI_BDIR); empty
         without $SCBI_BDIR."""
-        env = self.ctx.env
-        bdir = env.get("SCBI_BDIR") if env is not None else ""
-        if not bdir:
-            return []
-        roots = [os.path.realpath(bdir)]
-        prefix = env.get("SCBI_PREFIX") or ""
-        if prefix:
-            roots.append(os.path.realpath(prefix))
-        return roots
+        return sandbox.sandbox_roots(self.ctx.env)
 
     def store_set_key(self, args: list[str], state: State, error) -> int:
         """``store-set-key KEY VALUE``: records KEY in the private store

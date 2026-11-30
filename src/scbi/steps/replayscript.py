@@ -136,6 +136,33 @@ _scbi_delete()
 }
 """
 
+#  make-dir: mkdir -p only when each directory (its real location) is in
+#  the sandbox ($SCBI_BDIR, the install prefix), as the built-in (a refusal
+#  stops the hook: exit)
+_MAKE_DIR_HELPER = """\
+_scbi_make_dir()
+{
+    local bdir=@SANDBOX@ prefix=@PREFIX@ sandbox p real r ok
+    local roots=()
+    [[ -n $bdir ]] || { echo "make-dir: no sandbox, nothing created" >&2; exit 1; }
+    [[ $# -gt 0 ]] || { echo "make-dir: missing operand" >&2; return 1; }
+    sandbox=$(realpath -m -- "$bdir") || return 1
+    roots=("$sandbox")
+    [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
+    for p in "$@"; do
+        [[ $p != -* ]] || { echo "make-dir: no option supported: $p" >&2; return 1; }
+        real=$(realpath -m -- "$p") || return 1
+        ok=no
+        for r in "${roots[@]}"; do [[ $real != "$r"/* && $real != "$r" ]] || ok=yes; done
+        if [[ $ok == no ]]; then
+            echo "make-dir: '$p' ($real) is not in the sandbox $sandbox, nothing created" >&2
+            exit 1
+        fi
+    done
+    mkdir -p -- "$@"
+}
+"""
+
 #  copy: cp -r only when the sources (symbolic links resolved) are in the
 #  sandbox ($SCBI_BDIR, the install prefix) or the plug-ins directory
 #  ($SCBI_PLUGINS) and the destination in the sandbox, as the built-in (a
@@ -475,6 +502,9 @@ class _Translator:
         elif first == "copy":
             self.helpers.add("copy")
             words[0] = "_scbi_copy"
+        elif first == "make-dir":
+            self.helpers.add("make-dir")
+            words[0] = "_scbi_make_dir"
         elif first == "sync-tree":
             self.helpers.add("sync")
             words[0] = "_scbi_sync_tree"
@@ -846,6 +876,8 @@ class _Translator:
             helpers += _LOG_HELPER.rstrip("\n").split("\n")
         if "copy" in self.helpers:
             helpers += self._sandboxed(_COPY_HELPER, r)
+        if "make-dir" in self.helpers:
+            helpers += self._sandboxed(_MAKE_DIR_HELPER, r)
         if "delete" in self.helpers:
             helpers += self._sandboxed(_DELETE_HELPER, r)
         if "sync" in self.helpers:

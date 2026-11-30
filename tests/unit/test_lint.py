@@ -44,6 +44,8 @@ out-of-tree: false
     ("out-of-tree: maybe\n", (ERROR, "out-of-tree", "'maybe' is not one of true/false")),
     ("aggregate: all\n", (ERROR, "aggregate", "'all' is not one of direct/recursive/no")),
     ("env: [frob-var A b]\n", (ERROR, "env", "unknown environment action 'frob-var'")),
+    ("env: [mkdir $PREFIX/x]\n", (ERROR, "env", "unknown environment action 'mkdir' (renamed make-dir)")),
+    ("env: [make-dir]\n", (ERROR, "env", "make-dir: an argument at least expected")),
     ("patches: [{'if ref ==': a.diff}]\n", None),
     ("depends: ['$(get-thing)']\n", None),
     ("config: [make]\n", (ERROR, "config", "a body in the command language (string) is expected")),
@@ -292,6 +294,9 @@ build: |
   sed -i 's/a/b/' f1 f2
   sed -i -e s/a/b/ -e s/c/d/ f
   sed -n p f
+  mkdir -p a/b c
+  mkdir d
+  mkdir -m 700 e
 """
     msg = "could be the built-in {} (restricted to the sandbox)"
     assert issues(text) == [(WARNING, "build", f"line 1: cp {msg.format('copy')}"),
@@ -302,4 +307,6 @@ build: |
                             (WARNING, "build", f"line 10: rsync {msg.format('sync-tree')}"),
                             (WARNING, "build", f"line 11: rsync {msg.format('sync-tree')}"),
                             (WARNING, "build", f"line 14: sed {msg.format('edit-file')}"),
-                            (WARNING, "build", f"line 15: sed {msg.format('edit-file')}")]
+                            (WARNING, "build", f"line 15: sed {msg.format('edit-file')}"),
+                            (WARNING, "build", f"line 17: mkdir {msg.format('make-dir')}"),
+                            (WARNING, "build", f"line 18: mkdir {msg.format('make-dir')}")]

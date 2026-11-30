@@ -15,7 +15,7 @@ from pathlib import Path
 from scbi.bashcompat import words
 from scbi.env import ACTIONS, Environment
 from scbi.errors import Exit
-from scbi.hooks.evaluate import apply_env, set_plugin_vars
+from scbi.hooks.evaluate import EvalError, apply_env, set_plugin_vars
 from scbi.plugin import catalog
 from scbi.plugin.model import EnvOps
 from scbi.plugin.resolve import variant_hooks
@@ -99,7 +99,13 @@ class ModuleEnv:
                 raise TypeError(f"{fct}: not an environment hook")
             ctx.params = dict(zip(catalog.spec(hook).params, args))
             set_plugin_vars(ctx, d.registry.plugin_variables(plugin))
-            apply_env(obj, ctx, d.base_env())
+            try:
+                apply_env(obj, ctx, d.base_env())
+            except EvalError as e:
+                #  an error of the plug-in (make-dir outside the sandbox, a
+                #  failed import...): the environment setup stops
+                d.log.elog_raw(plugin, f"{hook}: {e}")
+                raise Exit(1) from None
 
     def call_env_hooks(self, formodule: str, modref: str, hook: str, out=None, host: bool = False) -> None:
         """Port of ``plugin-call-env-hooks FORMODULE MODREF ENV``. ``host``:

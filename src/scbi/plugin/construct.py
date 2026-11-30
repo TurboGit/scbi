@@ -141,7 +141,8 @@ def env_action(text: str) -> EnvOp | LocalAssign:
     words = text.split(None, 1)
     verb = words[0] if words else ""
     if verb not in ENV_VERBS:
-        raise DefinitionError(f"unknown environment action {verb!r}")
+        hint = " (renamed make-dir)" if verb == "mkdir" else ""
+        raise DefinitionError(f"unknown environment action {verb!r}{hint}")
     rest = words[1] if len(words) > 1 else ""
     arity = ENV_VERBS[verb]
     if verb == "import":
@@ -152,6 +153,8 @@ def env_action(text: str) -> EnvOp | LocalAssign:
             raise DefinitionError(f"{verb} takes no argument")
         return EnvOp(verb, ())
     if arity < 0:
+        if not rest:
+            raise DefinitionError(f"{verb}: an argument at least expected")
         return EnvOp(verb, tuple(rest.split()))
     parts = rest.split(None, arity - 1)
     if len(parts) != arity:

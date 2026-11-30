@@ -146,7 +146,7 @@ ENV_VERBS = {
     "define-var": 3,
     "unset-var": 1,
     "export": 2,  # export VAR=VALUE
-    "mkdir": 1,
+    "make-dir": -1,  # make-dir DIR...: created with their parents, in the sandbox
     "import": -1,  # import <command>: run and import printed variables
 }
 

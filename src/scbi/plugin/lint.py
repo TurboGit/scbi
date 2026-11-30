@@ -504,8 +504,8 @@ def _builtin_candidate(texts: list[str]) -> str | None:
     for ``cp [-r|-R] SOURCE... DEST``, ``delete`` for ``rm [-f] PATH...``,
     ``delete-tree`` for ``rm -r|-fr... PATH...``, ``sync-tree`` for ``rsync
     -a[vz] [--delete] [--exclude=P] SOURCE... DEST``, ``edit-file`` for
-    ``sed -i [-e] SCRIPT... FILE``; None for other
-    options."""
+    ``sed -i [-e] SCRIPT... FILE``, ``make-dir`` for ``mkdir [-p]
+    DIR...``; None for other options."""
     tool = texts[0] if texts else ""
     if tool == "sed":
         #  sed -i SCRIPT FILE, sed -i -e SCRIPT [-e SCRIPT]... FILE
@@ -532,6 +532,8 @@ def _builtin_candidate(texts: list[str]) -> str | None:
     flags = "".join(o[1:] for o in opts)
     if any(o == "-" or o.startswith("--") for o in opts):
         return None
+    if tool == "mkdir" and args and set(flags) <= {"p"}:
+        return "make-dir"
     if tool == "cp" and len(args) >= 2 and set(flags) <= {"r", "R"}:
         return "copy"
     if tool == "rm" and args and set(flags) <= {"f", "r", "R"}:
@@ -540,9 +542,10 @@ def _builtin_candidate(texts: list[str]) -> str | None:
 
 
 def _builtin_candidates(script: str) -> list[tuple[int, str, str]]:
-    """The ``cp``, ``rm``, ``rsync`` and ``sed -i`` commands (alone in
-    their pipeline, without redirection) which the built-ins ``copy``,
-    ``delete``, ``delete-tree``, ``sync-tree`` and ``edit-file`` can replace:
+    """The ``cp``, ``rm``, ``rsync``, ``sed -i`` and ``mkdir`` commands
+    (alone in their pipeline, without redirection) which the built-ins
+    ``copy``, ``delete``, ``delete-tree``, ``sync-tree``, ``edit-file`` and
+    ``make-dir`` can replace:
     (line, command, built-in)."""
     from scbi.hooks import cmdlang
 
@@ -616,7 +619,7 @@ def env_vars(name: str, data: dict, keys) -> set[str]:
         for it in items:
             if isinstance(it, Guarded):
                 walk(it.items)
-            elif isinstance(it, EnvOp) and it.args and it.verb not in ("import", "mkdir"):
+            elif isinstance(it, EnvOp) and it.args and it.verb not in ("import", "make-dir"):
                 nm = _NAME.match(it.args[0])
                 if nm:
                     names.add(nm.group(0))

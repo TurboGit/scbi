@@ -1443,6 +1443,12 @@ pre-config: |-
 \end{lstlisting}
 
 	The file and the destination (their real locations) must be in the sandbox; the file may also be in the plug-ins directory when it is not edited in place. A file edited in place is written as a new file (its hard links are not changed) and only when it changes. \code{sed} itself is always the system tool.
+	\item[make-dir <dir>...] \index{make-dir}Creates the directories with
+	their parents, as \code{mkdir -p}; an existing directory is not an
+	error. The directories (their real locations) must be in the sandbox,
+	or be the install prefix itself. It has no option; the system
+	\code{mkdir} is still available, e.g. for a directory outside the
+	sandbox.
 	\item[delete <path>...] \index{delete}Deletes files and symbolic links,
 	as \code{rm -f}. A directory is an error (use \code{delete-tree}), so
 	that a path which turns out to be a directory (an empty variable in
@@ -1453,10 +1459,10 @@ pre-config: |-
 	directories, directories recursively, as \code{rm -fr}.
 	\item[store-set-key <key> <value>] \index{store-set-key}Records the key in the private store, replacing its value (as \code{scbi store <key> <value>}). The key is one word; nothing is recorded and the command fails if the store cannot be written.
 
-	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{edit-file}, \code{delete} and
+	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{edit-file}, \code{make-dir}, \code{delete} and
 	\code{delete-tree} only work in the sandbox: under \code{\$SCBI\_BDIR}
 	or under the install prefix when it is elsewhere
-	(\code{\$SCBI\_PREFIX}, \ddash{}prefix; for \code{copy} and \code{sync-tree}, also these directories themselves). For \code{delete} and
+	(\code{\$SCBI\_PREFIX}, \ddash{}prefix; for \code{copy}, \code{sync-tree} and \code{make-dir}, also these directories themselves). For \code{delete} and
 	\code{delete-tree} the location of each path (its directory with
 	\code{..} and symbolic links resolved, then its name) must be in the
 	sandbox, for \code{copy} the real location of each source (also
@@ -2244,7 +2250,7 @@ The other actions are (to set a variable for the following actions of the hook, 
 
 \begin{description}[style=nextline]
 	\item[export <VARIABLE> <VALUE>] Sets and exports the variable, without going through the \code{define-var} of the environment file.
-	\item[mkdir <DIR>] Creates the directory (and its parents).
+	\item[make-dir <DIR>...] \index{make-dir}Creates the directories (and their parents). As the built-in command \code{make-dir} (\seeref{yaml-command-language}), only in the sandbox (\code{\$SCBI\_BDIR}) or the install prefix: a directory elsewhere is an error of the plug-in, nothing is created. This action was named \code{mkdir}.
 	\item[import <COMMAND>] Runs the command (without shell) and applies the variable assignments, \code{export} and \code{unset} statements it prints, as \code{eval \$(opam env)} would.
 \end{description}
 
@@ -3375,10 +3381,10 @@ All the problems found are reported:
 	plug-in, which see the variables of their caller), e.g. the result of
 	\code{CDEBUG = is-enabled cmake-debug} not used; a variable set with
 	\code{export NAME = ...} is used by the commands run after it and is
-	not reported; the commands \code{cp}, \code{rm}, \code{rsync} and \code{sed -i} (alone, without
+	not reported; the commands \code{cp}, \code{rm}, \code{rsync}, \code{sed -i} and \code{mkdir} (alone, without
 	pipe nor redirection, \code{cp} with no option but \code{-r},
 	\code{rm} with no option but \code{-f} and \code{-r}) which the
-	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) and \code{edit-file} (for \code{sed -i} with scripts and files only),
+	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) \code{edit-file} (for \code{sed -i} with scripts and files only) and \code{make-dir} (for \code{mkdir} with no option but \code{-p}),
 	restricted to the sandbox, can replace.
 \end{itemize}
 
@@ -4067,7 +4073,7 @@ The YAML equivalents of the Bash constructs:
 	\item[\code{check-tool}, \code{check-tools}, \code{command -v}] \code{command-path}.
 	\item[\code{get-module-version}, \code{check-module-version}] \code{\$(get-version <plug-in>)}, \code{version(<plug-in>)} in conditions, \code{check-versions}.
 	\item[\code{scbi-store-get-key}, \code{scbi-store-set-key}] \code{\$(store-key <key>)} and \code{store-set-key <key> <value>}.
-	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}, \code{sed -i}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} and \code{edit-file}.
+	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}, \code{sed -i}, \code{mkdir -p}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree}, \code{edit-file} and \code{make-dir}.
 	\item[\code{\$(command args)}] \code{\$(output command args)}.
 	\item[\code{scbi-rewrite-vcs}, \code{scbi-rewrite-archive}, \code{proxy-<name>}, \code{module-final-step}, a redefinition of \code{define-var}] the functions \code{rewrite-vcs}, \code{rewrite-archive}, \code{proxy}, \code{module-final-step} and \code{define-var} of the environment file (\seeref{env-files}).
 	\item[\code{call-variant-hooks}] no equivalent: the hooks of the variants are selected by the qualifiers (\seeref{yaml-plugin}).

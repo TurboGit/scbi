@@ -413,12 +413,12 @@ def _env_item(line: str, locals_: dict[str, str]):
         return EnvOp("unset-var", (m.group(1),))
     m = re.fullmatch(r"mkdir(?: -p)? (\S+)", line)
     if m:
-        return EnvOp("mkdir", tuple(_words(m.group(1))))
+        return EnvOp("make-dir", tuple(_words(m.group(1))))
     m = re.fullmatch(r"eval \$\((.*)\)", line)
     if m:
         return EnvOp("import", (m.group(1).strip(),))
     verb = line.split(None, 1)[0] if line.split() else ""
-    if verb not in ENV_VERBS or verb in ("export", "mkdir", "import"):
+    if verb not in ENV_VERBS or verb in ("export", "make-dir", "import"):
         return None
     args = _words(line)[1:]
     arity = ENV_VERBS[verb]

@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 from scbi.bashcompat import ShellSyntaxError, shell_words
-from scbi.hooks import builtins
+from scbi.hooks import builtins, sandbox
 from scbi.hooks.context import HookContext
 from scbi.hooks.expand import expand
 from scbi.plugin import expr
@@ -164,11 +164,22 @@ def apply_env(ops: EnvOps | tuple, ctx: HookContext, base_env: dict[str, str] | 
             env.unset_var(args[0])
         elif verb == "export":
             env.export(op.args[0], args[1])
-        elif verb == "mkdir":
-            for d in args:
-                (Path(d) if os.path.isabs(d) else ctx.cwd / d).mkdir(parents=True, exist_ok=True)
+        elif verb == "make-dir":
+            _make_dir(op, args, ctx)
         else:
             raise EvalError(f"unknown environment action {verb}")
+
+
+def _make_dir(op: EnvOp, args: list[str], ctx: HookContext) -> None:
+    """``make-dir DIR...``: the directories created with their parents,
+    only in the sandbox ($SCBI_BDIR, the install prefix): an error stops
+    the hook (EvalError)."""
+
+    def error(message: str, refuse: bool = False) -> None:
+        raise EvalError(f"make-dir: {message}")
+
+    dirs = [(a, os.path.join(ctx.cwd, a)) for a in args]
+    sandbox.make_dirs(dirs, sandbox.sandbox_roots(ctx.env), error)
 
 
 _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)

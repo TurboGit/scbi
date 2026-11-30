@@ -626,6 +626,42 @@ def test_delete_only_in_the_sandbox(tmp_path):
     assert (sandbox / "m").exists()
 
 
+def test_make_dir_only_in_the_sandbox(tmp_path):
+    sandbox = tmp_path / "bdir"
+    (sandbox / "m").mkdir(parents=True)
+    prefix = tmp_path / "pfx"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (sandbox / "m" / "link").symlink_to(outside)
+    (sandbox / "m" / "file").write_text("x")
+    env = {"SCBI_BDIR": str(sandbox), "SCBI_PREFIX": str(prefix)}
+
+    def go(text, cwd=sandbox / "m", env=env):
+        out = []
+        state = State({"PREFIX": str(prefix)}, {"PATH": os.environ["PATH"]}, str(cwd), out.append, out.append)
+        return make(tmp_path, env).run(parse(text, 10), state), "".join(out)
+
+    #  the parents created (mkdir -p), an existing directory not an error;
+    #  the install prefix itself and under it
+    assert go("make-dir a/b/c a/b ../n\nmake-dir $PREFIX $PREFIX/lib/x") == (0, "")
+    assert (sandbox / "m" / "a" / "b" / "c").is_dir() and (sandbox / "n").is_dir()
+    assert (prefix / "lib" / "x").is_dir()
+    #  outside the sandbox (also through a link, ..): refused, nothing
+    #  created, the hook stops
+    for path in (str(outside / "d"), "link/d", "../../outside/d", "../..", "/tmp/scbi-x"):
+        status, out = go(f"make-dir new {path} || echo never\necho never")
+        assert status == 1 and "is not in the sandbox" in out and "nothing created" in out, path
+        assert "never" not in out and not (sandbox / "m" / "new").exists(), path
+    assert list(outside.iterdir()) == []
+    #  a file in the way: an error, the hook goes on
+    status, out = go("make-dir file/d || echo failed")
+    assert status == 0 and "cannot create directory 'file/d'" in out and "failed" in out
+    #  no option, no operand, no sandbox
+    assert go("make-dir -p x")[0] == 1 and go("make-dir")[0] == 1 and not (sandbox / "m" / "x").exists()
+    status, out = go("make-dir x", env={})
+    assert status == 1 and "SCBI_BDIR" in out and not (sandbox / "m" / "x").exists()
+
+
 def test_delete_glob_skips_directories(tmp_path):
     sandbox = tmp_path / "bdir"
     (sandbox / "d" / "sub").mkdir(parents=True)
