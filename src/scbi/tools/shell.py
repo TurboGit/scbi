@@ -26,30 +26,28 @@ SCBI-SHELL {version}
       | --plugins=<dir>    specify the plugins' directory
    -e | --env=<name>       environment file ~/.scbi-<name>
       | --build-dir=<dir>  the root build directory.
-      | --mode:n           start a shell with module's environment
+      | --mode:m           the environment (and directory) of the shell,
+                           m is build, tests or use (default)
       | --run="cmd arg"    run command in module's environment
       | --stat             display some status of current setup"""
 
-MODES = {
-    "--mode:sb": ("yes", "s"), "--mode:sandbox": ("yes", "s"),
-    "--mode:dev": ("yes-dev", "d"), "--mode:tests": ("yes-tests", "t"),
-    "--mode:use": ("yes-nocd", "u"),
-}
+#  --mode:<m>: (mode, letter of $SCBI_SHELL)
+MODES = {"--mode:build": ("build", "b"), "--mode:tests": ("tests", "t"), "--mode:use": ("use", "u")}
 
 
-def setup_env(modref: str, modules: list[str], docd: str) -> list[tuple]:
+def setup_env(modref: str, modules: list[str], mode: str) -> list[tuple]:
     """The environment calls of ``shl-setup-env`` (scbi.steps.modenv)."""
     calls: list[tuple] = []
     for m in modules:
         calls += [("handle-env", "@root", m), ("module-env", "@root", m, "env")]
-    if docd in ("yes", "yes-dev"):
+    if mode == "build":
         calls.append(("handle-build-depends-env", "@root", modref))
-    if docd == "yes-tests":
+    if mode == "tests":
         calls += [("handle-tests-depends-env", "@root", modref), ("module-env", "@root", modref, "tests-env")]
     calls.append(("handle-env", "@root", modref))
-    if docd in ("yes", "yes-dev"):
+    if mode == "build":
         calls.append(("module-env", "@root", modref, "build-env"))
-    if docd in ("yes-nocd", "yes-tests"):
+    if mode in ("use", "tests"):
         calls.append(("module-env", "@root", modref, "env"))
     return calls
 
@@ -68,16 +66,16 @@ def main(driver, args: list[str]) -> int:
         elif a.startswith("-"):
             opts += words(a)
 
-    parsed, errors = getopt(words(" ".join(opts)), "kld", "mode:use,mode:dev,mode:tests,mode:sb,mode:sandbox")
+    parsed, errors = getopt(words(" ".join(opts)), "kld", "mode:use,mode:build,mode:tests")
     if errors:
         sys.stdout.write(error_text(errors))
         print('try "scbi shell --help" for more information.')
         return 1
 
-    docd, mode = "yes-nocd", "u"
+    mode, letter = "use", "u"
     for a in parsed:
         if a in MODES:
-            docd, mode = MODES[a]
+            mode, letter = MODES[a]
 
     if driver.get("DO_HELP") == "yes":
         print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
@@ -108,8 +106,8 @@ def main(driver, args: list[str]) -> int:
 
     env = Environment(driver.sv.copy())
     me = ModuleEnv(builder, env)
-    me.env.export("SCBI_SHELL", f"{mode}:{shl_module}")
-    rc = me.run(setup_env(modref, modules[:-1], docd))
+    me.env.export("SCBI_SHELL", f"{letter}:{shl_module}")
+    rc = me.run(setup_env(modref, modules[:-1], mode))
     if rc != 0:
         return rc
     sv = me.env.vars
@@ -132,9 +130,11 @@ def main(driver, args: list[str]) -> int:
                      err=lambda text: (sys.stderr.write(text), sys.stderr.flush()))
         return 0
 
+    #  use: the current directory; build, tests: the build directory of the
+    #  module in the sandbox, or the user's checkout for module:dev
     cwd = curcd
-    if docd != "yes-nocd":
-        if shl_kind == "DEV" or docd == "yes-dev":
+    if mode != "use":
+        if shl_kind == "DEV":
             if me.is_meta_module(modref):
                 tdir = curcd
             else:
