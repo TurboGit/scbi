@@ -3,7 +3,8 @@ scbi-show).
 
 Ported: --build-plan[:history][=regex], --module-ref[:version|:variant|
 :full], --depends[:direct|:full], --externals[:only], --filter:*,
---no-version, --rdepends, usage; --resolved (scbi.tools.resolved).
+--no-version, --rdepends[:direct|:full|:plugins], usage; --resolved
+(scbi.tools.resolved).
 """
 
 from __future__ import annotations
@@ -28,7 +29,8 @@ SCBI-SHOW {version}
       | --plugins=<dir>    specify the plugins' directory
    -e | --env=<name>       environment file ~/.scbi-<name>
       | --depends:n        list module's dependencies (direct, full)
-   -r | --rdepends         list module's reverse dependencies
+   -r | --rdepends:n       list module's reverse dependencies (direct, full,
+                           plugins)
       | --externals:n      list module's external dependencies
       | --no-version       do not display modules/externals version
       | --filter:n         filter depends/external for dev or runtime
@@ -47,6 +49,7 @@ def main(driver, args: list[str]) -> int | None:
     proc = subprocess.run(
         ["getopt", "-u", "-o", "kld",
          "-l", "depends:direct,depends:full,depends,rdepends,build-plan::",
+         "-l", "rdepends:direct,rdepends:full,rdepends:plugins",
          "-l", "build-plan:history::,externals,externals:only,no-version",
          "-l", "filter:all,filter:dev,filter:runtime,module-ref",
          "-l", "module-ref:version,module-ref:variant,module-ref:full,resolved",
@@ -59,19 +62,24 @@ def main(driver, args: list[str]) -> int | None:
         return 1
     opts = words(proc.stdout)
 
-    do_deps, do_ext, do_rdeps, list_ver, filt = driver.get("DO_DEPS") or "no", "no", "true", "yes", "all"
+    do_deps, do_ext, do_rdeps, list_ver, filt = driver.get("DO_DEPS") or "no", "no", "no", "yes", "all"
+    rdeps_full, rdeps_plugins = False, False
     do_plan, plan_filter, do_mod_ver, do_resolved = "no", "", "no", False
     do_output = ""
     i = 0
     while i < len(opts):
         a = opts[i]
         nxt = opts[i + 1] if i + 1 < len(opts) else ""
-        if a == "--depends:direct":
+        if a in ("--depends:direct", "--depends"):
             do_deps = "yes-direct"
-        elif a in ("--depends:full", "--depends"):
+        elif a == "--depends:full":
             do_deps = "yes"
-        elif a == "--rdepends":
+        elif a in ("--rdepends", "--rdepends:direct", "--rdepends:full", "--rdepends:plugins"):
             do_rdeps = "yes"
+            if a == "--rdepends:full":
+                rdeps_full = True
+            elif a == "--rdepends:plugins":
+                rdeps_plugins = True
         elif a == "--externals:only":
             do_ext = "yes-only"
         elif a == "--externals":
@@ -124,7 +132,9 @@ def main(driver, args: list[str]) -> int | None:
         return show_depends(driver, do_deps, do_ext, list_ver, filt)
 
     if do_rdeps == "yes":
-        return show_rdepends(driver)
+        if rdeps_plugins:
+            return show_rdepends_plugins(driver, rdeps_full)
+        return show_rdepends(driver, rdeps_full, list_ver)
 
     if do_resolved:
         from scbi.tools import resolved
@@ -170,7 +180,7 @@ def show_depends(driver, do_deps: str, do_ext: str, list_ver: str, filt: str) ->
     """--depends / --externals: for-all-modules-with-meta-ext with
     shw-register-depends-callback, then ``sort | uniq``."""
     from scbi.build import Builder
-    from scbi.walker import Walker, get_pkg_version
+    from scbi.walker import Walker
 
     plan = driver.plan
     found: list[str] = []
@@ -192,18 +202,7 @@ def show_depends(driver, do_deps: str, do_ext: str, list_ver: str, filt: str) ->
         mod = modref
         if list_ver == "yes":
             info = (plan.module_ref(modref, formodule) + [""] * 4)[:4]
-            module, ref = info[0], info[3]
-            if ref == "NONE":
-                if is_ext == "true":
-                    v = get_pkg_version(driver, module)
-                    mod = f"{module}:{v}" if v else module
-                else:
-                    mod = module
-            else:
-                mod = f"{module}:{ref}"
-            if builder.is_host_dep(modref):
-                #  the build for the host in a cross build
-                mod = f"host@{mod}"
+            mod = module_label(driver, info[0], info[3], is_ext == "true", builder.is_host_dep(modref))
         found.extend(words(mod))
 
     builder = Builder(driver)
@@ -216,6 +215,23 @@ def show_depends(driver, do_deps: str, do_ext: str, list_ver: str, filt: str) ->
         return 1
     _sort_uniq(driver, found)
     return 0
+
+
+def module_label(driver, module: str, ref: str, external: bool, host: bool) -> str:
+    """A module as --depends lists it: ``module[:version]``, an OS
+    package with its version, ``host@`` for the build for the host in a
+    cross build."""
+    from scbi.walker import get_pkg_version
+
+    if ref == "NONE":
+        if external:
+            v = get_pkg_version(driver, module)
+            mod = f"{module}:{v}" if v else module
+        else:
+            mod = module
+    else:
+        mod = f"{module}:{ref}"
+    return f"host@{mod}" if host else mod
 
 
 def _sort_uniq(driver, items: list[str]) -> None:
@@ -298,7 +314,7 @@ def deps_hooks(module: str, plugin: Path, found: list[str]) -> None:
 _DEPENDS_FOR = {"depends": "", "build-depends": "build", "tests-depends": "test", "modules": "modules"}
 
 
-def definition_depends_hooks(module: str, path: Path, found: list[str]) -> None:
+def definition_depends_hooks(module: str, path: Path, found: list[str], cache: dict | None = None) -> None:
     """The hooks of a plug-in definition (any format) listing ``module`` (in
     a value, guarded or not), named as get-deps-hooks names those of a Bash
     plug-in."""
@@ -306,10 +322,14 @@ def definition_depends_hooks(module: str, path: Path, found: list[str]) -> None:
     from scbi.plugin import formats
     from scbi.plugin.model import PLAIN, Guarded, Values
 
-    try:
-        pdef = formats.load(path)
-    except (formats.PluginFormatError, OSError):
-        return
+    pdef = cache.get(path) if cache is not None else None
+    if pdef is None:
+        try:
+            pdef = formats.load(path)
+        except (formats.PluginFormatError, OSError):
+            return
+        if cache is not None:
+            cache[path] = pdef
 
     def values(items) -> list[str]:
         out: list[str] = []
@@ -334,38 +354,93 @@ def definition_depends_hooks(module: str, path: Path, found: list[str]) -> None:
         found.append(plg + (f" [{tag}]" if tag else "") + (f" ({for_})" if for_ else ""))
 
 
-def show_rdepends(driver) -> int:
-    """--rdepends: port of ``get-rdepends`` for each module, then
-    ``sort | uniq``. The plug-ins are the files whose text has a line
-    ``echo <module>`` (grep -sE "echo *<module> *$" $SCBI_PLUGINS/*)."""
-    plugins = Path(driver.get("SCBI_PLUGINS"))
+#  the label of a kind of dependency in --rdepends (default: none)
+_RDEPENDS_LABEL = {"build": "build", "tests": "test", "modules": "modules"}
+
+
+def show_rdepends(driver, full: bool, list_ver: str) -> int:
+    """--rdepends[:direct|:full]: the modules of the build plan (or, without
+    a plan, of the plug-ins directory) depending on the modules of the
+    command line, as --depends lists them, with the kinds of dependency."""
+    from scbi.build import Builder
+    from scbi.tools import planwalk
+
+    driver.set("DO_QUIET", "yes")
+    builder = Builder(driver)
+    deps, status = planwalk.rdepends(driver, builder, words(" ".join(driver.modules)), full)
+    if status != 0:
+        return 1
     found: list[str] = []
-    for modref in words(" ".join(driver.modules)):
-        module = (driver.plan.module_ref(modref) + [""])[0]
-        try:
-            grep = re.compile(f"echo *{module} *$")
-        except re.error:
-            continue
-        try:
-            files = sorted(f for f in os.listdir(plugins) if not f.startswith("."))
-        except OSError:
-            files = []
-        for name in files:
-            path = plugins / name
-            if not path.is_file():
-                continue
-            if formats.format_of(name) is not None:
-                definition_depends_hooks(module, path, found)
-                continue
-            if formats.find(plugins, name) is not None:
-                #  the definition file is the one in use
-                continue
-            try:
-                lines = path.read_text(errors="surrogateescape").splitlines()
-            except OSError:
-                continue
-            for line in lines:
-                if grep.search(line):
-                    deps_hooks(module, path, found)
+    for node, kinds in deps:
+        if list_ver == "yes":
+            mod = module_label(driver, node.module, node.ref, node.external, node.host)
+        else:
+            mod = ("host@" if node.host else "") + node.module
+        labels = [_RDEPENDS_LABEL[k] for k in planwalk.RDEPENDS_KINDS if k in kinds]
+        found.append(mod + (f" ({', '.join(labels)})" if labels else ""))
     _sort_uniq(driver, found)
     return 0
+
+
+def show_rdepends_plugins(driver, full: bool) -> int:
+    """--rdepends:plugins: port of ``get-rdepends`` for each module, then
+    ``sort | uniq``. The plug-ins are the files whose text has a line
+    ``echo <module>`` (grep -sE "echo *<module> *$" $SCBI_PLUGINS/*). With
+    ``full``, the plug-ins found are looked up in turn."""
+    found: list[str] = []
+    seen: set[str] = set()
+    todo = [(driver.plan.module_ref(modref) + [""])[0] for modref in words(" ".join(driver.modules))]
+    while todo:
+        new: list[str] = []
+        for module in todo:
+            seen.add(module)
+            new += _rdepends_plugins(driver, module)
+        found += new
+        todo = []
+        if full:
+            #  the name of the plug-in of each line: <plug-in> [variants]
+            #  (kind); the tests-depends are not transitive
+            for line in new:
+                name = line.split(" ", 1)[0]
+                if line.endswith(" (test)"):
+                    continue
+                if name not in seen and name not in todo:
+                    todo.append(name)
+    _sort_uniq(driver, found)
+    return 0
+
+
+#  the plug-in definitions read by --rdepends:plugins
+_DEFINITIONS: dict[Path, object] = {}
+
+
+def _rdepends_plugins(driver, module: str) -> list[str]:
+    """The plug-ins whose hooks name ``module`` (get-rdepends)."""
+    plugins = Path(driver.get("SCBI_PLUGINS"))
+    found: list[str] = []
+    try:
+        grep = re.compile(f"echo *{module} *$")
+    except re.error:
+        return found
+    try:
+        files = sorted(f for f in os.listdir(plugins) if not f.startswith("."))
+    except OSError:
+        files = []
+    for name in files:
+        path = plugins / name
+        if not path.is_file():
+            continue
+        if formats.format_of(name) is not None:
+            definition_depends_hooks(module, path, found, _DEFINITIONS)
+            continue
+        if formats.find(plugins, name) is not None:
+            #  the definition file is the one in use
+            continue
+        try:
+            lines = path.read_text(errors="surrogateescape").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if grep.search(line):
+                deps_hooks(module, path, found)
+    return found

@@ -153,6 +153,9 @@ class Driver:
         #  the YAML environment file (settings and functions)
         self.envfile = envyaml.EnvFile()
         self.plan = PlanState()
+        #  the module references of the command line set the build plan
+        #  (not for scbi show --rdepends: they are the modules looked for)
+        self.cli_refs_in_plan = True
         self.discriminants: list[str] = []
         self.log: Logger | None = None
         self.testsuite = self.environ.get("SCBI_TESTSUITE") == "yes"
@@ -836,7 +839,7 @@ class Driver:
         for m in self.modules:
             info = (self.plan.module_ref(m) + [""] * 4)[:4]
             module, variant, ref = info[0], info[1], info[3]
-            if variant != "default" or ref != "NONE":
+            if (variant != "default" or ref != "NONE") and self.cli_refs_in_plan:
                 msig += f"({m}/{variant}/{ref})"
             pfile = formats.find(plugins, module)
             if pfile is not None:
@@ -907,7 +910,8 @@ class Driver:
                     module = module.replace("/@", f"/{mvar}", 1)
                 module = module.replace(":@", f":{mver}", 1)
             smt.append(module)
-            self.set_module_ref(module)
+            if self.cli_refs_in_plan:
+                self.set_module_ref(module)
         self.modules = words(" ".join(smt))
 
         if plan_cached:
@@ -1061,6 +1065,8 @@ class Driver:
                 #  the output is a script, a schema or the list of the ini
                 #  sections (read by a program): no stats nor plan messages
                 self.set("DO_STAT", "no")
+            if subcmd == "show" and any(a.startswith("--rdepends") for a in self.scbiopts + self.modules):
+                self.cli_refs_in_plan = False
             self.setup_generic_tool_env()
             return self.run_tool(subcmd)
 

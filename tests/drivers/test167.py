@@ -1,5 +1,5 @@
 def test(t):
-    t.runs('./scbi show --rdepends usethisplg')
+    t.runs('./scbi show --rdepends:plugins usethisplg')
 
     t.clean_diff("""\
 utp1

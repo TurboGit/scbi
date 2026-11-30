@@ -1,5 +1,5 @@
 def test(t):
-    t.runs('./scbi show --depends cd1')
+    t.runs('./scbi show --depends:full cd1')
 
     t.diff("""\
 cd1

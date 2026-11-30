@@ -1,6 +1,6 @@
 def test(t):
     # ====== list all deps listDA
-    t.runs('./scbi show --depends listDA')
+    t.runs('./scbi show --depends:full listDA')
 
     t.clean_diff("""\
 buildA
@@ -11,7 +11,7 @@ listDD
 """)
 
     # ====== list all deps (explicit) listDA
-    t.runs('./scbi show --depends --filter:all listDA')
+    t.runs('./scbi show --depends:full --filter:all listDA')
 
     t.clean_diff("""\
 buildA
@@ -22,14 +22,14 @@ listDD
 """)
 
     # ====== list dev deps listDA
-    t.runs('./scbi show --depends --filter:dev listDA')
+    t.runs('./scbi show --depends:full --filter:dev listDA')
 
     t.clean_diff("""\
 buildA
 """)
 
     # ====== list run deps listDA
-    t.runs('./scbi show --depends --filter:run listDA')
+    t.runs('./scbi show --depends:full --filter:run listDA')
 
     t.clean_diff("""\
 listDA

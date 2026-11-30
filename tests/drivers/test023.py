@@ -25,7 +25,7 @@ xxxx/xx/xx xx:xx:xx : recc (FAILED)  ⦁ recb → recc
 """)
 
     # ========== list-depends A
-    t.nruns('./scbi show --depends reca')
+    t.nruns('./scbi show --depends:full reca')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : reca (FAILED) recursive dependencies detected
@@ -35,7 +35,7 @@ xxxx/xx/xx xx:xx:xx : reca (FAILED)  ⦁ recc → reca
 """)
 
     # ========== list-depends B
-    t.nruns('./scbi show --depends recb')
+    t.nruns('./scbi show --depends:full recb')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : recb (FAILED) recursive dependencies detected

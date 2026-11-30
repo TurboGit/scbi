@@ -54,23 +54,31 @@ class SourceRef:
     id: str
 
 
-def root_modules(driver) -> list[str]:
-    """The modules of the command line or, without any, the modules of
-    the build plan (not the @for, skipped nor kept entries)."""
-    mods = words(" ".join(driver.modules))
-    if mods:
-        return mods
+def plan_modules(driver) -> list[str]:
+    """The modules of the build plan (not the @for, skipped nor kept
+    entries)."""
     plan = driver.plan
     return [m for m in assoc_keys(plan.modver)
             if "=" not in m and not m.endswith((".skip", ".keep")) and plan.modver.get(f"{m}.skip") != "yes"]
 
 
-def walk(driver, builder, roots: list[str]) -> tuple[list[Node], int]:
+def root_modules(driver) -> list[str]:
+    """The modules of the command line or, without any, the modules of
+    the build plan."""
+    mods = words(" ".join(driver.modules))
+    return mods if mods else plan_modules(driver)
+
+
+def walk(driver, builder, roots: list[str], tests: bool = False,
+         skip_errors: bool = False) -> tuple[list[Node], int]:
     """The modules needed by ``roots`` (themselves included), the
     dependencies first; returns (nodes, status). The dependencies of the
     build (depends, build-depends, modules of meta-modules) are walked, not
-    the ones of the testsuites."""
-    from scbi.walker import Walker
+    the ones of the testsuites: with ``tests`` the direct tests-depends of
+    each module are added (kind "tests"), not walked. With
+    ``skip_errors`` a root whose walk fails is skipped (status 0)."""
+    from scbi.errors import Exit
+    from scbi.walker import Walker, get_pkg_name
 
     plan = driver.plan
     nodes: dict[str, Node] = {}
@@ -92,7 +100,7 @@ def walk(driver, builder, roots: list[str]) -> tuple[list[Node], int]:
             return
         formodule, names = argv[0], argv[1:-5]
         depends_kind, is_ext, is_meta = argv[-4], argv[-3], argv[-2]
-        parent = (formodule, "modules" if formodule in metas else depends_kind)
+        parent = (formodule, "modules" if formodule in metas and depends_kind != "tests" else depends_kind)
         if is_ext == "true":
             for name in names:
                 node = add(f"os:{name}", Node(module=name, external=True))
@@ -113,14 +121,26 @@ def walk(driver, builder, roots: list[str]) -> tuple[list[Node], int]:
         if parent not in node.parents:
             node.parents.append(parent)
 
+    def run(fn, *args, **kw) -> int:
+        if not skip_errors:
+            return fn(*args, **kw)
+        log = driver.log
+        log.muted = True
+        try:
+            fn(*args, **kw)
+        except Exit:
+            pass
+        finally:
+            log.muted = False
+        return 0
+
     status = 0
     for modref in roots:
         #  the modules of a meta-module are walked before it: it must be
         #  known as a meta-module first
-        _mark_metas(driver, builder, modref, metas)
-        res = Walker(builder).walk("for-all-modules-with-meta-ext", callback, modref,
-                                   name="planwalk-callback")
-        if res != 0:
+        run(_mark_metas, driver, builder, modref, metas)
+        if run(Walker(builder).walk, "for-all-modules-with-meta-ext", callback, modref,
+               name="planwalk-callback") != 0:
             status = 1
 
     #  the walker visits a module once: the edges from its other parents (a
@@ -138,10 +158,104 @@ def walk(driver, builder, roots: list[str]) -> tuple[list[Node], int]:
                 return
             callback(argv)
 
-        if Walker(builder).walk("for-all-direct-modules-with-meta-ext", direct, node.module,
-                                name="planwalk-callback", formodule=formodule) != 0:
+        if run(Walker(builder).walk, "for-all-direct-modules-with-meta-ext", direct, node.module,
+               name="planwalk-callback", formodule=formodule) != 0:
             status = 1
+        if tests:
+            for dep in builder.get_all_depends(node.module, node.variant, "tests-depends"):
+                if driver.registry.plugin_file(strip_host(dep)) is None:
+                    callback([node.module, *words(get_pkg_name(driver, dep)), "1", "tests", "true",
+                              "false", "false"])
+                else:
+                    callback([node.module, dep, "1", "tests", "false", "false", "false"])
     return [nodes[k] for k in order], status
+
+
+#  the order of the kinds of dependency in a label of scbi show --rdepends
+#  (default: no label)
+RDEPENDS_KINDS = ("build", "tests", "modules")
+
+
+def _target_matches(node: Node, target: str) -> bool:
+    """Whether ``node`` is the module of ``target`` (a module reference of
+    the command line): the variant and version are checked when given,
+    host@ selects the build for the host. An OS package is matched by its
+    name."""
+    if node.external:
+        return not is_host_prefixed(target) and node.module == target
+    from scbi.modref import parse_module_ref
+
+    host = is_host_prefixed(target)
+    ref = parse_module_ref(target)
+    plain = strip_host(target)
+    if node.module != ref.module or (host and not node.host):
+        return False
+    if "/" in plain.split(":", 1)[0] and node.variant != ref.variant:
+        return False
+    return ":" not in plain or node.version == ref.version
+
+
+def rdepends(driver, builder, targets: list[str], full: bool) -> tuple[list[tuple[Node, set[str]]], int]:
+    """The modules of the build plan (and of their dependencies) depending
+    on the modules ``targets``, directly or, with ``full``, through other
+    modules (the tests-depends count for a direct dependency only); returns
+    the dependents with the kinds of their dependencies (default, build,
+    tests, modules) in the order of the walk, and the status. Without a
+    build plan the modules are the plug-ins of the plug-ins directory (the
+    ones failing to be walked are ignored)."""
+    from scbi.plugin import formats
+    from scbi.walker import get_pkg_name
+
+    roots = plan_modules(driver)
+    skip_errors = not roots
+    if not roots:
+        plugins = driver.get("SCBI_PLUGINS")
+        try:
+            names = sorted(os.listdir(plugins))
+        except OSError:
+            names = []
+        roots = [formats.module_name(n) for n in names
+                 if not n.startswith(".") and formats.format_of(n) is not None]
+    nodes, status = walk(driver, builder, roots, tests=True, skip_errors=skip_errors)
+    if status != 0:
+        return [], status
+
+    #  a plug-in name -> its node (the parents are plug-in names)
+    by_name: dict[str, Node] = {}
+    for n in nodes:
+        if not n.external and not n.host:
+            by_name.setdefault(n.module, n)
+    #  the dependents of each node: (node, kind)
+    rev: dict[int, list[tuple[Node, str]]] = {}
+    for n in nodes:
+        for parent, kind in n.parents:
+            p = by_name.get(parent)
+            if p is not None:
+                rev.setdefault(id(n), []).append((p, kind))
+
+    #  an OS package alias (os@-...) is matched by its package names
+    wanted = [w for t in targets for w in ([t] if t[:4] != "os@-" else words(get_pkg_name(driver, t)))]
+    matched = [n for n in nodes if any(_target_matches(n, t) for t in wanted)]
+    targets_ids = {id(n) for n in matched}
+    found: dict[int, set[str]] = {}
+    order: list[Node] = []
+    seen = set(targets_ids)
+    frontier = matched
+    while frontier:
+        nxt = []
+        for c in frontier:
+            for p, kind in rev.get(id(c), []):
+                if kind == "tests" and id(c) not in targets_ids:
+                    continue
+                if id(p) not in found:
+                    found[id(p)] = set()
+                    order.append(p)
+                found[id(p)].add(kind)
+                if full and kind != "tests" and id(p) not in seen:
+                    seen.add(id(p))
+                    nxt.append(p)
+        frontier = nxt
+    return [(n, found[id(n)]) for n in order], 0
 
 
 def _mark_metas(driver, builder, modref: str, metas: set[str]) -> None:

@@ -63,7 +63,7 @@ xxxx/xx/xx xx:xx:xx : End metamodule e-main [default] wrapup
 """)
 
     #  the dependencies of the meta-module (lib2 is not one)
-    t.runs('./scbi show --depends e-main')
+    t.runs('./scbi show --depends:full e-main')
 
     t.diff("""\
 e-main

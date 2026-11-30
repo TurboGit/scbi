@@ -128,6 +128,8 @@ class Logger:
     #  dlog: written to the terminal when there is one (/dev/tty)
     tty: Callable[[], TextIO | None] | None = None
     clock: Callable[[], float] = time.time
+    #  the errors are not reported (a walk whose failures are ignored)
+    muted: bool = False
 
     def report(self, module: str) -> Path:
         return self.logs / self.today / f"{self.target}-{module}-report.log"
@@ -195,6 +197,8 @@ class Logger:
         self._set_sep("0")
 
     def elog(self, module: str, *words: str) -> None:
+        if self.muted:
+            return
         ts, msg = self._ts(), self.message(*words)
         c = self.colors
         line = printf_format(
@@ -210,6 +214,8 @@ class Logger:
     def elog_raw(self, module: str, text: str) -> None:
         """An error message as given (no printf escapes): ``elog`` of a
         message holding paths (a ``%`` or ``\\`` kept as is)."""
+        if self.muted:
+            return
         c = self.colors
         ts = self._ts()
         self.stderr.write(f"{ts} : {c.get('CBOLD', '')}{c.get('CTEXT', '')}{module}{c.get('CCLEAR', '')} "

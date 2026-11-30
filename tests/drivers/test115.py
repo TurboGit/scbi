@@ -14,7 +14,7 @@ xxxx/xx/xx xx:xx:xx : wrapup completed
 xxxx/xx/xx xx:xx:xx : End metamodule metadeps [default] wrapup
 """)
 
-    t.runs('./scbi show --depends metadeps')
+    t.runs('./scbi show --depends:full metadeps')
 
     t.diff("""\
 dep1

@@ -9,9 +9,10 @@ import pytest
 #  scbi show on the real plug-ins, output checked for a few known lines
 REAL_SHOW_CASES = [
     (["show", "--rdepends", "c-gprbuild"], "c-gnatcoll-core"),
-    (["show", "--depends", "c-gps"], "c-gprbuild"),
+    (["show", "--depends:full", "c-gps"], "c-gprbuild"),
     (["show", "--externals:only", "--no-version", "c-libadalang"], "python3-mako"),
-    (["show", "--rdepends", "c-sandbox"], "c-aws-tools (test)"),
+    (["show", "--rdepends:plugins", "c-sandbox"], "c-aws-tools (test)"),
+    (["show", "--rdepends", "c-sandbox"], "c-templates-parser (build, test)"),
 ]
 
 

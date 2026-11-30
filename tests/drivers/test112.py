@@ -17,7 +17,7 @@ xxxx/xx/xx xx:xx:xx : wrapup completed
 xxxx/xx/xx xx:xx:xx : End metamodule i-supermod [default] wrapup
 """)
 
-    t.runs('./scbi show --depends i-supermod')
+    t.runs('./scbi show --depends:full i-supermod')
 
     t.diff("""\
 i-supermod
@@ -48,7 +48,7 @@ do setup
 do wrapup
 """)
 
-    t.runs('./scbi show --depends iset-supermod')
+    t.runs('./scbi show --depends:full iset-supermod')
 
     t.diff("""\
 iset-supermod

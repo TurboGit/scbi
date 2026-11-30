@@ -1,6 +1,6 @@
 def test(t):
     # echo ========== dmain
-    t.runs('./scbi show --depends dmain')
+    t.runs('./scbi show --depends:full dmain')
 
     t.clean_diff("""\
 depA
@@ -37,4 +37,13 @@ depA
 depB
 dmod
 libaws-dev
+""")
+
+    # echo ========== dmain direct modules (--depends: direct by default)
+    t.runs('./scbi show --depends dmain')
+
+    t.clean_diff("""\
+depA
+depB
+dmod
 """)
