@@ -17,6 +17,7 @@ dependencies = ["PyYAML>=6.0"]
 dev = [
     "pytest>=7",
     "pytest-xdist",
+    "jsonschema", # required for tests/unit/test_schema.py
 ]
 lint = [
     "ruff"
