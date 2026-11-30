@@ -289,6 +289,9 @@ build: |
   rsync -az ../src/* $PREFIX
   rsync -aH a b
   rsync -a --link-dest=x a b
+  sed -i 's/a/b/' f1 f2
+  sed -i -e s/a/b/ -e s/c/d/ f
+  sed -n p f
 """
     msg = "could be the built-in {} (restricted to the sandbox)"
     assert issues(text) == [(WARNING, "build", f"line 1: cp {msg.format('copy')}"),
@@ -297,4 +300,6 @@ build: |
                             (WARNING, "build", f"line 3: cp {msg.format('copy')}"),
                             (WARNING, "build", f"line 9: rm {msg.format('delete')}"),
                             (WARNING, "build", f"line 10: rsync {msg.format('sync-tree')}"),
-                            (WARNING, "build", f"line 11: rsync {msg.format('sync-tree')}")]
+                            (WARNING, "build", f"line 11: rsync {msg.format('sync-tree')}"),
+                            (WARNING, "build", f"line 14: sed {msg.format('sed')}"),
+                            (WARNING, "build", f"line 15: sed {msg.format('sed')}")]

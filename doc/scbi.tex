@@ -1421,6 +1421,20 @@ install: |-
 \end{lstlisting}
 
 	The sources and the destination (their real locations) must be in the sandbox, as for \code{copy} (but not the plug-ins directory), and \ddash{}delete is refused on the sandbox or the install prefix itself.
+	\item[sed <script> <file> {[}<destination>{]}] \index{sed}Edits \code{<file>} in place (as \code{sed -i}), or writes it edited to \code{<destination>} (as \code{sed <script> <file> > <destination>}), without the tool. The script has the syntax and the semantics of GNU sed for a subset of its commands, separated by \code{;} or new lines, each with an optional address (a line number, \code{\$} the last line, \code{/<regex>/} the lines matching it):
+	\begin{description}[font=\texttt,style=standard]
+		\item[s/<regex>/<replacement>/<flags>] substitution, with any delimiter (\code{s,a,b,}); the flags \code{g} (all the matches), \code{<n>} (the n-th match, \code{<n>g} the n-th and the next ones) and \code{I} (case insensitive); in the replacement \code{\&} is the match, \code{\textbackslash{}1}\ldots{}\code{\textbackslash{}9} the groups, \code{\textbackslash{}n} a new line;
+		\item[d] deletes the line;
+		\item[a <text>, i <text>, c <text>] appends the text after the line, inserts it before, or replaces the line with it (also \code{a\textbackslash{}<text>}; \code{\textbackslash{}n} is a new line).
+	\end{description}
+	The regular expressions are basic ones (BRE) with the GNU extensions: \code{\textbackslash{}( \textbackslash{}) \textbackslash{}\{ \textbackslash{}\} \textbackslash{}+ \textbackslash{}? \textbackslash{}|} are special, \code{( ) \{ \} + ? |} literal, \code{[[:space:]]}\ldots{} classes. For example:
+	\begin{lstlisting}[language={yaml}]
+pre-config: |-
+  sed 's/set(VERSION_BUILD 3)/set(VERSION_BUILD 4)/' ../src/CMakeLists.txt
+  sed "s,__VERSION__,$VERSION,g" $SCBI_PLUGINS/support/setup.in setup
+\end{lstlisting}
+
+	The file and the destination (their real locations) must be in the sandbox; the file may also be in the plug-ins directory when it is not edited in place. A file edited in place is written as a new file (its hard links are not changed) and only when it changes. With an option (\code{sed -i}, \code{sed -n}\ldots) or in a pipe, \code{sed} is the system tool.
 	\item[delete <path>...] \index{delete}Deletes files and symbolic links,
 	as \code{rm -f}. A directory is an error (use \code{delete-tree}), so
 	that a path which turns out to be a directory (an empty variable in
@@ -1431,7 +1445,7 @@ install: |-
 	directories, directories recursively, as \code{rm -fr}.
 	\item[store-set-key <key> <value>] \index{store-set-key}Records the key in the private store, replacing its value (as \code{scbi store <key> <value>}). The key is one word; nothing is recorded and the command fails if the store cannot be written.
 
-	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{delete} and
+	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{sed}, \code{delete} and
 	\code{delete-tree} only work in the sandbox: under \code{\$SCBI\_BDIR}
 	or under the install prefix when it is elsewhere
 	(\code{\$SCBI\_PREFIX}, \ddash{}prefix; for \code{copy} and \code{sync-tree}, also these directories themselves). For \code{delete} and
@@ -3353,10 +3367,10 @@ All the problems found are reported:
 	plug-in, which see the variables of their caller), e.g. the result of
 	\code{CDEBUG = is-enabled cmake-debug} not used; a variable set with
 	\code{export NAME = ...} is used by the commands run after it and is
-	not reported; the commands \code{cp}, \code{rm} and \code{rsync} (alone, without
+	not reported; the commands \code{cp}, \code{rm}, \code{rsync} and \code{sed -i} (alone, without
 	pipe nor redirection, \code{cp} with no option but \code{-r},
 	\code{rm} with no option but \code{-f} and \code{-r}) which the
-	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only),
+	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) and \code{sed} (for \code{sed -i} with scripts and files only),
 	restricted to the sandbox, can replace.
 \end{itemize}
 
@@ -4045,7 +4059,7 @@ The YAML equivalents of the Bash constructs:
 	\item[\code{check-tool}, \code{check-tools}, \code{command -v}] \code{command-path}.
 	\item[\code{get-module-version}, \code{check-module-version}] \code{\$(get-version <plug-in>)}, \code{version(<plug-in>)} in conditions, \code{check-versions}.
 	\item[\code{scbi-store-get-key}, \code{scbi-store-set-key}] \code{\$(store-key <key>)} and \code{store-set-key <key> <value>}.
-	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree} and \code{sync-tree}.
+	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}, \code{sed -i}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} and \code{sed}.
 	\item[\code{\$(command args)}] \code{\$(output command args)}.
 	\item[\code{scbi-rewrite-vcs}, \code{scbi-rewrite-archive}, \code{proxy-<name>}, \code{module-final-step}, a redefinition of \code{define-var}] the functions \code{rewrite-vcs}, \code{rewrite-archive}, \code{proxy}, \code{module-final-step} and \code{define-var} of the environment file (\seeref{env-files}).
 	\item[\code{call-variant-hooks}] no equivalent: the hooks of the variants are selected by the qualifiers (\seeref{yaml-plugin}).

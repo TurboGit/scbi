@@ -75,8 +75,16 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "delete", "delete-tree", "store-set-key", "apply-var", "log")
+            "check-versions", "copy", "sync-tree", "sed", "delete", "delete-tree", "store-set-key", "apply-var",
+            "log")
 
+
+def _builtin(argv: list[str], functions) -> bool:
+    """Whether the command ``argv`` is a built-in (or a plug-in function):
+    ``sed`` with an option is the system one (``sed -i ...``)."""
+    if argv[0] == "sed" and len(argv) > 1 and argv[1].startswith("-") and argv[1] != "-":
+        return False
+    return argv[0] in COMMANDS or argv[0] in functions
 
 def _inside(real: str, roots: list[str], itself: bool = False) -> bool:
     """``real`` (a real path) is under one of the ``roots`` (or one of
@@ -1044,7 +1052,7 @@ class Runner:
                 state.vars[k] = v
             return 0
         name = argv[0]
-        if name in COMMANDS or name in self.functions:
+        if _builtin(argv, self.functions):
             return self.builtin(name, argv[1:], cmd, state, line, env_extra)
         return self.external([(cmd, env_extra, argv)], state, line)
 
@@ -1094,6 +1102,8 @@ class Runner:
                 return self.copy(args, state, self._reporter(err, line, name))
             if name == "sync-tree":
                 return self.sync_tree(args, state, self._reporter(err, line, name))
+            if name == "sed":
+                return self.sed(args, state, self._reporter(err, line, name))
             if name == "apply-var":
                 if self.apply_var is None:
                     err(f"{self.where}: line {line}: apply-var: only in the define-var of an environment file\n")
@@ -1364,6 +1374,66 @@ class Runner:
                 status = 1
         return status
 
+    def sed(self, args: list[str], state: State, error) -> int:
+        """``sed SCRIPT FILE``: FILE edited in place; ``sed SCRIPT FILE
+        DEST``: FILE edited into DEST (scbi.sedscript: s, d, a, i, c with
+        addresses, GNU sed semantics). FILE and DEST (their real
+        locations) must be in the sandbox, FILE may also be in the
+        plug-ins directory when not edited in place: otherwise nothing is
+        written and the hook stops (a refusal is an error of the plug-in).
+        A file edited in place is written as a new file (its hard links not
+        changed) only when it changes."""
+        from scbi import sedscript
+
+        if len(args) not in (2, 3):
+            error("SCRIPT FILE [DEST] expected")
+            return 1
+        script, src, *dest = args
+        try:
+            cmds = sedscript.parse(script)
+        except sedscript.SedError as e:
+            error(f"-e expression #1: {e}")
+            return 1
+        roots = self._sandbox()
+        if not roots:
+            error("no sandbox (SCBI_BDIR not set), nothing edited", refuse=True)
+        plugins = self.ctx.env.get("SCBI_PLUGINS") if self.ctx.env is not None else ""
+        spath = self._path(src, state)
+        src_roots = roots + ([os.path.realpath(plugins)] if plugins and dest else [])
+        real = os.path.realpath(spath)
+        if not _inside(real, src_roots):
+            error(f"'{src}' ({real}) is not in the sandbox {roots[0]}, nothing edited", refuse=True)
+        dpath = self._path(dest[0], state) if dest else spath
+        if dest:
+            real = os.path.realpath(dpath)
+            if not _inside(real, roots):
+                error(f"'{dest[0]}' ({real}) is not in the sandbox {roots[0]}, nothing edited", refuse=True)
+        try:
+            with open(spath, "rb") as f:
+                text = f.read().decode("utf-8", "surrogateescape")
+        except OSError as e:
+            error(f"can't read {src}: {e.strerror or e}")
+            return 2
+        new = sedscript.run(cmds, text)
+        data = new.encode("utf-8", "surrogateescape")
+        try:
+            if not dest:
+                if new == text:
+                    return 0
+                mode = stat.S_IMODE(os.stat(spath).st_mode)
+                tmp = f"{spath}.scbi-sed"
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                os.chmod(tmp, mode)
+                os.replace(tmp, spath)
+            else:
+                with _open_write(dpath, "wb") as f:
+                    f.write(data)
+        except OSError as e:
+            error(f"couldn't write {dest[0] if dest else src}: {e.strerror or e}")
+            return 4
+        return 0
+
     def _sinks(self, cmd: Simple, state: State, line: int):
         """Output functions of a built-in with its redirections."""
         out, err = state.out, state.err
@@ -1555,6 +1625,10 @@ class Runner:
         for cmd in p.commands:
             env_extra, argv = self._argv(cmd, state)
             if not argv:
+                continue
+            if argv[0] == "sed":
+                #  a filter: the system sed
+                chain.append((cmd, env_extra, argv))
                 continue
             if argv[0] in COMMANDS or argv[0] in self.functions:
                 self.error(state, line, f"{argv[0]}: built-ins cannot be used in a pipe")

@@ -1,6 +1,8 @@
 """The command language of command hooks (scbi.hooks.cmdlang)."""
 
 import os
+import shutil
+import stat
 from pathlib import Path
 
 import pytest
@@ -401,6 +403,67 @@ def test_sync_tree_errors(tmp_path, text, message):
     (tmp_path / "src2").mkdir()
     status, out, _ = run(tmp_path, text, env={"SCBI_BDIR": str(tmp_path)})
     assert status == 1 and out.rstrip("\n").endswith(message)
+
+
+def test_sed(tmp_path):
+    sb = {"SCBI_BDIR": str(tmp_path)}
+    (tmp_path / "c.txt").write_text("CFLAGS = -O2\nx\n")
+    os.chmod(tmp_path / "c.txt", 0o640)
+    os.link(tmp_path / "c.txt", tmp_path / "linked.txt")
+    text = """
+sed 's/-O2/-O3/;s/^x$/y/' c.txt
+sed 's/CFLAGS/LDFLAGS/' c.txt out.txt
+"""
+    assert run(tmp_path, text, env=sb)[:2] == (0, "")
+    assert (tmp_path / "c.txt").read_text() == "CFLAGS = -O3\ny\n"
+    assert (tmp_path / "out.txt").read_text() == "LDFLAGS = -O3\ny\n"
+    #  in place: a new file (its hard links not changed), the mode kept
+    assert (tmp_path / "linked.txt").read_text() == "CFLAGS = -O2\nx\n"
+    assert stat.S_IMODE(os.stat(tmp_path / "c.txt").st_mode) == 0o640
+    #  nothing changed: the file not written again
+    ino = os.stat(tmp_path / "c.txt").st_ino
+    assert run(tmp_path, "sed s/nothere/x/ c.txt", env=sb)[0] == 0 and os.stat(tmp_path / "c.txt").st_ino == ino
+
+
+def test_sed_only_in_the_sandbox(tmp_path):
+    sandbox, plugins = tmp_path / "bdir", tmp_path / "scripts.d"
+    sandbox.mkdir()
+    plugins.mkdir()
+    (sandbox / "f").write_text("a\n")
+    (plugins / "tmpl").write_text("__V__\n")
+    (tmp_path / "outside").write_text("o\n")
+    env = {"SCBI_BDIR": str(sandbox), "SCBI_PLUGINS": str(plugins)}
+    #  a template of the plug-ins directory edited into the sandbox: fine
+    assert run(sandbox, f"sed s/__V__/1.0/ {plugins}/tmpl setup", env=env)[0] == 0
+    assert (sandbox / "setup").read_text() == "1.0\n"
+    #  outside, the plug-ins directory in place, a destination outside:
+    #  refused, the hook stops
+    for text in (f"sed s/o/x/ {tmp_path}/outside", f"sed s/V/x/ {plugins}/tmpl", "sed s/a/b/ f ../out",
+                 f"sed s/o/x/ {tmp_path}/outside copied"):
+        status, out, _ = run(sandbox, text + "\necho never", env=env)
+        assert status == 1 and "not in the sandbox" in out and "never" not in out
+    assert (tmp_path / "outside").read_text() == "o\n" and (plugins / "tmpl").read_text() == "__V__\n"
+    assert not (tmp_path / "out").exists() and not (sandbox / "copied").exists()
+
+
+@pytest.mark.parametrize("text, message", [
+    ("sed s/a/b/", "sed: SCRIPT FILE [DEST] expected"),
+    ("sed y/a/b/ f", "sed: -e expression #1: unknown command: `y' (s, d, a, i, c supported)"),
+    ("sed s/a/b/ nothere", "sed: can't read nothere: No such file or directory"),
+])
+def test_sed_errors(tmp_path, text, message):
+    (tmp_path / "f").write_text("a\n")
+    status, out, _ = run(tmp_path, text, env={"SCBI_BDIR": str(tmp_path)})
+    assert status != 0 and out.rstrip("\n").endswith(message)
+
+
+def test_sed_system(tmp_path):
+    """With an option or in a pipe: the system sed."""
+    if shutil.which("sed") is None:
+        pytest.skip("no sed")
+    (tmp_path / "f").write_text("a\n")
+    status, out, _ = run(tmp_path, "sed -e s/a/b/ f\nprintf 'x\\n' | sed s/x/y/")
+    assert (status, out) == (0, "b\ny\n")
 
 
 def test_copy_from_the_plugins_directory(tmp_path):

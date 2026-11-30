@@ -506,6 +506,17 @@ def _builtin_candidate(texts: list[str]) -> str | None:
     -a[vz] [--delete] [--exclude=P] SOURCE... DEST``; None for other
     options."""
     tool = texts[0] if texts else ""
+    if tool == "sed":
+        #  sed -i SCRIPT FILE, sed -i -e SCRIPT [-e SCRIPT]... FILE
+        rest, scripts = texts[1:], 0
+        if not rest or rest[0] != "-i":
+            return None
+        rest = rest[1:]
+        while len(rest) >= 2 and rest[0] == "-e":
+            scripts, rest = scripts + 1, rest[2:]
+        if not scripts and rest and not rest[0].startswith("-"):
+            scripts, rest = 1, rest[1:]
+        return "sed" if scripts and len(rest) >= 1 and not any(w.startswith("-") for w in rest) else None
     if tool == "rsync":
         opts = [w for w in texts[1:] if w.startswith("-")]
         args = [w for w in texts[1:] if not w.startswith("-")]
@@ -528,10 +539,10 @@ def _builtin_candidate(texts: list[str]) -> str | None:
 
 
 def _builtin_candidates(script: str) -> list[tuple[int, str, str]]:
-    """The ``cp``, ``rm`` and ``rsync`` commands (alone in their pipeline,
-    without redirection) which the built-ins ``copy``, ``delete``,
-    ``delete-tree`` and ``sync-tree`` can replace: (line, command,
-    built-in)."""
+    """The ``cp``, ``rm``, ``rsync`` and ``sed -i`` commands (alone in
+    their pipeline, without redirection) which the built-ins ``copy``,
+    ``delete``, ``delete-tree``, ``sync-tree`` and ``sed`` can replace:
+    (line, command, built-in)."""
     from scbi.hooks import cmdlang
 
     try:

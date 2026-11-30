@@ -222,6 +222,40 @@ _scbi_sync_tree()
 }
 """
 
+#  sed SCRIPT FILE [DEST]: sed -i, or sed > DEST, only when FILE (also in
+#  the plug-ins directory with DEST) and DEST are in the sandbox, as the
+#  built-in (a refusal stops the hook: exit)
+_SED_HELPER = """\
+_scbi_sed()
+{
+    local bdir=@SANDBOX@ prefix=@PREFIX@ plugins=@PLUGINS@ sandbox real r ok
+    local roots=() src_roots=()
+    if [[ $# -ne 2 && $# -ne 3 ]]; then
+        echo "sed: SCRIPT FILE [DEST] expected" >&2
+        return 1
+    fi
+    [[ -n $bdir ]] || { echo "sed: no sandbox, nothing edited" >&2; exit 1; }
+    sandbox=$(realpath -m -- "$bdir") || return 1
+    roots=("$sandbox")
+    [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
+    src_roots=("${roots[@]}")
+    [[ $# -eq 2 || -z $plugins ]] || src_roots+=("$(realpath -m -- "$plugins")")
+    real=$(realpath -m -- "$2") || return 1
+    ok=no
+    for r in "${src_roots[@]}"; do [[ $real != "$r"/* ]] || ok=yes; done
+    [[ $ok == yes ]] || { echo "sed: '$2' ($real) is not in the sandbox $sandbox, nothing edited" >&2; exit 1; }
+    if [[ $# -eq 3 ]]; then
+        real=$(realpath -m -- "$3") || return 1
+        ok=no
+        for r in "${roots[@]}"; do [[ $real != "$r"/* ]] || ok=yes; done
+        [[ $ok == yes ]] || { echo "sed: '$3' ($real) is not in the sandbox $sandbox, nothing edited" >&2; exit 1; }
+        sed -e "$1" -- "$2" > "$3"
+    else
+        sed -i -e "$1" -- "$2"
+    fi
+}
+"""
+
 #  conditions on the state when the script runs
 _FILE_TESTS = {"exists": "-e", "is-dir": "-d", "is-file": "-f", "is-link": "-L"}
 _DYNAMIC_CALLS = set(_FILE_TESTS) | {"empty", "ok"}
@@ -437,6 +471,9 @@ class _Translator:
         elif first == "sync-tree":
             self.helpers.add("sync")
             words[0] = "_scbi_sync_tree"
+        elif first == "sed" and not (len(cmd.words) > 1 and cmdlang._word_text(cmd.words[1]).startswith("-")):
+            self.helpers.add("sed")
+            words[0] = "_scbi_sed"
         elif first in ("delete", "delete-tree"):
             self.helpers.add("delete")
             words[0] = "_scbi_delete" + (" -r" if first == "delete-tree" else "")
@@ -806,6 +843,8 @@ class _Translator:
             helpers += self._sandboxed(_DELETE_HELPER, r)
         if "sync" in self.helpers:
             helpers += self._sandboxed(_SYNC_HELPER, r)
+        if "sed" in self.helpers:
+            helpers += self._sandboxed(_SED_HELPER, r)
         if self.inline:
             parts = [f"cd {q(r.cwd)} || exit 1"]
             if env:
