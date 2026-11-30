@@ -7,7 +7,8 @@ with the Bash driver of the `master` branch. The reference manual
 ## Highlights
 
 - **A new driver in Python**, with no Bash at all: the driver, the hooks
-  and the steps run without a shell. It is faster and its errors are
+  and the steps run without a shell, and without the system tools (`tar`,
+  `patch`, `rsync`, `sed`...) the Bash driver needed. It is faster and its errors are
   reported with the plug-in file and the line.
 - **YAML plug-ins and environment files**: a declarative format, a small
   command language for the steps, checked by `scbi lint` and written in a
@@ -26,6 +27,11 @@ with the Bash driver of the `master` branch. The reference manual
 ## Requirements and installation
 
 - Python 3.9 or later and PyYAML (`apt install python3-yaml`).
+- No other tool but `gcc`: the driver does itself what it ran `tar`,
+  `zip`/`unzip`, `patch`, `rsync`, `sed`, `sort`, `getopt`, `find`,
+  `grep` and the coreutils for, with the same results and messages. The
+  tools are still used for the archive formats Python does not handle
+  (`.7z`, lzip, Zstandard before Python 3.14).
 - `make` installs the driver in `~/.local/lib/scbi` with the command
   `~/.local/bin/scbi`, the plug-ins in `~/.config/scbi` and the Bash
   completion. The old Bash tools (`scbi-lint`, `scbi-show`...) are
@@ -103,12 +109,17 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   `write-raw FILE:` / `append-raw FILE:` (not expanded).
 - Built-in commands: `cd`, `echo`, `export`, `unset`, `return`, `copy`
   (recursive, replaces `cp`), `delete` and `delete-tree` (replace `rm`),
+  `sync-tree [--delete] [--exclude=PATTERN]... SOURCE... DEST` (replaces
+  `rsync -a`: only the changed files copied, the links kept),
+  `sed SCRIPT FILE [DEST]` (replaces `sed -i`, GNU sed semantics for
+  the commands `s`, `d`, `a`, `i`, `c` with an address; with an option
+  or in a pipe `sed` is the system tool),
   `check-versions`, `apply-var`, `store-set-key <key> <value>` (records a
   key in the private store, read back with `$(store-key <key>)`), and
   `log <level> <message>` (a message of the driver for the module, on the
   console and in the report log).
-- **Safe `copy`, `delete` and `delete-tree`**: they only work in the
-  sandbox (`$SCBI_BDIR`, and the install prefix when it is elsewhere).
+- **Safe `copy`, `sync-tree`, `sed`, `delete` and `delete-tree`**: they
+  only work in the sandbox (`$SCBI_BDIR`, and the install prefix when it is elsewhere).
   Every path is checked first, at its real location (symbolic links
   resolved): a path outside the sandbox is an error of the plug-in,
   nothing is copied or deleted, the hook stops and the step fails, with
@@ -118,8 +129,11 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   `$DIR/$NAME` does not remove a whole tree, the hook stops): use
   `delete-tree`. The directories matched by a glob pattern are skipped
   (`delete dir/*` deletes the files of `dir` only).
-  `scbi lint` reports the `cp` and `rm` commands these built-ins can
-  replace.
+  `copy` and `sync-tree` accept the sandbox and the install prefix
+  themselves as destination (`copy lib $SCBI_PREFIX`); `delete`,
+  `delete-tree` and `sync-tree --delete` refuse them.
+  `scbi lint` reports the `cp`, `rm`, `rsync -a` and `sed -i` commands
+  these built-ins can replace.
 - Functions, as `$(...)` in a word or `NAME = <function> <args>` in an
   assignment: `config-options`, `get-version [<plug-in>]`,
   `get-build-type`, `is-enabled`, `if <condition> then ... else ...`,
@@ -256,6 +270,13 @@ command language.
 
 - Git, Subversion, Mercurial and archives (download with `cp`, `scp`,
   `curl`, `wget`, `ftp`), with the proxy settings of the environment file.
+- The tar (uncompressed, gzip, Bzip2, XZ, Zstandard from Python 3.14) and
+  zip archives are extracted by the driver; the `patches` hook is applied
+  by the driver as GNU `patch -p1` (fuzz, `.rej` and `.orig` files, a
+  patch already applied skipped).
+- Fixed: with git < 2.25 (no `git submodule set-url`), rewriting the url
+  of a submodule no longer damages the end of `.gitmodules` and
+  `.git/config`.
 - **`--update`**: one fetch per git module (the tags were fetched twice).
 - **Without `--update` the remote is not accessed**: a module is built from
   the commits fetched last time (the Bash driver fetched the tags, and so
@@ -286,8 +307,15 @@ command language.
 - `scbi show --freeze`: the build plan of the last build with every
   reference pinned (Git commits, archive versions), to rebuild the same
   sources later; the references not pinned are commented.
+- `scbi show --rdepends[:direct|:full]`: the modules of the build plan
+  (and of their dependencies) depending on the given modules, directly or
+  through other modules, with the kinds of dependency (`c-foo:1.2 (build,
+  test)`); an OS package can be given; without a build plan, all the
+  plug-ins are walked. The former textual search of the plug-ins is
+  `--rdepends:plugins`. `--depends` without a suffix is now
+  `--depends:direct`.
 - `scbi show --json`: the graph of the build (modules, versions,
-  sources, licenses, dependencies); `scbi show --sbom`: a CycloneDX 1.5
+  sources, licenses, dependencies, every parent of a module); `scbi show --sbom`: a CycloneDX 1.5
   SBOM. The new `license` hook (an SPDX expression) is not part of the
   build id.
 - `scbi show --archive-sha256`: the `archive-sha256` lines of the
