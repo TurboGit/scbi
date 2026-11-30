@@ -87,6 +87,9 @@ with the Bash driver of the `master` branch. The reference manual
 - `build-<target>` hooks: the build step used with
   `--build-target=<target>`.
 - An item of `config-options` expanding to nothing is dropped.
+- `SCBI_VERSION` (the version of the driver), `SCBI_MAJOR_VERSION` and
+  `SCBI_MINOR_VERSION` (its major and minor parts, `12` and `6` for
+  `v12.6`) in the plug-ins and the environment of the hooks.
 
 - **`archive-sha256`**: the SHA-256 of the archives (`sha256sum`
   lines); an archive of a different SHA-256 is not extracted, the build
@@ -139,6 +142,7 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   `get-build-type`, `is-enabled`, `if <condition> then ... else ...`,
   `output` / `output-words` (the output of a command), `command-path`,
   `uppercase`, `lowercase`, `replace`, `first-line`, `basename`, `dirname`,
+  `timestamp [<format>]` (default `YYYY/MM/DD HH:MM:SS`),
   `ls`, `last-modified-directory`, `get-os-lib`, `get-os-bin`...,
   `store-key`, `hook-output`, `all-variants`, `all-modules`, and
   `module-dir <module> [install|src|build]` (a directory of a module of
