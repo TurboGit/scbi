@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 
 from scbi.bashcompat import words
@@ -31,8 +32,61 @@ def set_submodule_url(r: VcsRun, options: str) -> None:
         pth = so.split(":", 1)[0]
         url = so.split(":", 1)[1] if ":" in so else so
         if r.run("git", "submodule", "set-url", *words(pth), *words(url)) != 0:
-            #  maybe a too old version without set-url
-            r.run("sed", "-i", "-z", f"s,\\({pth}.*url = \\)\\(.*\\),\\1{url}\\n,g", ".gitmodules", ".git/config")
+            #  maybe a too old version without set-url (git < 2.25): the
+            #  url of the submodule set in .gitmodules and .git/config
+            set_gitmodules_url(r.cwd, pth, url)
+
+
+_SECTION = re.compile(r'^\s*\[\s*submodule\s+"((?:[^"\\]|\\.)*)"\s*\]')
+_KEY = re.compile(r"^(\s*)([A-Za-z][A-Za-z0-9-]*)(\s*=\s*)(.*?)(\r?\n?)$")
+
+
+def _sections(lines: list[str]):
+    """(line, submodule name or None, key, value) for each line of a git
+    configuration file (key None outside a key = value line)."""
+    name = None
+    for line in lines:
+        m = _SECTION.match(line)
+        if m:
+            name = m.group(1).replace('\\"', '"').replace("\\\\", "\\")
+            yield line, None, None, None
+            continue
+        if line.lstrip().startswith("["):
+            name = None
+        k = _KEY.match(line)
+        yield line, name, (k.group(2).lower() if k else None), (k.group(4) if k else None)
+
+
+def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
+    """The url of the submodule at ``path`` (its name in .gitmodules, or
+    the path itself) set in ``.gitmodules`` and ``.git/config`` of ``cwd``
+    (what ``git submodule set-url`` does)."""
+    modules = os.path.join(cwd, ".gitmodules")
+    config = os.path.join(cwd, ".git", "config")
+    names = {path}
+    try:
+        with open(modules, errors="surrogateescape") as f:
+            for _, name, key, value in _sections(f.read().splitlines(keepends=True)):
+                if name is not None and key == "path" and value.strip() == path:
+                    names.add(name)
+    except OSError:
+        return
+    for file in (modules, config):
+        try:
+            with open(file, errors="surrogateescape") as f:
+                lines = f.read().splitlines(keepends=True)
+        except OSError:
+            continue
+        out, changed = [], False
+        for line, name, key, _ in _sections(lines):
+            if name in names and key == "url":
+                m = _KEY.match(line)
+                line = f"{m.group(1)}{m.group(2)}{m.group(3)}{url}{m.group(5)}"
+                changed = True
+            out.append(line)
+        if changed:
+            with open(file, "w", errors="surrogateescape") as f:
+                f.write("".join(out))
 
 
 class Git(Vcs):
