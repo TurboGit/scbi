@@ -76,5 +76,5 @@ Smaller items:
 - [DONE] Add variable SCBI_VERSION (already there, check if usable in
   plug-ins), SCBI_MAJOR_VERSION, SCBI_MINOR_VERSION with the full
   version or the major and minor part only.
-- Ensure that "mkdir -p" is replaced with "mkdir" in all plug-ins as
+- [DONE] Ensure that "mkdir -p" is replaced with "mkdir" in all plug-ins as
   -p is the default for the build-in.
