@@ -257,7 +257,7 @@ class Driver:
             path = f.name
         mark = "__SCBI_TEST_STATE__"
         script = (f"set -a\n{code}\n__status=$?\nprintf '\\0{mark}\\0%s\\0' \"$PWD\"\n"
-                  "env -0\nexit $__status\n")
+                  "printenv -0\nexit $__status\n")
         try:
             env = dict(self.env, TEST_OUTPUT=path)
             proc = subprocess.run(["bash", "-c", script], cwd=self.cwd, env=env, stdin=subprocess.DEVNULL,
