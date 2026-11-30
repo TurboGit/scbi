@@ -71,9 +71,10 @@ Smaller items:
   revision, URL, license per module (audits, VSCode extension);
   scbi show --sbom (CycloneDX), license hook.
 - scbi outdated: list the upstream tags newer than the plan's versions.
-- Add built-in timestamp with optional format, otherwise it is
+- [DONE] Add built-in timestamp with optional format, otherwise it is
   "YYYY/MM/DD HH:MM:SS".
-- Add variable SCBI_VERSION, SCBI_MAJOR_VERSION, SCBI_MINOR_VERSION
-  with the full version or the major and minor part only.
+- [DONE] Add variable SCBI_VERSION (already there, check if usable in
+  plug-ins), SCBI_MAJOR_VERSION, SCBI_MINOR_VERSION with the full
+  version or the major and minor part only.
 - Ensure that "mkdir -p" is replaced with "mkdir" in all plug-ins as
   -p is the default for the build-in.
