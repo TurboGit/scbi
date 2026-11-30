@@ -121,6 +121,10 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   system tool), `link-dir TARGET LINK` (replaces `ln -s` for a
   directory, as `ln -sfn`; on Windows a junction or a copy when a
   symbolic link cannot be created),
+  `format-line FORMAT FILE...` (the lines of the files with their words
+  laid out by `%s` specifications, `%-25s %-11s`..., the words after the
+  last one appended; e.g. `format-line "%-25s %-11s %-20s %-9s"
+  source-ref >> refs.txt` to gather source references in an aligned file),
   `check-versions`, `apply-var`, `store-set-key <key> <value>` (records a
   key in the private store, read back with `$(store-key <key>)`), and
   `log <level> <message>` (a message of the driver for the module, on the
