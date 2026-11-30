@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scbi.bashcompat import read_lines_escaped, words
+from scbi.bashcompat import read_lines_escaped, sort_lines, words
 from scbi.planview import display_build_plan
 from scbi.plugin import formats
 
@@ -237,10 +237,7 @@ def module_label(driver, module: str, ref: str, external: bool, host: bool) -> s
 def _sort_uniq(driver, items: list[str]) -> None:
     if items:
         #  sort | uniq (the locale order of sort)
-        env = driver.base_env()
-        out = subprocess.run(["sort"], input="".join(f"{m}\n" for m in items), capture_output=True,
-                             text=True, env=env).stdout
-        sys.stdout.write(subprocess.run(["uniq"], input=out, capture_output=True, text=True, env=env).stdout)
+        sys.stdout.write("".join(f"{m}\n" for m in sort_lines(items, driver.base_env(), unique=True)))
         sys.stdout.flush()
 
 

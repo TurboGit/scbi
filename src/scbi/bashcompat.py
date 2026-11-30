@@ -224,3 +224,45 @@ def assoc_keys(keys) -> list[str]:
         seen.add(k)
         buckets.setdefault(_bash_hash(k) & (_ASSOC_BUCKETS - 1), []).insert(0, k)
     return [k for b in sorted(buckets) for k in buckets[b]]
+
+
+def _collate_locale(env) -> str:
+    """The locale of the collation of ``sort`` (LC_ALL, LC_COLLATE then
+    LANG)."""
+    for name in ("LC_ALL", "LC_COLLATE", "LANG"):
+        if env.get(name):
+            return env[name]
+    return "C"
+
+
+def _byte_key(line: str) -> bytes:
+    return line.encode("utf-8", "surrogateescape")
+
+
+def sort_lines(lines, env=None, unique: bool = False) -> list[str]:
+    """The lines (without their newline) in the order of ``sort`` (``sort |
+    uniq`` with ``unique``) run with the environment ``env`` (default: the
+    one of the process): the collation of its locale, the lines collating
+    equal ordered by their bytes, byte order in the C locale or when the
+    locale is not available (as sort)."""
+    import locale
+
+    lines = list(lines)
+    name = _collate_locale(os.environ if env is None else env)
+    result = None
+    if name not in ("C", "POSIX"):
+        saved = locale.setlocale(locale.LC_COLLATE)
+        try:
+            locale.setlocale(locale.LC_COLLATE, name)
+            result = sorted(lines, key=lambda s: (locale.strxfrm(s), _byte_key(s)))
+        except (locale.Error, ValueError, UnicodeError):
+            #  locale not available, a line not encodable (lone surrogate)
+            result = None
+        finally:
+            locale.setlocale(locale.LC_COLLATE, saved)
+    if result is None:
+        result = sorted(lines, key=_byte_key)
+    if unique:
+        #  uniq: the adjacent equal lines
+        result = [s for i, s in enumerate(result) if i == 0 or s != result[i - 1]]
+    return result

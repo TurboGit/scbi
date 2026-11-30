@@ -285,8 +285,9 @@ def log_stat_file(path: Path) -> list[tuple[str, int]]:
 def display_log_stat(logs: Path, module: str = "") -> str:
     """Port of ``display-log-stat``: min, average and max build time of
     each module from the report logs, sorted as ``sort`` does."""
-    import subprocess
     import time
+
+    from scbi.bashcompat import sort_lines
 
     stats: dict[str, list[int]] = {}
     for path in sorted(Path(logs).rglob(f"*{module}-report.log")):
@@ -299,10 +300,8 @@ def display_log_stat(logs: Path, module: str = "") -> str:
     rows = []
     for key, values in stats.items():
         avg = abs(sum(values)) // len(values) * (1 if sum(values) >= 0 else -1)
-        rows.append(f"{key:<50} : {hmmss(min(min(values), 999999))}   {hmmss(avg)}   {hmmss(max(max(values), 0))}\n")
-    text = "".join(rows)
-    if text:
-        text = subprocess.run(["sort"], input=text, capture_output=True, text=True).stdout
+        rows.append(f"{key:<50} : {hmmss(min(min(values), 999999))}   {hmmss(avg)}   {hmmss(max(max(values), 0))}")
+    text = "".join(f"{r}\n" for r in sort_lines(rows))
     return "\nbuild times (min, average, max):\n\n" + text + "\n"
 
 
