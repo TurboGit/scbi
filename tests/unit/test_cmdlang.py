@@ -709,6 +709,41 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     assert status == 1 and "SCBI_BDIR" in out and not os.path.lexists(sandbox / "m" / "x")
 
 
+def test_format_line(tmp_path):
+    ref = "c-aws-lib git master sha-1 db3b4969\nc-aws-tools   git\tmaster sha-1 db3b4969\n"
+    (tmp_path / "source-ref").write_text(ref)
+    fmt = '"%-25s %-11s %-20s %-9s"'
+    expected = ("c-aws-lib                 git         master               sha-1     db3b4969\n"
+                "c-aws-tools               git         master               sha-1     db3b4969\n")
+    status, out, _ = run(tmp_path, f"format-line {fmt} source-ref")
+    assert (status, out) == (0, expected)
+    #  appended to a file (twice), several files, a relative path after cd
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "other").write_text("c-x hg default rev 1 extra words")
+    status, out, _ = run(tmp_path, f"format-line {fmt} source-ref >> all.txt\n"
+                                   f"cd d\nformat-line {fmt} ../source-ref other >> ../all.txt")
+    assert (status, out) == (0, "")
+    assert (tmp_path / "all.txt").read_text() == expected * 2 + (
+        "c-x                       hg          default              rev       1 extra words\n")
+    #  fewer words than specs: no trailing blanks; a blank line kept; the
+    #  literal text, %%, a precision, a right alignment
+    (tmp_path / "f").write_text("a b\n\n  \nlong-word x y\n")
+    status, out, _ = run(tmp_path, "format-line '[%-4s|%.3s] 100%% %3s;' f")
+    assert (status, out) == (0, "[a   |b\n\n\n[long-word|x] 100%   y;\n")
+    #  no spec: the words joined after the text
+    assert run(tmp_path, "format-line '>' f")[1] == "> a b\n\n\n> long-word x y\n"
+    #  errors: a bad conversion, a missing file (nothing printed), options,
+    #  missing operands
+    for text, msg in (("format-line '%d' f", "unsupported conversion"),
+                      ("format-line %s f nope", "nope: No such file or directory, nothing printed"),
+                      ("format-line %s d", "d: Is a directory"),
+                      ("format-line -x %s f", "no option supported: -x"),
+                      ("format-line %s", "FORMAT and FILE expected"),
+                      ("format-line", "missing operand")):
+        status, out, _ = run(tmp_path, f"{text} || echo failed")
+        assert status == 0 and msg in out and "failed" in out and "[a" not in out, text
+
+
 def test_link_dir_windows_fallbacks(tmp_path, monkeypatch):
     from scbi.hooks import sandbox
 

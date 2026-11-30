@@ -61,7 +61,7 @@
       ]
     },
     "builtin-plain": {
-      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|export|delete|unset|echo|exit|copy|log|cd)(?=[ \\t;|&<>)]|$)",
+      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|format-line|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|export|delete|unset|echo|exit|copy|log|cd)(?=[ \\t;|&<>)]|$)",
       "captures": {
         "1": {
           "name": "support.function.builtin.scbi"
@@ -266,7 +266,7 @@
       }
     },
     "builtin": {
-      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|export|delete|false|unset|echo|exit|true|copy|log|cd|:)(?=[ \\t;|&<>)]|$)",
+      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|format-line|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|export|delete|false|unset|echo|exit|true|copy|log|cd|:)(?=[ \\t;|&<>)]|$)",
       "captures": {
         "1": {
           "name": "support.function.builtin.scbi"

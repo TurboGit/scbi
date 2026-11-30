@@ -295,6 +295,55 @@ def ls(ctx: HookContext, *args: str) -> str:
     return "\n\n".join(blocks)
 
 
+#  A conversion of the format of format-line: %% or %[-][width][.precision]s
+_LINE_SPEC = re.compile(r"%(?:%|-?[0-9]*(?:\.[0-9]+)?s)")
+
+
+def parse_line_format(fmt: str) -> tuple[list[str], list[str]]:
+    """The format of ``format-line``: (literals, specs), the literal text
+    around the ``%s`` specs (one more literal than specs, ``%%`` gives
+    ``%``). Only ``%s`` with ``-``, a width and a precision."""
+    literals, specs, lit, i = [], [], [], 0
+    while i < len(fmt):
+        if fmt[i] != "%":
+            lit.append(fmt[i])
+            i += 1
+            continue
+        m = _LINE_SPEC.match(fmt, i)
+        if not m:
+            raise BuiltinError(f"unsupported conversion in the format {fmt!r} "
+                               "(only %s, %-Ns, %N.Ms and %%)")
+        if m.group(0) == "%%":
+            lit.append("%")
+        else:
+            literals.append("".join(lit))
+            lit = []
+            specs.append(m.group(0))
+        i = m.end()
+    literals.append("".join(lit))
+    return literals, specs
+
+
+def format_line(literals: list[str], specs: list[str], line: str) -> str:
+    """A line laid out by a format of ``format-line`` (parse_line_format):
+    its words (split on blanks) formatted by the specs in turn, with the
+    literal text between them; the words after the last spec appended,
+    separated by a space; the output stops after the last word when there
+    are fewer words than specs. Trailing blanks removed."""
+    words = [w for w in re.split(r"[ \t\n]+", line) if w]
+    if not words:
+        return ""
+    n = min(len(words), len(specs))
+    out = literals[0]
+    for i in range(n):
+        out += specs[i] % words[i]
+        if i < n - 1 or len(words) >= len(specs):
+            out += literals[i + 1]
+    if len(words) > len(specs):
+        out += (" " if out else "") + " ".join(words[n:])
+    return out.rstrip(" \t")
+
+
 def call(ctx: HookContext, name: str, args: list[str]) -> str:
     """Run built-in ``name`` with ``args``, return its output."""
     if name == "get-version":

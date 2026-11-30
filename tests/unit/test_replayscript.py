@@ -81,6 +81,10 @@ BODIES = [
     "readlink l\nlink-dir t d || echo dir\nlink-dir f x || echo nodir\nlink-dir -s t x || echo noopt",
     "echo before\nlink-dir /tmp l || echo never\necho never",
     "echo before\nlink-dir . /tmp/scbi-l || echo never\necho never",
+    "printf 'c-aws-lib git master sha-1 db3b\\n\\na  b\\tc d e f\\nx y' > r\nprintf '1 2\\n' > s\n"
+    "format-line '%-12s %-5s %-8s %-6s' r s\nformat-line '[%-4s|%.3s] 100%% %3s;' r\nformat-line '>' s >> o\n"
+    "format-line %s s >> o\ncat o\nformat-line '%d' s || echo bad\nformat-line %s nope || echo nofile\n"
+    "format-line -x s || echo noopt",
     "mkdir -p src/sub d/old\necho x > src/sub/a\nsync-tree --delete src/. d\nsync-tree src d2\nls d d2\ncat d/sub/a",
     "echo before\nsync-tree /etc d || echo never\necho never",
     "printf 'a=1\\nb=2\\n' > f\nedit-file 's/=/: /;2d' f\nedit-file 's/a/A/' f g\ncat f g\nsed s/1/one/ f",

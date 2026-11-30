@@ -163,6 +163,67 @@ _scbi_make_dir()
 }
 """
 
+#  format-line: the lines of the files with their words laid out by the
+#  format (%s specs only, %% a literal %), as the built-in
+_FORMAT_LINE_HELPER = r"""_scbi_format_line()
+{
+    local fmt=$1 lit= f line out s i k m n spec='^%-?[0-9]*([.][0-9]+)?s'
+    local lits=() specs=() words=()
+    for f in "$@"; do
+        [[ $f != -* ]] || { echo "format-line: no option supported: $f" >&2; return 1; }
+    done
+    [[ $# -ge 2 ]] || { echo "format-line: FORMAT and FILE expected" >&2; return 1; }
+    shift
+    while [[ -n $fmt ]]; do
+        if [[ $fmt == %%* ]]; then
+            lit+=%
+            fmt=${fmt:2}
+        elif [[ $fmt =~ $spec ]]; then
+            lits+=("$lit")
+            lit=
+            specs+=("${BASH_REMATCH[0]}")
+            fmt=${fmt:${#BASH_REMATCH[0]}}
+        elif [[ $fmt == %* ]]; then
+            echo "format-line: unsupported conversion in the format" >&2
+            return 1
+        else
+            lit+=${fmt:0:1}
+            fmt=${fmt:1}
+        fi
+    done
+    lits+=("$lit")
+    for f in "$@"; do
+        [[ -f $f && -r $f ]] || { echo "format-line: $f: cannot be read, nothing printed" >&2; return 1; }
+    done
+    n=${#specs[@]}
+    for f in "$@"; do
+        while IFS= read -r line || [[ -n $line ]]; do
+            IFS=$' \t\n' read -ra words <<< "$line"
+            m=${#words[@]}
+            if [[ $m -eq 0 ]]; then
+                echo
+                continue
+            fi
+            k=$(( m < n ? m : n ))
+            out=${lits[0]}
+            for (( i = 0; i < k; i++ )); do
+                printf -v s "${specs[i]}" "${words[i]}"
+                out+=$s
+                if (( i < k - 1 || m >= n )); then
+                    out+=${lits[i + 1]}
+                fi
+            done
+            if (( m > n )); then
+                [[ -z $out ]] || out+=" "
+                out+="${words[*]:n}"
+            fi
+            out=${out%"${out##*[!$' \t']}"}
+            printf '%s\n' "$out"
+        done < "$f"
+    done
+}
+"""
+
 #  link-dir: ln -sfn only when the target (its real location) is a
 #  directory in the sandbox ($SCBI_BDIR, the install prefix) and the link
 #  (its directory real, then its name) in the sandbox, as the built-in (a
@@ -555,6 +616,9 @@ class _Translator:
         elif first == "link-dir":
             self.helpers.add("link-dir")
             words[0] = "_scbi_link_dir"
+        elif first == "format-line":
+            self.helpers.add("format-line")
+            words[0] = "_scbi_format_line"
         elif first == "sync-tree":
             self.helpers.add("sync")
             words[0] = "_scbi_sync_tree"
@@ -930,6 +994,8 @@ class _Translator:
             helpers += self._sandboxed(_MAKE_DIR_HELPER, r)
         if "link-dir" in self.helpers:
             helpers += self._sandboxed(_LINK_DIR_HELPER, r)
+        if "format-line" in self.helpers:
+            helpers += _FORMAT_LINE_HELPER.rstrip("\n").split("\n")
         if "delete" in self.helpers:
             helpers += self._sandboxed(_DELETE_HELPER, r)
         if "sync" in self.helpers:

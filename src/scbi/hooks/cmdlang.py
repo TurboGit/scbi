@@ -36,8 +36,8 @@ Steps:
   hook (``export VAR = ...``: also in the environment of the commands);
   one word gives a scalar, several a list;
 - built-in commands: ``cd``, ``echo``, ``return [N]``, ``exit [N]``,
-  ``true``, ``false``, ``export NAME``, ``unset NAME``, ``copy`` and the
-  plug-in functions.
+  ``true``, ``false``, ``export NAME``, ``unset NAME``, ``copy``,
+  ``format-line FORMAT FILE...`` and the plug-in functions.
 
 The status of a body is the status of its last step (as Bash): a failing
 step does not stop it, unless chained with ``&&``.
@@ -76,7 +76,7 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "delete", "delete-tree", "store-set-key", "apply-var",
+            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "format-line", "delete", "delete-tree", "store-set-key", "apply-var",
             "log")
 
 
@@ -1123,6 +1123,8 @@ class Runner:
                 return self.make_dir(args, state, self._reporter(err, line, name))
             if name == "link-dir":
                 return self.link_dir(args, state, self._reporter(err, line, name))
+            if name == "format-line":
+                return self.format_line(args, state, out, self._reporter(err, line, name))
             if name in ("delete", "delete-tree"):
                 return self.delete(args, state, self._reporter(err, line, name),
                                    tree=name == "delete-tree")
@@ -1232,6 +1234,38 @@ class Runner:
             error("TARGET and LINK expected" if args else "missing operand")
             return 1
         return sandbox.link_dir(args[0], args[1], state.cwd, self._sandbox(), error)
+
+    def format_line(self, args: list[str], state: State, out: Callable[[str], None], error) -> int:
+        """``format-line FORMAT FILE...``: the lines of the files with their
+        words laid out by FORMAT (``%s`` specs: ``%-25s %-11s``...; the
+        words after the last spec appended; scbi.hooks.builtins.format_line).
+        The files are only read: nothing printed when one cannot be."""
+        if any(a.startswith("-") for a in args):
+            error(f"no option supported: {' '.join(a for a in args if a.startswith('-'))}")
+            return 1
+        if len(args) < 2:
+            error("FORMAT and FILE expected" if args else "missing operand")
+            return 1
+        try:
+            literals, specs = _builtins.parse_line_format(args[0])
+        except _builtins.BuiltinError as e:
+            error(str(e))
+            return 1
+        texts = []
+        for a in args[1:]:
+            try:
+                with open(self._path(a, state), encoding="utf-8", errors="replace", newline="") as f:
+                    texts.append(f.read())
+            except OSError as e:
+                error(f"{a}: {e.strerror or e}, nothing printed")
+                return 1
+        for text in texts:
+            lines = text.split("\n")
+            if lines[-1] == "":
+                lines.pop()
+            for ln in lines:
+                out(_builtins.format_line(literals, specs, ln) + "\n")
+        return 0
 
     def _sandbox(self) -> list[str]:
         """The real paths of the sandbox: $SCBI_BDIR and the install

@@ -1467,6 +1467,29 @@ config: |-
   delete-tree build
   link-dir bootstrap build
 \end{lstlisting}
+	\item[format-line <format> <file>...] \index{format-line}Prints the
+	lines of the files with their words laid out by \code{<format>}, a
+	text with \code{\%s} specifications as those of \code{printf}: each
+	word of a line (words are separated by blanks) is formatted by the
+	next specification (\code{\%s}, \code{\%-25s} left-aligned on 25
+	columns, \code{\%10s} right-aligned, \code{\%.3s} at most 3
+	characters), the text between the specifications kept (\code{\%\%}
+	gives \code{\%}). The words after the last specification are
+	appended, separated by a space; when a line has fewer words than
+	specifications, the line stops after its last word. Trailing blanks
+	are removed and a blank line gives an empty line. Other conversions
+	(\code{\%d}...) are an error, as a file which cannot be read (nothing
+	is printed). The files are relative to the current directory; it has
+	no option. Used with a redirection, for example to gather the
+	\code{source-ref} files of several modules in one aligned file:
+	\begin{lstlisting}[language={yaml}]
+wrapup: |-
+  format-line "%-25s %-11s %-20s %-9s" source-ref >> $SCBI_BDIR/all-refs
+\end{lstlisting}
+	gives for the line \code{c-aws-lib git master sha-1 db3b4969}:
+	\begin{lstlisting}
+c-aws-lib                 git         master               sha-1     db3b4969
+\end{lstlisting}
 	\item[delete <path>...] \index{delete}Deletes files and symbolic links,
 	as \code{rm -f}. A directory is an error (use \code{delete-tree}), so
 	that a path which turns out to be a directory (an empty variable in
