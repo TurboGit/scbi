@@ -76,7 +76,7 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "delete", "delete-tree", "store-set-key", "apply-var",
+            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "delete", "delete-tree", "store-set-key", "apply-var",
             "log")
 
 
@@ -1121,6 +1121,8 @@ class Runner:
                 return 0
             if name == "make-dir":
                 return self.make_dir(args, state, self._reporter(err, line, name))
+            if name == "link-dir":
+                return self.link_dir(args, state, self._reporter(err, line, name))
             if name in ("delete", "delete-tree"):
                 return self.delete(args, state, self._reporter(err, line, name),
                                    tree=name == "delete-tree")
@@ -1216,6 +1218,20 @@ class Runner:
             error("missing operand")
             return 1
         return sandbox.make_dirs([(a, self._path(a, state)) for a in args], self._sandbox(), error)
+
+    def link_dir(self, args: list[str], state: State, error) -> int:
+        """``link-dir TARGET LINK``: LINK a symbolic link to the directory
+        TARGET (as ``ln -sfn``), both in the sandbox ($SCBI_BDIR, the
+        install prefix; scbi.hooks.sandbox.link_dir): a refusal stops the
+        hook. On Windows a junction or a copy when a symbolic link cannot
+        be created."""
+        if any(a.startswith("-") for a in args):
+            error(f"no option supported: {' '.join(a for a in args if a.startswith('-'))}")
+            return 1
+        if len(args) != 2:
+            error("TARGET and LINK expected" if args else "missing operand")
+            return 1
+        return sandbox.link_dir(args[0], args[1], state.cwd, self._sandbox(), error)
 
     def _sandbox(self) -> list[str]:
         """The real paths of the sandbox: $SCBI_BDIR and the install

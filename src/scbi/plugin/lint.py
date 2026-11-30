@@ -505,7 +505,8 @@ def _builtin_candidate(texts: list[str]) -> str | None:
     ``delete-tree`` for ``rm -r|-fr... PATH...``, ``sync-tree`` for ``rsync
     -a[vz] [--delete] [--exclude=P] SOURCE... DEST``, ``edit-file`` for
     ``sed -i [-e] SCRIPT... FILE``, ``make-dir`` for ``mkdir [-p]
-    DIR...``; None for other options."""
+    DIR...``, ``link-dir`` for ``ln -s[fn] TARGET LINK``; None for other
+    options."""
     tool = texts[0] if texts else ""
     if tool == "sed":
         #  sed -i SCRIPT FILE, sed -i -e SCRIPT [-e SCRIPT]... FILE
@@ -534,6 +535,8 @@ def _builtin_candidate(texts: list[str]) -> str | None:
         return None
     if tool == "mkdir" and args and set(flags) <= {"p"}:
         return "make-dir"
+    if tool == "ln" and len(args) == 2 and "s" in flags and set(flags) <= {"s", "f", "n"}:
+        return "link-dir"
     if tool == "cp" and len(args) >= 2 and set(flags) <= {"r", "R"}:
         return "copy"
     if tool == "rm" and args and set(flags) <= {"f", "r", "R"}:
@@ -542,10 +545,10 @@ def _builtin_candidate(texts: list[str]) -> str | None:
 
 
 def _builtin_candidates(script: str) -> list[tuple[int, str, str]]:
-    """The ``cp``, ``rm``, ``rsync``, ``sed -i`` and ``mkdir`` commands
-    (alone in their pipeline, without redirection) which the built-ins
-    ``copy``, ``delete``, ``delete-tree``, ``sync-tree``, ``edit-file`` and
-    ``make-dir`` can replace:
+    """The ``cp``, ``rm``, ``rsync``, ``sed -i``, ``mkdir`` and ``ln -s``
+    commands (alone in their pipeline, without redirection) which the
+    built-ins ``copy``, ``delete``, ``delete-tree``, ``sync-tree``,
+    ``edit-file``, ``make-dir`` and ``link-dir`` can replace:
     (line, command, built-in)."""
     from scbi.hooks import cmdlang
 

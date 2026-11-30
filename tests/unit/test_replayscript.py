@@ -77,6 +77,10 @@ BODIES = [
     "echo before\ncopy /etc/hostname h || echo never\necho never",
     "make-dir d/e/f d/e\nls d/e\nmake-dir -p x || echo noopt\nls",
     "echo before\nmake-dir /tmp/scbi-x || echo never\necho never",
+    "mkdir -p t/sub d\ntouch t/f\nlink-dir t l\nlink-dir ../t d/l\nls l d/l\nreadlink l d/l\nlink-dir t/sub l\n"
+    "readlink l\nlink-dir t d || echo dir\nlink-dir f x || echo nodir\nlink-dir -s t x || echo noopt",
+    "echo before\nlink-dir /tmp l || echo never\necho never",
+    "echo before\nlink-dir . /tmp/scbi-l || echo never\necho never",
     "mkdir -p src/sub d/old\necho x > src/sub/a\nsync-tree --delete src/. d\nsync-tree src d2\nls d d2\ncat d/sub/a",
     "echo before\nsync-tree /etc d || echo never\necho never",
     "printf 'a=1\\nb=2\\n' > f\nedit-file 's/=/: /;2d' f\nedit-file 's/a/A/' f g\ncat f g\nsed s/1/one/ f",

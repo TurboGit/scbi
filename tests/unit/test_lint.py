@@ -297,6 +297,10 @@ build: |
   mkdir -p a/b c
   mkdir d
   mkdir -m 700 e
+  ln -s a b
+  ln -sfn ../a b
+  ln a b
+  ln -s a b c
 """
     msg = "could be the built-in {} (restricted to the sandbox)"
     assert issues(text) == [(WARNING, "build", f"line 1: cp {msg.format('copy')}"),
@@ -309,4 +313,6 @@ build: |
                             (WARNING, "build", f"line 14: sed {msg.format('edit-file')}"),
                             (WARNING, "build", f"line 15: sed {msg.format('edit-file')}"),
                             (WARNING, "build", f"line 17: mkdir {msg.format('make-dir')}"),
-                            (WARNING, "build", f"line 18: mkdir {msg.format('make-dir')}")]
+                            (WARNING, "build", f"line 18: mkdir {msg.format('make-dir')}"),
+                            (WARNING, "build", f"line 20: ln {msg.format('link-dir')}"),
+                            (WARNING, "build", f"line 21: ln {msg.format('link-dir')}")]

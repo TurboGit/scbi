@@ -662,6 +662,90 @@ def test_make_dir_only_in_the_sandbox(tmp_path):
     assert status == 1 and "SCBI_BDIR" in out and not (sandbox / "m" / "x").exists()
 
 
+def test_link_dir_only_in_the_sandbox(tmp_path):
+    sandbox = tmp_path / "bdir"
+    (sandbox / "m" / "t" / "sub").mkdir(parents=True)
+    (sandbox / "m" / "t" / "f").write_text("x")
+    (sandbox / "m" / "d").mkdir()
+    (sandbox / "m" / "file").write_text("x")
+    prefix = tmp_path / "pfx"
+    prefix.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (sandbox / "m" / "out").symlink_to(outside)
+    env = {"SCBI_BDIR": str(sandbox), "SCBI_PREFIX": str(prefix)}
+
+    def go(text, env=env):
+        out = []
+        state = State({"PREFIX": str(prefix)}, {"PATH": os.environ["PATH"]}, str(sandbox / "m"), out.append, out.append)
+        return make(tmp_path, env).run(parse(text, 10), state), "".join(out)
+
+    #  a relative target is relative to the directory of the link, kept
+    #  as written; an existing link is replaced (ln -sfn)
+    assert go("link-dir t l\nlink-dir ../t d/l\nlink-dir $PREFIX pl") == (0, "")
+    assert os.readlink(sandbox / "m" / "l") == "t" and (sandbox / "m" / "l" / "f").is_file()
+    assert os.readlink(sandbox / "m" / "d" / "l") == "../t" and (sandbox / "m" / "d" / "l" / "sub").is_dir()
+    assert os.readlink(sandbox / "m" / "pl") == str(prefix)
+    assert go("link-dir t/sub l") == (0, "") and os.readlink(sandbox / "m" / "l") == "t/sub"
+    assert go("link-dir ../bdir/m/t $PREFIX/src") == (0, "") and (prefix / "src" / "f").is_file()
+    #  the target or the link outside the sandbox (also through a link,
+    #  ..): refused, nothing linked, the hook stops
+    for args in (f"{outside} x", "out x", "../../outside x", "/tmp x", "t out/x", "t ../../x", "t /tmp/scbi-x",
+                 "t ..", f"t {sandbox}"):
+        status, out = go(f"link-dir {args} || echo never\necho never")
+        assert status == 1 and "nothing linked" in out and "never" not in out, args
+    assert list(outside.iterdir()) == [] and not (sandbox / "m" / "x").exists()
+    #  not a directory, a file or a directory in the way: an error, the
+    #  hook goes on
+    for args, msg in (("file x", "is not a directory"), ("nope x", "is not a directory"),
+                      ("t d", "'d' exists and is a directory"), ("t file", "'file' exists and is a file")):
+        status, out = go(f"link-dir {args} || echo failed")
+        assert status == 0 and msg in out and "failed" in out, args
+    assert (sandbox / "m" / "d").is_dir() and not (sandbox / "m" / "d").is_symlink()
+    #  no option, one operand, no sandbox
+    for text in ("link-dir -s t x", "link-dir t", "link-dir t x y", "link-dir"):
+        assert go(text)[0] == 1 and not os.path.lexists(sandbox / "m" / "x"), text
+    status, out = go("link-dir t x", env={})
+    assert status == 1 and "SCBI_BDIR" in out and not os.path.lexists(sandbox / "m" / "x")
+
+
+def test_link_dir_windows_fallbacks(tmp_path, monkeypatch):
+    from scbi.hooks import sandbox
+
+    (tmp_path / "t" / "sub").mkdir(parents=True)
+    (tmp_path / "t" / "sub" / "f").write_text("x")
+    real = str(tmp_path / "t")
+    calls = []
+
+    def symlink(target, link, target_is_directory=False):
+        calls.append(("symlink", target, target_is_directory))
+        raise OSError(1314, "A required privilege is not held by the client")
+
+    def junction(target, link):
+        calls.append(("junction", target))
+        raise OSError(5, "Access is denied")
+
+    #  elsewhere: a symbolic link only
+    assert sandbox.make_dir_link("t", real, str(tmp_path / "a"), platform="linux") == "symlink"
+    assert os.readlink(tmp_path / "a") == "t"
+    #  Windows: a symbolic link (backslashes), else a junction (absolute
+    #  target), else a copy (links followed)
+    (tmp_path / "t" / "lnk").symlink_to("sub")
+    (tmp_path / "t" / "dangling").symlink_to("nope")
+    monkeypatch.setattr(os, "symlink", symlink)
+    monkeypatch.setattr(sandbox, "_junction", junction)
+    assert sandbox.make_dir_link("x/t", real, str(tmp_path / "c"), platform="win32") == "copy"
+    assert calls == [("symlink", "x\\t", True), ("junction", real)]
+    assert (tmp_path / "c" / "sub" / "f").read_text() == "x" and (tmp_path / "c" / "lnk" / "f").is_file()
+    assert not (tmp_path / "c" / "lnk").is_symlink() and not os.path.lexists(tmp_path / "c" / "dangling")
+    monkeypatch.setattr(sandbox, "_junction", lambda target, link: os.mkdir(link))
+    assert sandbox.make_dir_link("t", real, str(tmp_path / "j"), platform="win32") == "junction"
+    #  never a copy into itself
+    with pytest.raises(OSError, match="into itself"):
+        monkeypatch.setattr(sandbox, "_junction", junction)
+        sandbox.make_dir_link("t", real, str(tmp_path / "t" / "in"), platform="win32")
+
+
 def test_delete_glob_skips_directories(tmp_path):
     sandbox = tmp_path / "bdir"
     (sandbox / "d" / "sub").mkdir(parents=True)

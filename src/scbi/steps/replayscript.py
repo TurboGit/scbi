@@ -163,6 +163,53 @@ _scbi_make_dir()
 }
 """
 
+#  link-dir: ln -sfn only when the target (its real location) is a
+#  directory in the sandbox ($SCBI_BDIR, the install prefix) and the link
+#  (its directory real, then its name) in the sandbox, as the built-in (a
+#  refusal stops the hook: exit); an existing file or directory is an error
+_LINK_DIR_HELPER = """\
+_scbi_link_dir()
+{
+    local bdir=@SANDBOX@ prefix=@PREFIX@ sandbox target link name lreal treal r ok
+    local roots=()
+    [[ -n $bdir ]] || { echo "link-dir: no sandbox, nothing linked" >&2; exit 1; }
+    [[ $1 != -* && $2 != -* ]] || { echo "link-dir: no option supported" >&2; return 1; }
+    [[ $# -eq 2 ]] || { echo "link-dir: TARGET and LINK expected" >&2; return 1; }
+    target=$1 link=${2%/}
+    sandbox=$(realpath -m -- "$bdir") || return 1
+    roots=("$sandbox")
+    [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
+    name=${link##*/}
+    if [[ -z $name || $name == . || $name == .. ]]; then
+        echo "link-dir: '$2' is not a link name, nothing linked" >&2
+        exit 1
+    fi
+    if [[ $link == */* ]]; then lreal=$(realpath -m -- "${link%/*}/")/$name; else lreal=$PWD/$name; fi
+    ok=no
+    for r in "${roots[@]}"; do [[ $lreal != "$r"/* ]] || ok=yes; done
+    if [[ $ok == no ]]; then
+        echo "link-dir: '$2' ($lreal) is not in the sandbox $sandbox, nothing linked" >&2
+        exit 1
+    fi
+    if [[ $target == /* ]]; then treal=$(realpath -m -- "$target"); else treal=$(realpath -m -- "${lreal%/*}/$target"); fi
+    ok=no
+    for r in "${roots[@]}"; do [[ $treal != "$r"/* && $treal != "$r" ]] || ok=yes; done
+    if [[ $ok == no ]]; then
+        echo "link-dir: '$target' ($treal) is not in the sandbox $sandbox, nothing linked" >&2
+        exit 1
+    fi
+    [[ -d $treal ]] || { echo "link-dir: '$target' ($treal) is not a directory, nothing linked" >&2; return 1; }
+    if [[ ! -L $lreal && -d $lreal ]]; then
+        echo "link-dir: '$2' exists and is a directory, nothing linked" >&2
+        return 1
+    elif [[ ! -L $lreal && -e $lreal ]]; then
+        echo "link-dir: '$2' exists and is a file, nothing linked" >&2
+        return 1
+    fi
+    ln -sfn -- "$target" "$lreal"
+}
+"""
+
 #  copy: cp -r only when the sources (symbolic links resolved) are in the
 #  sandbox ($SCBI_BDIR, the install prefix) or the plug-ins directory
 #  ($SCBI_PLUGINS) and the destination in the sandbox, as the built-in (a
@@ -505,6 +552,9 @@ class _Translator:
         elif first == "make-dir":
             self.helpers.add("make-dir")
             words[0] = "_scbi_make_dir"
+        elif first == "link-dir":
+            self.helpers.add("link-dir")
+            words[0] = "_scbi_link_dir"
         elif first == "sync-tree":
             self.helpers.add("sync")
             words[0] = "_scbi_sync_tree"
@@ -878,6 +928,8 @@ class _Translator:
             helpers += self._sandboxed(_COPY_HELPER, r)
         if "make-dir" in self.helpers:
             helpers += self._sandboxed(_MAKE_DIR_HELPER, r)
+        if "link-dir" in self.helpers:
+            helpers += self._sandboxed(_LINK_DIR_HELPER, r)
         if "delete" in self.helpers:
             helpers += self._sandboxed(_DELETE_HELPER, r)
         if "sync" in self.helpers:
