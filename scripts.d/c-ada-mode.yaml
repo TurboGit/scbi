@@ -18,7 +18,7 @@ pre-build: |-
 
 build: gprbuild -p -j$SCBI_JOBS ada_mode_wisi_parse.gpr
 
-pre-install: sed 's/_p_lr1_parse_table.txt/_p_lr1_re2c_parse_table.txt/g' ada_mode_wisi_parse.gpr
+pre-install: edit-file 's/_p_lr1_parse_table.txt/_p_lr1_re2c_parse_table.txt/g' ada_mode_wisi_parse.gpr
 
 install: gprinstall -q -p --mode:usage --prefix=$PREFIX ada_mode_wisi_parse.gpr
 

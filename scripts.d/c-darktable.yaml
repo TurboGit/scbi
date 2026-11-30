@@ -118,8 +118,8 @@ config-options:
 
 pre-config:
   relaxclang: |-
-    sed "s/\(.*\"Clang\".*\)COMPILER_VERSION VERSION_LESS [0-9][0-9]/\1COMPILER_VERSION VERSION_LESS $SCBI_CLANG_VERSION/" ../src/cmake/compiler-versions.cmake
-    sed "s/\(.*\"Clang\".*\)COMPILER_VERSION VERSION_LESS [0-9][0-9]/\1COMPILER_VERSION VERSION_LESS $SCBI_CLANG_VERSION/" ../src/src/external/rawspeed/cmake/compiler-versions.cmake
+    edit-file "s/\(.*\"Clang\".*\)COMPILER_VERSION VERSION_LESS [0-9][0-9]/\1COMPILER_VERSION VERSION_LESS $SCBI_CLANG_VERSION/" ../src/cmake/compiler-versions.cmake
+    edit-file "s/\(.*\"Clang\".*\)COMPILER_VERSION VERSION_LESS [0-9][0-9]/\1COMPILER_VERSION VERSION_LESS $SCBI_CLANG_VERSION/" ../src/src/external/rawspeed/cmake/compiler-versions.cmake
 
 config: |-
   if not (is-link(../src/.git)):

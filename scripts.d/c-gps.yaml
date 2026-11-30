@@ -43,7 +43,7 @@ config: |-
 
 pre-build: |-
   DATE = output date "+%Y/%m/%d"
-  sed "s,unknown date,$DATE,g" common/core/src/config.ads
+  edit-file "s,unknown date,$DATE,g" common/core/src/config.ads
 
 build: PROCESSORS=$SCBI_JOBS make PYTHON=python2 -j1
 
