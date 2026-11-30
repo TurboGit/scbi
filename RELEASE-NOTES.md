@@ -53,6 +53,10 @@ with the Bash driver of the `master` branch. The reference manual
   with `python3 -m scbi.envconvert .env-<name>` (settings to `vars`,
   `source` to `inherit`; functions and commands to rewrite by hand).
 - **Renamed**: the `os-variants` key is now `with-variants`.
+- **scbi shell**: three modes, `--mode:build` (the build environment, was
+  `--mode:sandbox`/`sb`), `--mode:tests` and `--mode:use` (the default).
+  `--mode:dev` is removed: use `--mode:build <module>:dev` to go to the
+  user's checkout. `SCBI_SHELL` starts with `b:` in build mode.
 - **Removed**: the `gprbuild-project` built-in (use `ok("gprbuild ...")` in
   a condition), the Bash runtime files, the `module-src` link (where a
   plug-in put its own sources in the source tree): use the `source-tree`
