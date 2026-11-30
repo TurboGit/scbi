@@ -21,11 +21,11 @@ from __future__ import annotations
 import json
 import math
 import os
-import shlex
-import subprocess
 import sys
 import tempfile
 import time
+
+from scbi.getopt import error_text, getopt
 
 USAGE = """
 SCBI-BINARY-STORE {version}
@@ -53,12 +53,11 @@ SCBI-BINARY-STORE {version}
 
 
 def main(driver, args: list[str]) -> int:
-    proc = subprocess.run(["getopt", "-o", "", "-l", "show-key,list,explain,gc,rm,max-size:,older-than:,dry-run,"
-                           "pending,push,daemon,retry-failed,binary-store,binary-store:pull,binary-store:no",
-                           "--", *args],
-                          capture_output=True, text=True, env=driver.base_env())
-    if proc.returncode != 0:
-        sys.stdout.write(proc.stderr)
+    parsed, errors = getopt(args, "", "show-key,list,explain,gc,rm,max-size:,older-than:,dry-run,"
+                            "pending,push,daemon,retry-failed,binary-store,binary-store:pull,binary-store:no",
+                            unquoted=False)
+    if errors:
+        sys.stdout.write(error_text(errors))
         print('try "scbi binary-store --help" for more information.')
         return 1
     action = ""
@@ -67,7 +66,6 @@ def main(driver, args: list[str]) -> int:
     #  unless --binary-store:pull or :no
     if driver.get("DO_BINARY_STORE") not in ("pull", "no"):
         driver.set("DO_BINARY_STORE", "yes")
-    parsed = shlex.split(proc.stdout)
     i = 0
     while i < len(parsed):
         a = parsed[i]

@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 from scbi.bashcompat import words
+from scbi.getopt import error_text, getopt
 
 USAGE = """
 SCBI-SOURCE-ARCHIVE {version}
@@ -55,16 +56,13 @@ def _basename(path: str, suffix: str = "") -> str:
 
 
 def main(driver, args: list[str]) -> int:
-    proc = subprocess.run(
-        ["getopt", "-u", "-o", "cl", "-l", "clean-version,lower-case,sha1,sha256,md5",
-         "--", *words(" ".join(args))],
-        capture_output=True, text=True, env=driver.base_env())
-    if proc.returncode != 0:
-        sys.stdout.write(proc.stderr)
+    opts, errors = getopt(words(" ".join(args)), "cl", "clean-version,lower-case,sha1,sha256,md5")
+    if errors:
+        sys.stdout.write(error_text(errors))
         print('try "scbi source-archive --help" for more information.')
         return 1
     clean, lower, sha = "no", "no", "no"
-    for a in words(proc.stdout):
+    for a in opts:
         if a in ("-c", "--clean-version"):
             clean = "yes"
         elif a in ("--md5", "--sha1", "--sha256"):

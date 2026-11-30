@@ -424,17 +424,15 @@ class Driver:
     # -------------------------------------------------------- second pass
 
     def getopt(self, args: list[str]) -> list[str]:
-        """Run util-linux getopt as the Bash driver does (same errors)."""
-        cmd = ["getopt", "-u", "-o", GETOPT_SHORT]
-        for longs in GETOPT_LONG:
-            cmd += ["-l", longs]
-        cmd += ["--", *args]
-        proc = subprocess.run(cmd, capture_output=True, text=True, env=self.base_env())
-        if proc.returncode != 0:
-            sys.stdout.write(proc.stderr)
+        """The options parsed as util-linux getopt -u does (same errors)."""
+        from scbi.getopt import error_text, getopt
+
+        opts, errors = getopt(args, GETOPT_SHORT, GETOPT_LONG)
+        if errors:
+            sys.stdout.write(error_text(errors))
             self.echo('try "scbi --help" for more information.')
             raise Exit(1)
-        return words(proc.stdout)
+        return opts
 
     def second_pass(self) -> None:
         opts = self.getopt(words(" ".join(self.scbiopts + self.ini_options + self.modules)))

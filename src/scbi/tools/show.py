@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 from scbi.bashcompat import read_lines_escaped, sort_lines, words
+from scbi.getopt import error_text, getopt
 from scbi.planview import display_build_plan
 from scbi.plugin import formats
 
@@ -46,21 +46,17 @@ SCBI-SHOW {version}
 
 def main(driver, args: list[str]) -> int | None:
     #  getopt -u ... -- $* (unquoted) then set -- $ALLOPTS
-    proc = subprocess.run(
-        ["getopt", "-u", "-o", "kld",
-         "-l", "depends:direct,depends:full,depends,rdepends,build-plan::",
-         "-l", "rdepends:direct,rdepends:full,rdepends:plugins",
-         "-l", "build-plan:history::,externals,externals:only,no-version",
-         "-l", "filter:all,filter:dev,filter:runtime,module-ref",
-         "-l", "module-ref:version,module-ref:variant,module-ref:full,resolved",
-         "-l", "freeze,json,sbom,archive-sha256",
-         "--", *words(" ".join(args))],
-        capture_output=True, text=True, env=driver.base_env())
-    if proc.returncode != 0:
-        sys.stdout.write(proc.stderr)
+    opts, errors = getopt(words(" ".join(args)), "kld",
+                          ["depends:direct,depends:full,depends,rdepends,build-plan::",
+                           "rdepends:direct,rdepends:full,rdepends:plugins",
+                           "build-plan:history::,externals,externals:only,no-version",
+                           "filter:all,filter:dev,filter:runtime,module-ref",
+                           "module-ref:version,module-ref:variant,module-ref:full,resolved",
+                           "freeze,json,sbom,archive-sha256"])
+    if errors:
+        sys.stdout.write(error_text(errors))
         print('try "scbi show --help" for more information.')
         return 1
-    opts = words(proc.stdout)
 
     do_deps, do_ext, do_rdeps, list_ver, filt = driver.get("DO_DEPS") or "no", "no", "no", "yes", "all"
     rdeps_full, rdeps_plugins = False, False

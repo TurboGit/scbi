@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 from scbi.bashcompat import words
+from scbi.getopt import error_text, getopt
 
 USAGE = """
 SCBI-SHELL {version}
@@ -67,17 +68,14 @@ def main(driver, args: list[str]) -> int:
         elif a.startswith("-"):
             opts += words(a)
 
-    proc = subprocess.run(
-        ["getopt", "-u", "-o", "kld", "-l", "mode:use,mode:dev,mode:tests,mode:sb,mode:sandbox",
-         "--", *words(" ".join(opts))],
-        capture_output=True, text=True, env=driver.base_env())
-    if proc.returncode != 0:
-        sys.stdout.write(proc.stderr)
+    parsed, errors = getopt(words(" ".join(opts)), "kld", "mode:use,mode:dev,mode:tests,mode:sb,mode:sandbox")
+    if errors:
+        sys.stdout.write(error_text(errors))
         print('try "scbi shell --help" for more information.')
         return 1
 
     docd, mode = "yes-nocd", "u"
-    for a in words(proc.stdout):
+    for a in parsed:
         if a in MODES:
             docd, mode = MODES[a]
 

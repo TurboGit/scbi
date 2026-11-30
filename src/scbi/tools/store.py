@@ -10,12 +10,11 @@ scbi-store).
 from __future__ import annotations
 
 import os
-import shlex
-import subprocess
 import sys
 from pathlib import Path
 
 from scbi.bashcompat import assoc_keys, words
+from scbi.getopt import error_text, getopt
 
 
 def _read_no_r(line: str) -> list[str]:
@@ -79,15 +78,12 @@ SCBI-STORE {version}
 def main(driver, args: list[str]) -> int:
     """``scbi store`` with ``args`` (options and keys after the driver
     parsing). Returns the exit status."""
-    proc = subprocess.run(
-        ["getopt", "-o", "kld", "-l", "list-keys,list:full,list,delete", "--", *args],
-        capture_output=True, text=True, env=driver.base_env())
-    if proc.returncode != 0:
-        sys.stdout.write(proc.stderr)
+    #  eval set -- <getopt output>
+    parsed, errors = getopt(args, "kld", "list-keys,list:full,list,delete", unquoted=False)
+    if errors:
+        sys.stdout.write(error_text(errors))
         print('try "scbi store --help" for more information.')
         return 1
-    #  eval set -- <getopt output>
-    parsed = shlex.split(proc.stdout)
 
     do_list, do_delete, keys = "no", False, []
     for a in parsed:

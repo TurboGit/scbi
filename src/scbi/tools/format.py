@@ -8,10 +8,10 @@ Bash plug-ins are not formatted: they are converted to YAML once with
 
 from __future__ import annotations
 
-import subprocess
 import sys
 
 from scbi.bashcompat import words
+from scbi.getopt import getopt
 from scbi.plugin.yamlfmt import FormatError
 from scbi.plugin.yamlwrite import WriteError, format_text
 from scbi.tools.plugins import resolve
@@ -34,11 +34,9 @@ Formats YAML plug-ins (<name>.yaml) in the canonical form."""
 
 
 def main(driver, args: list[str]) -> int:
-    proc = subprocess.run(["getopt", "-u", "-o", "ehv", "-l", "replace,stdin,help,version,plugins:",
-                           "--", *words(" ".join(args))],
-                          capture_output=True, text=True, env=driver.base_env())
-    replace = "--replace" in words(proc.stdout)
-    stdin = "--stdin" in words(proc.stdout)
+    opts, _ = getopt(words(" ".join(args)), "ehv", "replace,stdin,help,version,plugins:")
+    replace = "--replace" in opts
+    stdin = "--stdin" in opts
 
     if driver.get("DO_HELP") == "yes":
         print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))

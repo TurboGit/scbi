@@ -5,10 +5,10 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 
 from scbi.bashcompat import words
+from scbi.getopt import getopt
 
 USAGE = """
 SCBI-INI {version}
@@ -45,10 +45,8 @@ def sections(ini) -> list[dict]:
 
 
 def main(driver, args: list[str]) -> int:
-    proc = subprocess.run(["getopt", "-u", "-o", "hv", "-l", "json,help,version",
-                           "--", *words(" ".join(args))],
-                          capture_output=True, text=True, env=driver.base_env())
-    as_json = "--json" in words(proc.stdout)
+    opts, _ = getopt(words(" ".join(args)), "hv", "json,help,version")
+    as_json = "--json" in opts
     if driver.get("DO_HELP") == "yes":
         print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
         return 1

@@ -7,13 +7,13 @@ Bash plug-ins are not checked: they are converted to YAML once with
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 import yaml
 
 from scbi.bashcompat import words
+from scbi.getopt import getopt
 from scbi.plugin import yamlfmt
 from scbi.plugin.lint import ERROR, dependency_vars, lint_text
 from scbi.tools.plugins import display, resolve
@@ -42,10 +42,7 @@ hook and message."""
 
 
 def main(driver, args: list[str]) -> int:
-    proc = subprocess.run(["getopt", "-u", "-o", "ehv", "-l", "error,json,stdin,help,version,plugins:",
-                           "--", *words(" ".join(args))],
-                          capture_output=True, text=True, env=driver.base_env())
-    opts = words(proc.stdout)
+    opts, _ = getopt(words(" ".join(args)), "ehv", "error,json,stdin,help,version,plugins:")
     warnings = "--error" not in opts
     as_json = "--json" in opts
     stdin = "--stdin" in opts
