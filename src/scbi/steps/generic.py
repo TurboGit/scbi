@@ -178,11 +178,15 @@ class Generic:
             self.elog("patch", name, "not found")
             return 1
         self.ilog("apply", "patch", path.rsplit("/", 1)[-1])
-        if shutil.which("patch") is None:
-            self.say("Required tools patch missing, please install\n")
-            raise SystemExit(1)
+        #  patch -p1 < PATCH in Python (scbi.patch); its errors (not its
+        #  output) to the step output, as before
+        from scbi import patch as patch_mod
+
         with open(path, "rb") as f:
-            res = self.cmd(["patch", "-p1"], stdin=f, stdout=subprocess.DEVNULL)
+            data = f.read()
+        res, _, err = patch_mod.apply(data, os.getcwd())
+        if err:
+            self.say(err)
         if res != 0:
             self.elog("patch", name, "does not apply")
         return res

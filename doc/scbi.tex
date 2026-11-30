@@ -1649,6 +1649,8 @@ archive-sha256:
 
 	\item[patches {[}common|<variant>{]}] \index{hook!patches}The patch files to apply (in \code{\$SCBI\_PATCH}). \code{REF} is the version of the module, to apply a patch to some versions only.
 
+	The patches are applied by the driver itself, as \code{patch -p1} from the root of the sources (no \code{patch} tool needed): unified diffs (with the git headers: new and deleted files, renames, modes) or context diffs, the text around them ignored. As with GNU patch, a hunk is looked for at the nearest offsets then with a fuzz of 1 and 2 context lines; the hunks not applied are saved in \file{<file>.rej} and the file is kept as \file{<file>.orig} when the patch does not match exactly; the module then fails (\code{patch <file> does not apply}).
+
 	\begin{description}[font=\textit,style=standard]
 		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT \$KIND \$REF}
 		\item[return] \tabto{2cm} array
