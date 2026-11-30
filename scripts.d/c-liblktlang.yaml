@@ -34,7 +34,7 @@ out-of-tree: false
 config: |-
   cd lkt
   delete build
-  ln -s bootstrap build
+  link-dir bootstrap build
 
 pre-build:
   cross:

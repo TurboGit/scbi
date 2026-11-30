@@ -18,7 +18,7 @@ out-of-tree: false
 
 config: |-
   delete gnat2why/gnat_src
-  ln -s $SCBI_BDIR/p-gnat/src gnat2why/gnat_src
+  link-dir $SCBI_BDIR/p-gnat/src gnat2why/gnat_src
   make setup
 
 build: make

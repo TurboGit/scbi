@@ -22,7 +22,7 @@ out-of-tree: true
 
 config: |-
   if not (exists(../src/share/gprconfig)):
-      ln -s ${SCBI_MODULES_DIR[c-gprconfig-kb@src]}/db ../src/share/gprconfig
+      link-dir ${SCBI_MODULES_DIR[c-gprconfig-kb@src]}/db ../src/share/gprconfig
   make -f ../src/Makefile prefix=$PREFIX PROCESSORS=$SCBI_JOBS setup
 
 build: make -f ../src/Makefile

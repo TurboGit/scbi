@@ -123,7 +123,7 @@ pre-config:
 
 config: |-
   if not (is-link(../src/.git)):
-      ln -s ../../src/.git ../src/.git
+      link-dir ../../src/.git ../src/.git
   cmake $(config-options) ../src
 
 build: make -j$SCBI_HALF_JOBS
