@@ -72,7 +72,7 @@ with the Bash driver of the `master` branch. The reference manual
 - Three kinds of hooks: command hooks (`config`, `build`...: the command
   language), value hooks (`depends`, `config-options`...: lists) and
   environment hooks (`env`, `build-env`...: lists of actions such as
-  `set-var`, `add-to-var`). The items of a list can be guarded with
+  `set-var`, `add-to-var`, `make-dir`). The items of a list can be guarded with
   `if <condition>:` (`if cross:`, `if on deb,12:`, `if enabled(doc):`,
   `if version(c-gcc) >= 13:`...).
 - `vcs` and `archive` as records (`proxy`, `options`, `protocol`, `url`,
@@ -117,26 +117,29 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   `edit-file SCRIPT FILE [DEST]` (replaces `sed -i`, GNU sed script
   syntax and semantics for the commands `s`, `d`, `a`, `i`, `c` with an
   address; `sed` itself is always the system tool),
+  `make-dir DIR...` (replaces `mkdir -p`; `mkdir` itself is always the
+  system tool),
   `check-versions`, `apply-var`, `store-set-key <key> <value>` (records a
   key in the private store, read back with `$(store-key <key>)`), and
   `log <level> <message>` (a message of the driver for the module, on the
   console and in the report log).
-- **Safe `copy`, `sync-tree`, `edit-file`, `delete` and `delete-tree`**: they
+- **Safe `copy`, `sync-tree`, `edit-file`, `make-dir`, `delete` and `delete-tree`**: they
   only work in the sandbox (`$SCBI_BDIR`, and the install prefix when it is elsewhere).
   Every path is checked first, at its real location (symbolic links
   resolved): a path outside the sandbox is an error of the plug-in,
-  nothing is copied or deleted, the hook stops and the step fails, with
+  nothing is copied, created or deleted, the hook stops and the step fails, with
   the message on the console. `copy` may also read from the plug-ins directory
   (`$SCBI_PLUGINS`, never written), to copy a file shipped with the
   plug-ins. `delete` refuses a directory (an empty variable in
   `$DIR/$NAME` does not remove a whole tree, the hook stops): use
   `delete-tree`. The directories matched by a glob pattern are skipped
   (`delete dir/*` deletes the files of `dir` only).
-  `copy` and `sync-tree` accept the sandbox and the install prefix
-  themselves as destination (`copy lib $SCBI_PREFIX`); `delete`,
+  `copy`, `sync-tree` and `make-dir` accept the sandbox and the install prefix
+  themselves as destination (`copy lib $SCBI_PREFIX`, `make-dir $PREFIX`); `delete`,
   `delete-tree` and `sync-tree --delete` refuse them.
-  `scbi lint` reports the `cp`, `rm`, `rsync -a` and `sed -i` commands
-  these built-ins can replace.
+  `scbi lint` reports the `cp`, `rm`, `rsync -a`, `sed -i` and `mkdir`
+  commands these built-ins can replace. The environment action `mkdir`
+  is renamed `make-dir` and is restricted to the sandbox too.
 - Functions, as `$(...)` in a word or `NAME = <function> <args>` in an
   assignment: `config-options`, `get-version [<plug-in>]`,
   `get-build-type`, `is-enabled`, `if <condition> then ... else ...`,
