@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 from scbi.bashcompat import words
@@ -153,6 +152,9 @@ class Standalone:
         finally:
             os.chdir(cwd)
 
-        subprocess.run(["tar", "cfz", f"{dest}.tgz", name], cwd=tmp, stderr=subprocess.DEVNULL)
+        #  tar cfz <dest>.tgz <name> (in tmp), the errors discarded
+        from scbi import archives
+
+        archives.create_tar(f"{dest}.tgz", [(os.path.join(tmp, name), name)], "gz", 6)
         shutil.rmtree(dest, ignore_errors=True)
         self.ilog("standalone", "End", "create", "source", "archive")

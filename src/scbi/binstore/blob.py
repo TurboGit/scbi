@@ -17,24 +17,37 @@ import subprocess
 import tempfile
 import time
 
+from scbi import archives
 from scbi.binstore import relocate
 
 FORMAT = 1
-#  compression: (suffix, tool, compress args, decompress args)
+#  compression: (suffix, tool, compress args, decompress args); in Python
+#  (tarfile) when it can (zstd from Python 3.14, xz always), else with the
+#  tool
 COMPRESSIONS = (
     ("zst", "zstd", ["-q", "-T0", "-3"], ["-q", "-d", "-c"]),
     ("xz", "xz", ["-q", "-T0", "-3", "-c"], ["-q", "-d", "-c"]),
 )
+#  the level of the compression
+LEVEL = 3
+#  the files not put in the tarball (tar --exclude)
+EXCLUDE = ("__pycache__", "*.pyc")
 
 
 class BlobError(Exception):
     pass
 
 
+def _python(suffix: str) -> bool:
+    """Whether Python does the compression ``suffix``."""
+    return suffix == "xz" or (suffix == "zst" and archives.zstd_python())
+
+
 def compression(which, name: str = ""):
-    """The compression to use (the first available), or the one named."""
+    """The compression to use (the first available, in Python or with its
+    tool), or the one named."""
     for c in COMPRESSIONS:
-        if (not name or c[0] == name) and which(c[1]):
+        if (not name or c[0] == name) and (_python(c[0]) or which(c[1])):
             return c
     return None
 
@@ -69,16 +82,22 @@ def pack(driver, tvdir: str, meta_files: dict[str, str], logs_dir: str, roots: l
             if name.endswith(".log") and os.path.isfile(src):
                 shutil.copyfile(src, os.path.join(meta, "logs", name))
     out = os.path.join(workdir, f"blob.tar.{suffix}")
-    tar = subprocess.Popen(["tar", "-cf", "-", "--exclude=__pycache__", "--exclude=*.pyc",
-                            "-C", tvdir, "install", "-C", stage, "meta"],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    with open(out, "wb") as f:
-        rc = subprocess.run([tool, *cargs], stdin=tar.stdout, stdout=f, stderr=subprocess.PIPE).returncode
-    assert tar.stdout is not None
-    tar.stdout.close()
-    trc = tar.wait()
+    #  tar -cf - --exclude... -C tvdir install -C stage meta | <tool>
+    entries = [(os.path.join(tvdir, "install"), "install"), (meta, "meta")]
+    if _python(suffix):
+        rc, _ = archives.create_tar(out, entries, suffix, LEVEL, exclude=EXCLUDE)
+    else:
+        with open(out, "wb") as f:
+            comp_proc = subprocess.Popen([tool, *cargs], stdin=subprocess.PIPE, stdout=f, stderr=subprocess.PIPE)
+            assert comp_proc.stdin is not None
+            try:
+                rc, _ = archives.create_tar(out, entries, exclude=EXCLUDE, fileobj=comp_proc.stdin)
+            finally:
+                comp_proc.stdin.close()
+            if comp_proc.wait() != 0:
+                rc = 1
     shutil.rmtree(stage, ignore_errors=True)
-    if rc != 0 or trc != 0:
+    if rc != 0:
         raise BlobError("cannot create the tarball")
     return out, {"compression": suffix, "relocations": files, "relocatable": relocate.relocatable(files)}
 
@@ -112,17 +131,22 @@ def unpack(driver, meta: dict, tarball: str, tvdir: str, local_roots: dict[str, 
     comp = compression(driver.which, meta["tarball"]["compression"])
     if comp is None:
         raise BlobError(f"no tool to uncompress {meta['tarball']['compression']}")
-    _, tool, _, dargs = comp
+    suffix, tool, _, dargs = comp
     stage = tempfile.mkdtemp(prefix="unpack-", dir=tvdir)
     try:
-        with open(tarball, "rb") as f:
-            dec = subprocess.Popen([tool, *dargs], stdin=f, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            assert dec.stdout is not None
-            rc = subprocess.run(["tar", "-xf", "-", "-C", stage], stdin=dec.stdout,
-                                stderr=subprocess.PIPE).returncode
-            dec.stdout.close()
-            if dec.wait() != 0 or rc != 0:
+        if _python(suffix):
+            res = archives.extract_tar(tarball, stage)
+            if res is None or res[0] != 0:
                 raise BlobError("cannot extract the tarball")
+        else:
+            #  <tool> -d -c | tar -xf - -C stage
+            with open(tarball, "rb") as f:
+                dec = subprocess.Popen([tool, *dargs], stdin=f, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                assert dec.stdout is not None
+                res = archives.extract_tar(None, stage, fileobj=dec.stdout)
+                dec.stdout.close()
+                if dec.wait() != 0 or res is None or res[0] != 0:
+                    raise BlobError("cannot extract the tarball")
         install = os.path.join(stage, "install")
         if not os.path.isdir(install):
             os.makedirs(install)

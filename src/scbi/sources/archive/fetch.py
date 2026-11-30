@@ -47,7 +47,7 @@ class _Io:
                 f.write(f"bash: {args[0]}: command not found\n")
                 return 127
 
-    def _report(self, result: tuple[int, str]) -> int:
+    def report(self, result: tuple[int, str]) -> int:
         """The messages of a file command (scbi.coreutils) to the log."""
         status, msgs = result
         if msgs:
@@ -56,13 +56,13 @@ class _Io:
         return status
 
     def mv(self, sources: list[str], dest: str, cwd: str) -> int:
-        return self._report(coreutils.mv(sources, dest, cwd))
+        return self.report(coreutils.mv(sources, dest, cwd))
 
     def ln_s(self, target: str, name: str, cwd: str) -> int:
-        return self._report(coreutils.ln_s(target, name, cwd))
+        return self.report(coreutils.ln_s(target, name, cwd))
 
     def mkdir_p(self, path: str, cwd: str) -> int:
-        return self._report(coreutils.mkdir_p(path, cwd))
+        return self.report(coreutils.mkdir_p(path, cwd))
 
 
 def get_archive(builder, module: str, variant: str, version: str, log: str,

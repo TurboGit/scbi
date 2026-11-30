@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 
-from scbi import coreutils
+from scbi import archives, coreutils
 from scbi.bashcompat import words
 from scbi.getopt import error_text, getopt
 
@@ -199,18 +199,21 @@ def workdir_of(driver) -> str:
 
 
 def _create(archive_name: str, rep: str, cdir: str) -> None:
-    tar = ["tar", "--exclude-vcs", "--dereference", "--create", "--file"]
+    """The archive of the sources REP (tar --exclude-vcs --dereference,
+    compressed, or zip -r), in Python (scbi.archives); zstd with the tool
+    before Python 3.14."""
     for suffix, compressor in FORMATS:
         if not archive_name.endswith(suffix):
             continue
         if suffix == "tgz":
             f = f"{cdir}/{_basename(archive_name)}"
             _rm(f, f"{f}.tgz")
-            subprocess.run(["tar", "--exclude-vcs", "--gzip", "--dereference", "--create", "--file", f, rep])
+            #  tar --gzip: the default level of gzip
+            _report(archives.create_tar(f, [(rep, rep)], "gz", 6, dereference=True, exclude_vcs=True))
         elif suffix == "tar":
             f = f"{cdir}/{_basename(archive_name)}"
             _rm(f)
-            subprocess.run([*tar, f, rep])
+            _report(archives.create_tar(f, [(rep, rep)], dereference=True, exclude_vcs=True))
         elif suffix == "zip":
             f = f"{cdir}/{archive_name}"
             _rm(f"{f}.zip")
@@ -220,15 +223,27 @@ def _create(archive_name: str, rep: str, cdir: str) -> None:
                     shutil.rmtree(p, ignore_errors=True)
                 elif os.path.lexists(p):
                     os.unlink(p)
-            subprocess.run(["zip", "-qr", f, rep])
+            _report(archives.create_zip(f, rep))
         else:
             ext = suffix.rsplit(".", 1)[1]
             f = f"{cdir}/{_basename(archive_name, '.' + ext)}"
             _rm(f, f"{f}.{ext}")
-            subprocess.run([*tar, f, rep])
-            subprocess.run([compressor, "-9", f])
+            comp = {"gz": "gz", "bz2": "bz2", "xz": "xz", "zst": "zst"}[ext]
+            if comp == "zst" and not archives.zstd_python():
+                #  tar then zstd -9 (no zstd in Python)
+                _report(archives.create_tar(f, [(rep, rep)], dereference=True, exclude_vcs=True))
+                subprocess.run([compressor, "-9", f])
+            else:
+                #  tar then <compressor> -9
+                _report(archives.create_tar(f"{f}.{ext}", [(rep, rep)], comp, 9, dereference=True,
+                                            exclude_vcs=True))
         return
     out("error: unknown archive format")
+
+
+def _report(result: tuple[int, str]) -> None:
+    """The messages of the archive tools to stderr."""
+    _write(sys.stderr, result[1])
 
 
 def _rm(*paths: str) -> None:

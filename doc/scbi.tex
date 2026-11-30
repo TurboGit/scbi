@@ -1583,6 +1583,8 @@ vcs:
 		\end{enumerate}
 	\end{description}
 
+	The tar archives (uncompressed, gzip, Bzip2, XZ, and Zstandard from Python 3.14) and the zip archives are extracted by the driver itself, no tool is needed. The other formats need their tool: \code{tar} for the tar archives compressed otherwise (Zstandard before Python 3.14, with \code{unzstd}, lzip...), \code{7z} for the \file{.7z} archives.
+
 	Example:
 	\begin{lstlisting}[language={yaml}]
 archive:
@@ -2881,7 +2883,7 @@ The transports of the stores:
 
 Other schemes, and other commands for the built-in ones, are given by the environment file (\seeref{binary-store-transports}).
 
-An entry is two files, \file{<target>/<module>/<key>.json} (the metadata) and \file{<key>.tar.zst} (or \file{.tar.xz} without \code{zstd}): the installation of the module (\file{install} of its sandbox, as copied to the global installation directory) and, for information, its \file{source-ref}, its build id and the logs of its steps (\file{logs/origin} of the module when installed from the store). The build tree and the sources are not stored.
+An entry is two files, \file{<target>/<module>/<key>.json} (the metadata) and \file{<key>.tar.zst} (or \file{.tar.xz} when Zstandard is not available: before Python 3.14 without the \code{zstd} tool): the installation of the module (\file{install} of its sandbox, as copied to the global installation directory) and, for information, its \file{source-ref}, its build id and the logs of its steps (\file{logs/origin} of the module when installed from the store). The build tree and the sources are not stored.
 
 The stores are looked up in order; a build found in a store is copied into the writable stores before it, so that a first local store acts as a cache of the shared ones. A build is written to all the writable stores. A writing never fails the build (a warning). An entry is never replaced, except by one relocatable to more sandboxes (see below).
 
@@ -3441,6 +3443,8 @@ The sources are taken from the repository of the \code{vcs} hook. The archive is
 	\item[.tar.xz] A tar archive, best XZ compression.
 	\item[.zip] A zip archive, default compression.
 \end{description}
+
+The archives are created by the driver itself (no \code{tar}, \code{zip} or compression tool needed), except the \file{.tar.zst} ones before Python 3.14, compressed with the \code{zstd} tool. As with \code{tar \ddash{}exclude-vcs \ddash{}dereference}, the files of the version control systems are left out and the symbolic links are followed.
 
 For example:
 

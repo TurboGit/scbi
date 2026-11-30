@@ -7,15 +7,15 @@ from __future__ import annotations
 import os
 import shutil
 
+from scbi import archives
 from scbi.bashcompat import words
 
-#  (substring of the archive name, tool checked, command)
+#  the formats Python does not read: (substring of the archive name, tool
+#  checked, command)
 UNPACKERS = [
-    (".zip", "unzip", lambda path: ["unzip", path]),
     (".7z", "7z", lambda path: ["7z", "x", path]),
 ]
-MISSING = {"unzip": "missing unzip tool to decompress this archive",
-           "7z": "missing 7z tool to decompress this archive",
+MISSING = {"7z": "missing 7z tool to decompress this archive",
            "unzstd": "missing zst tool to decompress this archive"}
 
 
@@ -25,7 +25,15 @@ def _tool(name: str, env: dict[str, str]) -> bool:
 
 def unpack(io, tmp: str, path: str, tarsrc: str, env: dict[str, str], elog) -> int | None:
     """Unpack the archive in ``tmp`` (output to the log); None when a tool
-    is missing (error reported)."""
+    is missing (error reported). The zip and tar archives are extracted in
+    Python (scbi.archives), the tools are used for the formats it does not
+    read (7z, lzip, zstd before Python 3.14...)."""
+    if ".zip" in tarsrc:
+        return io.report(archives.extract_zip(path, tmp))
+    if not any(marker in tarsrc for marker, _, _ in UNPACKERS):
+        res = archives.extract_tar(path, tmp)
+        if res is not None:
+            return io.report(res)
     if "tar.zst" in tarsrc and not _tool("unzstd", env):
         elog(*MISSING["unzstd"].split())
         return None

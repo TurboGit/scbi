@@ -402,7 +402,9 @@ class Builder:
                 sudo = ["sudo"]
             if not os.access(idir, os.W_OK):
                 sudo = ["sudo"]
-            subprocess.run([*sudo, "mkdir", "-p", f"{idir}/"])
+            if sudo:
+                #  created by os.makedirs otherwise
+                subprocess.run([*sudo, "mkdir", "-p", f"{idir}/"])
             from scbi import parallel
 
             #  appended to the report log (not truncated); one global
@@ -584,8 +586,13 @@ class Builder:
             os.chdir(tvdir)
             for p in Path(tvdir).glob(f"{module}-bin.tar*"):
                 p.unlink()
-            subprocess.run(["tar", "cf", f"{module}-bin.tar", "--directory=install", "."])
-            subprocess.run(["bzip2", "-9", f"{module}-bin.tar"])
+            #  tar cf <module>-bin.tar --directory=install . then bzip2 -9
+            from scbi import archives
+
+            _, msgs = archives.create_tar(f"{module}-bin.tar.bz2", [("install", ".")], "bz2", 9)
+            if msgs:
+                sys.stderr.write(msgs)
+                sys.stderr.flush()
 
         ok, idir = self.handle_prefix(module, variant, ref, log)
         if not ok:
