@@ -16,5 +16,5 @@ install: |-
   else:
       TPREFIX = $PREFIX/$TARGET
       $TARGET-ranlib lib/*.a
-  mkdir -p $TPREFIX/lib
+  make-dir $TPREFIX/lib
   copy lib/*.a $TPREFIX/lib

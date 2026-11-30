@@ -23,9 +23,9 @@ config: gnatprep -DELPA="yes" wisi.gpr.gp wisi.gpr
 build: gprbuild -p -j$SCBI_JOBS wisi.gpr wisitoken-bnf-generate -cargs:ada -gnatws
 
 install: |-
-  mkdir -p ../install/bin
+  make-dir ../install/bin
   copy wisitoken-bnf-generate ../install/bin
-  mkdir -p ../install/include
+  make-dir ../install/include
   copy *.ad* *.gpr *.c ../install/include
 
 prefix: none

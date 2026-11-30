@@ -6,6 +6,6 @@ post-install: |-
       delete-tree $PREFIX/local
   LDIR = last-modified-directory $PREFIX/lib/python*
   if is-dir($LDIR/dist-packages):
-      mkdir -p $LDIR/site-packages
+      make-dir $LDIR/site-packages
       copy $LDIR/dist-packages/* $LDIR/site-packages/.
       delete-tree $LDIR/dist-packages

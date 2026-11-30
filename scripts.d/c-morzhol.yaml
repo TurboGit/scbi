@@ -17,5 +17,5 @@ install:
   _: make install
   cross:
     _: |-
-      mkdir -p $PREFIX/$TARGET/bin
+      make-dir $PREFIX/$TARGET/bin
       make OS=Windows_NT prefix=$PREFIX/$TARGET install

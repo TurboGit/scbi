@@ -12,7 +12,7 @@ depends:
 out-of-tree: false
 
 install: |-
-  mkdir -p ../install
+  make-dir ../install
   mv ./pixel-saver@deadalnix.me ../install
 
 prefix: $HOME/.local/share/gnome-shell/extensions

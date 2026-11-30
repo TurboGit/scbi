@@ -33,7 +33,7 @@ pre-config: |-
 build: make INSTALL_DIR=$PREFIX
 
 install: |-
-  mkdir -p $PREFIX
+  make-dir $PREFIX
   copy bin $PREFIX && copy .objs $PREFIX && copy source $PREFIX && copy gnat $PREFIX
 
 prefix: NONE

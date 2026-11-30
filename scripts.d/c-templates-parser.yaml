@@ -25,7 +25,7 @@ env:
   - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
 
 tests-env:
-  - mkdir $PREFIX/../build/.build/rbin/$TARGET/release/static
+  - make-dir $PREFIX/../build/.build/rbin/$TARGET/release/static
   - add-to-var PATH .
   - add-to-var PATH $PREFIX/../build/.build/rbin/$TARGET/release/static
 

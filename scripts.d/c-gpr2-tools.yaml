@@ -8,7 +8,7 @@ functions:
       - BUILD
     run: |-
       delete-tree .build/kb
-      mkdir .build
+      make-dir .build
       ln -s ${SCBI_MODULES_DIR[c-gpr2-lib@build]}/.build/kb .build/kb
       make $BUILD GPR2KBDIR=${SCBI_MODULES_DIR[c-gprconfig-kb@src]}/db prefix=$PREFIX setup
 
