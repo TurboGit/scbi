@@ -101,17 +101,19 @@ class Walker:
 
     # ------------------------------------------------------------ walker
 
-    def walk(self, entry: str, callback: Callback, modref: str, *extra: str, name: str = "callback") -> int:
+    def walk(self, entry: str, callback: Callback, modref: str, *extra: str, name: str = "callback",
+             formodule: str = "@root") -> int:
         """``<entry> CALLBACK MODREF extra...`` (a for-all-modules* entry
         point); returns the status. ``name`` is the name of the callback
         in Bash (it ends in the callback arguments when ``shift 10``
-        fails)."""
+        fails). ``formodule``: the plug-in depending on ``modref`` (its
+        reference in the build plan, @for), the command line by default."""
         with_meta, with_deps, with_ext, depth, kind = ENTRY_POINTS[entry]
         if depth is None:
             depth = 2 if self.d.get("DO_DEPS") == "yes-direct" else 99999
         self.checked = set()
         args = [*words(name), with_meta, with_deps, with_ext, str(depth), "0", kind,
-                *words(modref), "@root", "false", *[w for x in extra for w in words(x)]]
+                *words(modref), formodule, "false", *[w for x in extra for w in words(x)]]
         return self._internal(callback, args)
 
     def _call(self, callback: Callback, argv: list[str]) -> int:

@@ -122,6 +122,25 @@ def walk(driver, builder, roots: list[str]) -> tuple[list[Node], int]:
                                    name="planwalk-callback")
         if res != 0:
             status = 1
+
+    #  the walker visits a module once: the edges from its other parents (a
+    #  module needed by several ones) are found by a walk of the direct
+    #  dependencies of each module
+    for key in list(order):
+        node = nodes[key]
+        if node.external or node.host:
+            continue
+        formodule = node.plan_key.split("=", 1)[0] if "=" in node.plan_key else ROOT
+
+        def direct(argv: list[str], formodule: str = formodule) -> None:
+            #  not the module itself (at level 0, for its own parent)
+            if len(argv) >= 6 and argv[-5] == "0" and argv[0] == formodule:
+                return
+            callback(argv)
+
+        if Walker(builder).walk("for-all-direct-modules-with-meta-ext", direct, node.module,
+                                name="planwalk-callback", formodule=formodule) != 0:
+            status = 1
     return [nodes[k] for k in order], status
 
 
