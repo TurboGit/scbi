@@ -73,6 +73,8 @@ BODIES = [
     #  delete with a glob pattern: the directories matched skipped
     "mkdir -p d/e g\ntouch d/f d/g g/h\ndelete d/* 'g'/[h]\nls d g\necho done",
     "echo before\ncopy /etc/hostname h || echo never\necho never",
+    "mkdir -p src/sub d/old\necho x > src/sub/a\nsync-tree --delete src/. d\nsync-tree src d2\nls d d2\ncat d/sub/a",
+    "echo before\nsync-tree /etc d || echo never\necho never",
     #  an unquoted variable: a glob pattern, not split, removed when empty
     "mkdir -p d/e\ntouch d/f d/g 'd/x y'\nP = 'd/*'\nprintf '<%s>' $P\necho\nS = 'd/x y'\nprintf '<%s>' $S x$P\necho\n"
     "E =\nprintf '<%s>' $E end\necho\nN = 'd/nope*'\nprintf '<%s>' $N \"$P\" '$P' d/*\necho",

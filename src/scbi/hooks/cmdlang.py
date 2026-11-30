@@ -75,11 +75,13 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "delete", "delete-tree", "store-set-key", "apply-var", "log")
+            "check-versions", "copy", "sync-tree", "delete", "delete-tree", "store-set-key", "apply-var", "log")
 
-def _inside(real: str, roots: list[str]) -> bool:
-    """``real`` (a real path) is under one of the ``roots``."""
-    return any(real.startswith(r + os.sep) for r in roots)
+
+def _inside(real: str, roots: list[str], itself: bool = False) -> bool:
+    """``real`` (a real path) is under one of the ``roots`` (or one of
+    them, with ``itself``: never for a deletion)."""
+    return any(real.startswith(r + os.sep) or (itself and real == r) for r in roots)
 
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -1090,6 +1092,8 @@ class Runner:
                 return 0 if check_versions(a, op, b) else 1
             if name == "copy":
                 return self.copy(args, state, self._reporter(err, line, name))
+            if name == "sync-tree":
+                return self.sync_tree(args, state, self._reporter(err, line, name))
             if name == "apply-var":
                 if self.apply_var is None:
                     err(f"{self.where}: line {line}: apply-var: only in the define-var of an environment file\n")
@@ -1262,11 +1266,11 @@ class Runner:
         src_roots = roots + ([os.path.realpath(plugins)] if plugins else [])
         for a in sources:
             real = os.path.realpath(self._path(a, state))
-            if not _inside(real, src_roots):
+            if not _inside(real, src_roots, itself=True):
                 where = f"the sandbox {roots[0]}" + (f" or the plug-ins directory {src_roots[-1]}" if plugins else "")
                 error(f"'{a}' ({real}) is not in {where}, nothing copied", refuse=True)
         real = os.path.realpath(dpath)
-        if not _inside(real, roots):
+        if not _inside(real, roots, itself=True):
             error(f"'{dest}' ({real}) is not in the sandbox {roots[0]}, nothing copied", refuse=True)
         into = os.path.isdir(dpath)
         if len(sources) > 1 and not into:
@@ -1295,6 +1299,68 @@ class Runner:
                     _copy_file(spath, target)
             except OSError as e:
                 error(f"cannot copy '{src}' to '{dest}': {e.strerror or e}")
+                status = 1
+        return status
+
+    def sync_tree(self, args: list[str], state: State, error) -> int:
+        """``sync-tree [--delete] [--exclude=PATTERN]... SOURCE... DEST``:
+        the trees synchronized as ``rsync -a`` (scbi.fsync): the contents of
+        a SOURCE ending with / (or /.) into DEST, else the directory itself
+        into DEST; only the files changed copied (size, time), symbolic
+        links kept as links; with --delete (one SOURCE) the files of DEST
+        not in SOURCE removed (not the excluded ones). The sources and the
+        destination (their real locations) must be in the sandbox
+        ($SCBI_BDIR, the install prefix $SCBI_PREFIX): otherwise nothing is
+        synchronized and the hook stops (a refusal is an error of the
+        plug-in); --delete on the sandbox or the prefix itself is refused."""
+        from scbi import fsync
+
+        delete, excludes, paths = False, [], []
+        for a in args:
+            if a == "--delete":
+                delete = True
+            elif a.startswith("--exclude="):
+                excludes.append(a[len("--exclude="):])
+            elif a.startswith("-") and a != "-":
+                error(f"unknown option: {a} (--delete, --exclude=PATTERN)")
+                return 1
+            else:
+                paths.append(a)
+        if len(paths) < 2:
+            error("missing destination" if paths else "missing source and destination")
+            return 1
+        *sources, dest = paths
+        if delete and len(sources) > 1:
+            error("--delete with one source only")
+            return 1
+        roots = self._sandbox()
+        if not roots:
+            error("no sandbox (SCBI_BDIR not set), nothing synchronized", refuse=True)
+        for a in sources:
+            real = os.path.realpath(self._path(a, state))
+            if not _inside(real, roots, itself=True):
+                error(f"'{a}' ({real}) is not in the sandbox {roots[0]}, nothing synchronized", refuse=True)
+        dpath = self._path(dest, state)
+        real = os.path.realpath(dpath)
+        if not _inside(real, roots, itself=True):
+            error(f"'{dest}' ({real}) is not in the sandbox {roots[0]}, nothing synchronized", refuse=True)
+        if delete and real in roots:
+            error(f"--delete on '{dest}' ({real}), the sandbox or the install prefix itself, "
+                  "nothing synchronized", refuse=True)
+
+        def out(text: str) -> None:
+            for msg in text.splitlines():
+                if not msg.startswith("rsync error:"):
+                    error(re.sub(r"^rsync: \[\w+\] ", "", msg))
+
+        status = 0
+        for src in sources:
+            spath = self._path(src, state)
+            if not os.path.lexists(spath):
+                error(f"cannot stat '{src}': No such file or directory")
+                status = 1
+                continue
+            if fsync.sync(spath, dpath, delete=delete, excludes=excludes, out=out) != 0:
                 status = 1
         return status
 

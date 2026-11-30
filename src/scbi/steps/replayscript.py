@@ -155,9 +155,9 @@ _scbi_copy()
         real=$(realpath -m -- "$p") || return 1
         ok=no
         if [[ $n -lt $# ]]; then
-            for r in "${src_roots[@]}"; do [[ $real != "$r"/* ]] || ok=yes; done
+            for r in "${src_roots[@]}"; do [[ $real != "$r"/* && $real != "$r" ]] || ok=yes; done
         else
-            for r in "${roots[@]}"; do [[ $real != "$r"/* ]] || ok=yes; done
+            for r in "${roots[@]}"; do [[ $real != "$r"/* && $real != "$r" ]] || ok=yes; done
         fi
         if [[ $ok == no ]]; then
             if [[ $n -lt $# && -n $plugins ]]; then
@@ -169,6 +169,56 @@ _scbi_copy()
         fi
     done
     cp -r -- "$@"
+}
+"""
+
+#  sync-tree: rsync -a only when the sources and the destination (symbolic
+#  links resolved) are in the sandbox ($SCBI_BDIR, the install prefix), not
+#  --delete on one of them, as the built-in (a refusal stops the hook: exit)
+_SYNC_HELPER = """\
+_scbi_sync_tree()
+{
+    local bdir=@SANDBOX@ prefix=@PREFIX@ sandbox p real r ok n=0 delete=no
+    local roots=() opts=() paths=()
+    [[ -n $bdir ]] || { echo "sync-tree: no sandbox, nothing synchronized" >&2; exit 1; }
+    sandbox=$(realpath -m -- "$bdir") || return 1
+    roots=("$sandbox")
+    [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
+    for p in "$@"; do
+        case $p in
+            --delete) delete=yes; opts+=("$p");;
+            --exclude=*) opts+=("$p");;
+            -?*) echo "sync-tree: unknown option: $p (--delete, --exclude=PATTERN)" >&2; return 1;;
+            *) paths+=("$p");;
+        esac
+    done
+    if [[ ${#paths[@]} -lt 2 ]]; then
+        echo "sync-tree: missing destination" >&2
+        return 1
+    fi
+    if [[ $delete == yes && ${#paths[@]} -gt 2 ]]; then
+        echo "sync-tree: --delete with one source only" >&2
+        return 1
+    fi
+    for p in "${paths[@]}"; do
+        n=$((n + 1))
+        real=$(realpath -m -- "$p") || return 1
+        ok=no
+        for r in "${roots[@]}"; do [[ $real != "$r"/* && $real != "$r" ]] || ok=yes; done
+        if [[ $ok == no ]]; then
+            echo "sync-tree: '$p' ($real) is not in the sandbox $sandbox, nothing synchronized" >&2
+            exit 1
+        fi
+        if [[ $n -eq ${#paths[@]} && $delete == yes ]]; then
+            for r in "${roots[@]}"; do
+                if [[ $real == "$r" ]]; then
+                    echo "sync-tree: --delete on '$p' ($real), the sandbox or the install prefix itself, nothing synchronized" >&2
+                    exit 1
+                fi
+            done
+        fi
+    done
+    rsync -a "${opts[@]}" -- "${paths[@]}"
 }
 """
 
@@ -384,6 +434,9 @@ class _Translator:
         elif first == "copy":
             self.helpers.add("copy")
             words[0] = "_scbi_copy"
+        elif first == "sync-tree":
+            self.helpers.add("sync")
+            words[0] = "_scbi_sync_tree"
         elif first in ("delete", "delete-tree"):
             self.helpers.add("delete")
             words[0] = "_scbi_delete" + (" -r" if first == "delete-tree" else "")
@@ -751,6 +804,8 @@ class _Translator:
             helpers += self._sandboxed(_COPY_HELPER, r)
         if "delete" in self.helpers:
             helpers += self._sandboxed(_DELETE_HELPER, r)
+        if "sync" in self.helpers:
+            helpers += self._sandboxed(_SYNC_HELPER, r)
         if self.inline:
             parts = [f"cd {q(r.cwd)} || exit 1"]
             if env:

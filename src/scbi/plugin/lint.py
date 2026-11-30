@@ -502,8 +502,19 @@ def _write_blocks(script: str) -> str:
 def _builtin_candidate(texts: list[str]) -> str | None:
     """The built-in replacing the command ``texts`` (its words): ``copy``
     for ``cp [-r|-R] SOURCE... DEST``, ``delete`` for ``rm [-f] PATH...``,
-    ``delete-tree`` for ``rm -r|-fr... PATH...``; None for other options."""
+    ``delete-tree`` for ``rm -r|-fr... PATH...``, ``sync-tree`` for ``rsync
+    -a[vz] [--delete] [--exclude=P] SOURCE... DEST``; None for other
+    options."""
     tool = texts[0] if texts else ""
+    if tool == "rsync":
+        opts = [w for w in texts[1:] if w.startswith("-")]
+        args = [w for w in texts[1:] if not w.startswith("-")]
+        short = [o for o in opts if not o.startswith("--")]
+        long_ok = all(o == "--delete" or o.startswith("--exclude=") for o in opts if o.startswith("--"))
+        flags = "".join(o[1:] for o in short)
+        if len(args) >= 2 and "a" in flags and set(flags) <= {"a", "v", "z"} and long_ok:
+            return "sync-tree"
+        return None
     opts = [w for w in texts[1:] if w.startswith("-")]
     args = [w for w in texts[1:] if not w.startswith("-")]
     flags = "".join(o[1:] for o in opts)
@@ -517,9 +528,10 @@ def _builtin_candidate(texts: list[str]) -> str | None:
 
 
 def _builtin_candidates(script: str) -> list[tuple[int, str, str]]:
-    """The ``cp`` and ``rm`` commands (alone in their pipeline, without
-    redirection) which the built-ins ``copy``, ``delete`` and
-    ``delete-tree`` can replace: (line, command, built-in)."""
+    """The ``cp``, ``rm`` and ``rsync`` commands (alone in their pipeline,
+    without redirection) which the built-ins ``copy``, ``delete``,
+    ``delete-tree`` and ``sync-tree`` can replace: (line, command,
+    built-in)."""
     from scbi.hooks import cmdlang
 
     try:

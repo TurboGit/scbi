@@ -285,10 +285,16 @@ build: |
   cp a > log
   if cross:
       rm z
+  rsync -a --delete src/. install
+  rsync -az ../src/* $PREFIX
+  rsync -aH a b
+  rsync -a --link-dest=x a b
 """
     msg = "could be the built-in {} (restricted to the sandbox)"
     assert issues(text) == [(WARNING, "build", f"line 1: cp {msg.format('copy')}"),
                             (WARNING, "build", f"line 2: rm {msg.format('delete-tree')}"),
                             (WARNING, "build", f"line 3: rm {msg.format('delete')}"),
                             (WARNING, "build", f"line 3: cp {msg.format('copy')}"),
-                            (WARNING, "build", f"line 9: rm {msg.format('delete')}")]
+                            (WARNING, "build", f"line 9: rm {msg.format('delete')}"),
+                            (WARNING, "build", f"line 10: rsync {msg.format('sync-tree')}"),
+                            (WARNING, "build", f"line 11: rsync {msg.format('sync-tree')}")]

@@ -1413,6 +1413,14 @@ function of the plug-in.
 	resolved, a link to a file outside the allowed directories is an
 	error); the symbolic links inside a copied directory are copied as
 	links, not followed.
+	\item[sync-tree {[}\ddash{}delete{]} {[}\ddash{}exclude=<pattern>{]}... <source>... <destination>] \index{sync-tree}Synchronizes directories as \code{rsync -a} does, without the tool: a \code{<source>} ending with \code{/} (or \code{/.}) has its contents synchronized into \code{<destination>}, else the directory itself is (\code{<destination>/<name>}). Only the files changed (size or time) are copied, through a temporary file renamed (the hard links of the old file are not changed); the permissions and times are kept, the symbolic links copied as links. With \ddash{}delete (one source only) the files of the destination not in the source are deleted, except the excluded ones; \ddash{}exclude=\code{<pattern>} (several allowed) skips the matching files and directories as rsync does (a pattern without \code{/} matches a name at any depth, a leading \code{/} anchors it at the root of the source, a trailing \code{/} matches directories only, \code{*} does not match a \code{/}, \code{**} does). For example:
+	\begin{lstlisting}[language={yaml}]
+install: |-
+  cd ..
+  sync-tree --delete --exclude=.git src/. install
+\end{lstlisting}
+
+	The sources and the destination (their real locations) must be in the sandbox, as for \code{copy} (but not the plug-ins directory), and \ddash{}delete is refused on the sandbox or the install prefix itself.
 	\item[delete <path>...] \index{delete}Deletes files and symbolic links,
 	as \code{rm -f}. A directory is an error (use \code{delete-tree}), so
 	that a path which turns out to be a directory (an empty variable in
@@ -1423,10 +1431,10 @@ function of the plug-in.
 	directories, directories recursively, as \code{rm -fr}.
 	\item[store-set-key <key> <value>] \index{store-set-key}Records the key in the private store, replacing its value (as \code{scbi store <key> <value>}). The key is one word; nothing is recorded and the command fails if the store cannot be written.
 
-	\textbf{Safe behavior.} \code{copy}, \code{delete} and
+	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{delete} and
 	\code{delete-tree} only work in the sandbox: under \code{\$SCBI\_BDIR}
 	or under the install prefix when it is elsewhere
-	(\code{\$SCBI\_PREFIX}, \ddash{}prefix). For \code{delete} and
+	(\code{\$SCBI\_PREFIX}, \ddash{}prefix; for \code{copy} and \code{sync-tree}, also these directories themselves). For \code{delete} and
 	\code{delete-tree} the location of each path (its directory with
 	\code{..} and symbolic links resolved, then its name) must be in the
 	sandbox, for \code{copy} the real location of each source (also
@@ -3345,10 +3353,10 @@ All the problems found are reported:
 	plug-in, which see the variables of their caller), e.g. the result of
 	\code{CDEBUG = is-enabled cmake-debug} not used; a variable set with
 	\code{export NAME = ...} is used by the commands run after it and is
-	not reported; the commands \code{cp} and \code{rm} (alone, without
+	not reported; the commands \code{cp}, \code{rm} and \code{rsync} (alone, without
 	pipe nor redirection, \code{cp} with no option but \code{-r},
 	\code{rm} with no option but \code{-f} and \code{-r}) which the
-	built-ins \code{copy}, \code{delete} and \code{delete-tree},
+	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only),
 	restricted to the sandbox, can replace.
 \end{itemize}
 
@@ -4037,7 +4045,7 @@ The YAML equivalents of the Bash constructs:
 	\item[\code{check-tool}, \code{check-tools}, \code{command -v}] \code{command-path}.
 	\item[\code{get-module-version}, \code{check-module-version}] \code{\$(get-version <plug-in>)}, \code{version(<plug-in>)} in conditions, \code{check-versions}.
 	\item[\code{scbi-store-get-key}, \code{scbi-store-set-key}] \code{\$(store-key <key>)} and \code{store-set-key <key> <value>}.
-	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}] the built-in commands \code{copy}, \code{delete} and \code{delete-tree}.
+	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree} and \code{sync-tree}.
 	\item[\code{\$(command args)}] \code{\$(output command args)}.
 	\item[\code{scbi-rewrite-vcs}, \code{scbi-rewrite-archive}, \code{proxy-<name>}, \code{module-final-step}, a redefinition of \code{define-var}] the functions \code{rewrite-vcs}, \code{rewrite-archive}, \code{proxy}, \code{module-final-step} and \code{define-var} of the environment file (\seeref{env-files}).
 	\item[\code{call-variant-hooks}] no equivalent: the hooks of the variants are selected by the qualifiers (\seeref{yaml-plugin}).

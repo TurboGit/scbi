@@ -320,6 +320,89 @@ def test_copy_only_in_the_sandbox(tmp_path):
     assert status == 1 and "SCBI_BDIR" in out and not (sandbox / "c.h").exists()
 
 
+def test_copy_into_the_prefix_itself(tmp_path):
+    """The install prefix (or the sandbox) itself is a destination."""
+    sandbox, prefix = tmp_path / "bdir", tmp_path / "opt"
+    (sandbox / "lib").mkdir(parents=True)
+    (sandbox / "lib" / "l.so").write_text("l")
+    prefix.mkdir()
+    env = {"SCBI_BDIR": str(sandbox), "SCBI_PREFIX": str(prefix)}
+    assert run(sandbox, f"copy lib {prefix}", env=env)[0] == 0 and (prefix / "lib" / "l.so").is_file()
+    assert run(sandbox, f"copy {prefix}/lib copied", env=env)[0] == 0 and (sandbox / "copied" / "l.so").is_file()
+
+
+def test_sync_tree(tmp_path):
+    sb = {"SCBI_BDIR": str(tmp_path)}
+    (tmp_path / "src" / "sub").mkdir(parents=True)
+    (tmp_path / "src" / "sub" / "f").write_text("f")
+    (tmp_path / "src" / "a.c").write_text("a")
+    (tmp_path / "src" / ".git").mkdir()
+    (tmp_path / "src" / "lnk").symlink_to("a.c")
+    (tmp_path / "install" / "old").mkdir(parents=True)
+    (tmp_path / "install" / "keep.o").write_text("k")
+    text = """
+sync-tree --delete --exclude=.git --exclude=*.o src/. install
+sync-tree src copy
+sync-tree src/* flat
+"""
+    status, out, _ = run(tmp_path, text, env=sb)
+    assert (status, out) == (0, "")
+    #  the contents of src/., the others deleted (not the excluded ones)
+    assert sorted(p.name for p in (tmp_path / "install").iterdir()) == ["a.c", "keep.o", "lnk", "sub"]
+    assert os.readlink(tmp_path / "install" / "lnk") == "a.c"
+    #  without the trailing /: the directory itself
+    assert (tmp_path / "copy" / "src" / "sub" / "f").read_text() == "f"
+    #  several sources (a glob pattern)
+    assert sorted(p.name for p in (tmp_path / "flat").iterdir()) == ["a.c", "lnk", "sub"]
+    #  only what changed: a file of the destination not replaced when the
+    #  same (size, time)
+    ino = os.stat(tmp_path / "install" / "a.c").st_ino
+    assert run(tmp_path, "sync-tree src/. install", env=sb)[0] == 0
+    assert os.stat(tmp_path / "install" / "a.c").st_ino == ino
+
+
+def test_sync_tree_only_in_the_sandbox(tmp_path):
+    sandbox, prefix = tmp_path / "bdir", tmp_path / "opt"
+    (sandbox / "src").mkdir(parents=True)
+    (sandbox / "src" / "f").write_text("f")
+    prefix.mkdir()
+    (tmp_path / "secret").mkdir()
+    (sandbox / "lnk").symlink_to(tmp_path / "secret")
+    env = {"SCBI_BDIR": str(sandbox), "SCBI_PREFIX": str(prefix)}
+    #  to the prefix (itself) and from it: fine
+    assert run(sandbox, f"sync-tree src/. {prefix}", env=env)[0] == 0 and (prefix / "f").is_file()
+    assert run(sandbox, f"sync-tree {prefix}/. back", env=env)[0] == 0 and (sandbox / "back" / "f").is_file()
+    #  outside (directly, through .. or a link): refused, the hook stops
+    for text in (f"sync-tree src {tmp_path}/out", "sync-tree src ../out", f"sync-tree {tmp_path}/secret s",
+                 "sync-tree lnk/. s", "sync-tree src lnk"):
+        status, out, _ = run(sandbox, text + "\necho never", env=env)
+        assert status == 1 and "not in the sandbox" in out and "nothing synchronized" in out
+        assert "never" not in out
+    assert not (tmp_path / "out").exists() and not (sandbox / "s").exists()
+    assert not (tmp_path / "secret" / "f").exists()
+    #  --delete on the sandbox or the prefix itself: refused
+    for dest in (str(sandbox), str(prefix)):
+        status, out, _ = run(sandbox, f"sync-tree --delete src/. {dest}", env=env)
+        assert status == 1 and "itself" in out
+    assert (prefix / "f").is_file()
+    #  no sandbox
+    status, out, _ = run(sandbox, "sync-tree src s")
+    assert status == 1 and "SCBI_BDIR" in out
+
+
+@pytest.mark.parametrize("text, message", [
+    ("sync-tree -a src out", "sync-tree: unknown option: -a (--delete, --exclude=PATTERN)"),
+    ("sync-tree src", "sync-tree: missing destination"),
+    ("sync-tree --delete src src2 out", "sync-tree: --delete with one source only"),
+    ("sync-tree nothere out", "sync-tree: cannot stat 'nothere': No such file or directory"),
+])
+def test_sync_tree_errors(tmp_path, text, message):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src2").mkdir()
+    status, out, _ = run(tmp_path, text, env={"SCBI_BDIR": str(tmp_path)})
+    assert status == 1 and out.rstrip("\n").endswith(message)
+
+
 def test_copy_from_the_plugins_directory(tmp_path):
     sandbox = tmp_path / "bdir"
     plugins = tmp_path / "scripts.d"
