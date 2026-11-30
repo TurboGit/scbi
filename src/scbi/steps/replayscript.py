@@ -20,6 +20,7 @@ import re
 import shlex
 
 from scbi.hooks import cmdlang
+from scbi.hooks.builtins import TIMESTAMP_FORMAT
 from scbi.hooks.cmdlang import FUNCTIONS, AndOr, Assign, For, If, Pipeline, Simple, State, Word, Write
 from scbi.hooks.evaluate import GuardContext
 from scbi.hooks.expand import ExpandError, _split_if, expand
@@ -407,6 +408,12 @@ class _Translator:
             raise ScriptError(f"unknown function $({name} ...)")
         if name in ("all-modules", "hook-output"):
             raise ScriptError(f"{name} is not available in a replay")
+        if name == "timestamp":
+            #  the time when the replay runs (not when it is written)
+            if not rest.strip():
+                return f'"$(date {q("+" + TIMESTAMP_FORMAT)})"'
+            return ('"$(_f="$(echo ' + self.words_of(rest) + ')"; _f=${_f#+}; '
+                    f'date "+${{_f:-{TIMESTAMP_FORMAT}}}")"')
         if not self.uses_dynamic(inner) and name not in ("output", "output-words", "status"):
             value = self.static_function(name, inner)
             if isinstance(value, list):
@@ -598,7 +605,7 @@ class _Translator:
                 self.lists.discard(name)
             elif first == "if":
                 lines += self.assign_if(name, rest, ind)
-            elif not self.uses_dynamic(rest) and first not in ("all-modules", "hook-output"):
+            elif not self.uses_dynamic(rest) and first not in ("all-modules", "hook-output", "timestamp"):
                 value = self.static_function(first, s.text.strip())
                 if isinstance(value, list):
                     lines.append(f"{name}=(" + " ".join(q(v) for v in value) + ")")

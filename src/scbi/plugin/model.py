@@ -124,6 +124,7 @@ BUILTINS = (
     "module-dir",
     "uppercase",
     "lowercase",
+    "timestamp",
     "if",
 )
 

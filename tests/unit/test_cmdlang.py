@@ -1,6 +1,7 @@
 """The command language of command hooks (scbi.hooks.cmdlang)."""
 
 import os
+import re
 import shutil
 import stat
 from pathlib import Path
@@ -255,6 +256,20 @@ echo -DX=$(if $BT == Debug then yes) $(uppercase $L)
 """
     status, out, _ = run(tmp_path, text)
     assert (status, out) == (0, "ON OFF DEFAULT abc\n-DX=yes ABC\n")
+
+
+def test_timestamp(tmp_path):
+    text = """
+T = timestamp
+Y = timestamp %Y
+echo $T
+echo $Y $(timestamp +%Y) $(timestamp '%m %d')
+"""
+    status, out, _ = run(tmp_path, text)
+    lines = out.splitlines()
+    assert status == 0 and re.fullmatch(r"\d{4}/\d\d/\d\d \d\d:\d\d:\d\d", lines[0])
+    year = lines[0][:4]
+    assert re.fullmatch(rf"{year} {year} \d\d \d\d", lines[1])
 
 
 def test_if_assign_syntax_error():

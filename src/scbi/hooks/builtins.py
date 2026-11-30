@@ -5,7 +5,7 @@ get-version, get-build-type, is-enabled, last-modified-directory,
 get-os-inc-dir, and of the commands basename and ls. Each returns the
 standard output of the Bash version (without the trailing newline, as a
 command substitution would). Also the string functions uppercase and
-lowercase; ``$(if <condition> then A [else B])`` is evaluated by
+lowercase, timestamp; ``$(if <condition> then A [else B])`` is evaluated by
 scbi.hooks.expand.
 
 Arguments are given after expansion (including pathname expansion of
@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from scbi.bashcompat import GLOB_CHARS, glob_in, words
@@ -246,6 +247,19 @@ def replace(ctx: HookContext, *args: str) -> str:
     return value.translate({ord(a): b for a, b in zip(chars1, chars2)})
 
 
+#  The default format of timestamp, the one of the messages of the driver
+TIMESTAMP_FORMAT = "%Y/%m/%d %H:%M:%S"
+
+
+def timestamp(ctx: HookContext, *args: str) -> str:
+    """``timestamp [FORMAT]``: the current local time in the strftime
+    format (the words joined with a space; a leading ``+`` is ignored, as
+    for ``date +FORMAT``), default ``YYYY/MM/DD HH:MM:SS``."""
+    fmt = " ".join(args)
+    fmt = fmt[1:] if fmt.startswith("+") else fmt
+    return time.strftime(fmt or TIMESTAMP_FORMAT, time.localtime())
+
+
 def basename(ctx: HookContext, *args: str) -> str:
     """The basename command (one name, optionally a suffix)."""
     if not args or len(args) > 2:
@@ -318,6 +332,8 @@ def call(ctx: HookContext, name: str, args: list[str]) -> str:
         return module_dir(ctx, *args[:2])
     if name == "replace":
         return replace(ctx, *args)
+    if name == "timestamp":
+        return timestamp(ctx, *args)
     if name == "uppercase":
         return " ".join(args).upper()
     if name == "lowercase":

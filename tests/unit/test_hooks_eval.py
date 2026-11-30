@@ -2,6 +2,7 @@
 with the execution of the original Bash hooks by the Bash runtime."""
 
 import os
+import re
 import time
 from functools import cache
 from pathlib import Path
@@ -119,6 +120,8 @@ def test_string_functions_and_if(tmp_path):
     e = Environment(ShellVars({"SCBI_CMAKE_BUILD_TYPE": "Debug"}))
     c = ctx(tmp_path, params={"VARIANT": "mpi"}, env=e)
     assert expand("$(uppercase $VARIANT)-$(lowercase ABC Def)", c) == "MPI-abc def"
+    assert re.fullmatch(r"v\d{4}/\d\d/\d\d \d\d:\d\d:\d\d", expand("v$(timestamp)", c))
+    assert re.fullmatch(r"\d{4}-\d\d \d{4}", expand("$(timestamp %Y-%m) $(timestamp +%Y)", c))
     assert expand("-DA=$(if build-type(CMAKE,Release) == Debug then ON else OFF)", c) == "-DA=ON"
     assert expand("-DA=$(if build-type(CMAKE,Release) != Debug then ON else OFF)", c) == "-DA=OFF"
     #  else is optional, the values are words (quotes removed, expanded)

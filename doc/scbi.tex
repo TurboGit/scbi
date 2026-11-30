@@ -1229,6 +1229,12 @@ spaces, e.g. \code{cmake \$(config-options) ../src}.
 	blanks is quoted.
 	\item[first-line <value>] \emph{(commands)} The first line of the
 	value.
+	\item[timestamp {[<format>]}] \index{timestamp}The current local time,
+	\code{YYYY/MM/DD HH:MM:SS} by default (as in the messages of the
+	driver), or in the given format, the one of \code{strftime} and of
+	\code{date} (a leading \code{+} is ignored): \code{\$(timestamp
+	\%Y\%m\%d)} gives \code{20261130}. Several words are joined with a
+	space.
 	\item[if <condition> then <words> {[else <words>]}] \index{if (in values)}
 	The words after \code{then} when the condition (\seeref{yaml-conditions})
 	is true, else the words after \code{else} (nothing without \code{else}).

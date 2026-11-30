@@ -57,6 +57,8 @@ BODIES = [
     "check-versions 1.10 '>' 1.9 && echo newer",
     "if version(m) >= 1.0:\n    echo v\nif ref == 1.2:\n    echo ref",
     "echo $(uppercase $VARIANT) $(basename /a/b/c)",
+    #  the time when the script runs: the year, the default format
+    "T = timestamp %Y\necho $T $(timestamp +%Y)\nF = %Y-x\necho $(timestamp $F)\nD = timestamp\necho ${D//[0-9]/N}",
     "X = output echo plugin-var/x/y\necho ${X#$V/} ${X/$V/@}",
     "L = a 1 b 2 c\nfor N W in $L:\n    echo $N=$W",
     "log 1 step $V\nlog 2 50% done \\n\nlog 0 x 2> /dev/null || echo bad\nlog 1 a > f\ncat f",
