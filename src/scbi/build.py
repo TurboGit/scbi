@@ -411,9 +411,16 @@ class Builder:
             #  install at a time in a parallel build
             lock = (parallel.file_lock(f"{bdir}/.install.lock") if self.worker
                     else contextlib.nullcontext())
+            #  rsync -a --force install/. <idir>/. in Python (scbi.fsync),
+            #  run with sudo when needed
+            from scbi import fsync
+
             with lock, open(log, "a") as f:
-                rc = subprocess.run([*sudo, "rsync", "-a", "--force", f"{tvdir}/install/.", f"{idir}/."],
-                                    stdout=f, stderr=f).returncode
+                if sudo:
+                    rc = subprocess.run([*sudo, *fsync.command(f"{tvdir}/install/.", f"{idir}/.", force=True)],
+                                        stdout=f, stderr=f).returncode
+                else:
+                    rc = fsync.sync(f"{tvdir}/install/.", f"{idir}/.", force=True, out=f.write)
             return rc == 0, idir
         return True, idir
 

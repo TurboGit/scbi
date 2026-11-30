@@ -62,6 +62,10 @@ XEOF''')
 1
 0
 """)
+    # the uploader started in the background takes the entry (else --push
+    # below would write it itself, the uploader having nothing left)
+    t.runs('for i in $(seq 100); do [[ -n $(ls $ROOTDIR/.root/a/.binstore-spool/inflight 2>/dev/null) ]] && break; '
+           'sleep 0.1; done')
     t.runs('./scbi binary-store -e as --build-dir=$ROOTDIR/.root/a --pending')
     t.grep('^bsmod .* \\(queued\\|being written\\): cpa://')
 

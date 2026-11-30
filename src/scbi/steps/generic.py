@@ -142,12 +142,24 @@ class Generic:
         return os.path.relpath(os.path.realpath(path), os.path.realpath(base))
 
     def sync_dir(self, src: str, dst: str, *opts: str) -> int:
-        """``sync-dir FROM TO [OPTS]``: rsync with hard links to FROM."""
+        """``sync-dir FROM TO [OPTS]``: rsync -a with hard links to FROM
+        (--link-dest), in Python (scbi.fsync); OPTS: --delete,
+        --exclude=PATTERN."""
+        from scbi import fsync
+        from scbi.getopt import getopt
+
         relto = self.realpath_relative(src, dst)
-        if relto is None:
-            relto = ""
-        return self.cmd(["rsync", "-a", "--exclude=.git", "--exclude=.gitignore", "--exclude=.svn",
-                         f"--link-dest={relto}", *words(" ".join(opts)), src, dst])
+        parsed, _ = getopt(words(" ".join(opts)), "", "delete,exclude:", unquoted=False)
+        excludes = [".git", ".gitignore", ".svn"]
+        delete = False
+        for i, a in enumerate(parsed):
+            if a == "--":
+                break
+            if a == "--delete":
+                delete = True
+            elif a == "--exclude":
+                excludes.append(parsed[i + 1])
+        return fsync.sync(src, dst, delete=delete, excludes=excludes, link_dest=relto or None, out=self.say)
 
     def cached(self) -> bool:
         return self.b.fn_exists(f"{self.module}-cached")

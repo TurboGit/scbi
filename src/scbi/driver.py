@@ -192,7 +192,7 @@ class Driver:
         s("SCBI_BINARY", os.path.realpath(self.argv0), export=True)
         s("SCBI_IS_WINDOWS", "no", export=True)
         s("SCBI_OS_MODULE", "")
-        missing = [t for t in ("rsync", "sed", "diff") if not self.which(t)]
+        missing = [t for t in ("sed", "diff") if not self.which(t)]
         uname = " ".join(os.uname())
         if re.search("Cygwin", uname):
             s("SCBI_IS_WINDOWS", "yes", export=True)
