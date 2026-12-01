@@ -27,7 +27,11 @@ The files used are found in:
 - with --check-deps:trace, the files opened and the programs run by the
   commands of the steps (config, build, install, tests), recorded with
   strace: complete (tools, pkg-config files, data, Python imports), but
-  slower.
+  slower;
+- with --check-deps:isolate and trace, the files looked for in vain
+  (ENOENT) because the isolation hides them (scbi.isolate): a file of a
+  module which is not a dependency, or a file of the global install
+  directories installed by no module of the sandbox (stale).
 
 A heuristic: only the files installed by modules of the sandbox count; a
 module with no evidence at all (no dependency file, no ELF file, no Python
@@ -62,6 +66,17 @@ _PY_SKIP = {"build", "dist", "__pycache__", "node_modules", "venv", ".venv", ".t
 TRACED_STEPS = ("config", "build", "install", "tests")
 _TRACE_CALLS = "open,openat,openat2,execve,execveat"
 _TRACE_LINE = re.compile(r'^(open|openat|openat2|execve|execveat)\((?:AT_FDCWD, |\d+, )?"((?:[^"\\]|\\.)*)"')
+#  the result of a call (a trace without -z: --check-deps:isolate)
+_TRACE_RESULT = re.compile(r"\) += (-?\d+|\?)(?: (E[A-Z0-9]+)(?: \([^)]*\))?)?(?: <[^>]*>)?\s*$")
+#  the --check-deps modes
+MODES = ("yes", "error", "trace", "isolate")
+
+
+def modes(driver) -> set[str]:
+    """The modes of --check-deps (DO_CHECK_DEPS: yes, error, trace,
+    isolate, several separated by commas or blanks); empty: no check."""
+    value = (driver.get("DO_CHECK_DEPS") or "").replace(",", " ")
+    return {m for m in value.split() if m in MODES}
 
 
 def _tool(driver, *names: str) -> str | None:
@@ -397,10 +412,11 @@ def trace_dir(tvdir: str) -> str:
     return os.path.join(tvdir, "logs", "trace")
 
 
-def start_trace(builder, tvdir: str, keep: bool = False) -> bool:
+def start_trace(builder, tvdir: str, keep: bool = False, failed: bool = False) -> bool:
     """--check-deps:trace: the commands of the steps run under strace
     (scbi.hooks.cmdlang.EXEC_WRAPPER), the trace of a previous build
-    removed unless ``keep``; False without strace."""
+    removed unless ``keep``; ``failed``: the failed calls recorded too
+    (isolation); False without strace."""
     from scbi.hooks import cmdlang
 
     strace = _tool(builder.d, "strace")
@@ -410,8 +426,8 @@ def start_trace(builder, tvdir: str, keep: bool = False) -> bool:
     if not keep:
         shutil.rmtree(tdir, ignore_errors=True)
     os.makedirs(tdir, exist_ok=True)
-    prefix = [strace, "-f", "-ff", "-qq", "-z", "-s", "4096", "-e", f"trace={_TRACE_CALLS}",
-              "-o", os.path.join(tdir, "t"), "--"]
+    prefix = [strace, "-f", "-ff", "-qq", *([] if failed else ["-z"]), "-s", "4096",
+              "-e", f"trace={_TRACE_CALLS}", "-o", os.path.join(tdir, "t"), "--"]
 
     def wrapper(argv: list[str], exe: str) -> tuple[list[str], str]:
         return [*prefix, exe, *argv[1:]], strace
@@ -426,37 +442,54 @@ def stop_trace() -> None:
     cmdlang.EXEC_WRAPPER = None
 
 
-def traced_files(tvdir: str) -> tuple[list[str], bool]:
-    """The absolute paths opened or run successfully by the traced
-    commands, and whether the steps were traced (even when no command
-    ran: nothing is used then)."""
+def _traced(tvdir: str) -> tuple[list[str], list[str], bool]:
+    """(paths opened or run successfully, paths not found: ENOENT,
+    traced) by the traced commands."""
     tdir = trace_dir(tvdir)
     try:
         names = os.listdir(tdir)
     except OSError:
-        return [], False
-    out: list[str] = []
+        return [], [], False
+    ok: list[str] = []
+    missing: list[str] = []
     for name in names:
         try:
             with open(os.path.join(tdir, name), errors="surrogateescape") as f:
                 for line in f:
                     m = _TRACE_LINE.match(line)
-                    if m and m.group(2).startswith("/"):
-                        out.append(m.group(2))
+                    if not (m and m.group(2).startswith("/")):
+                        continue
+                    r = _TRACE_RESULT.search(line, m.end())
+                    #  no result (an exec replacing the process...): done
+                    if r is None or not r.group(1).startswith("-"):
+                        ok.append(m.group(2))
+                    elif r.group(2) == "ENOENT":
+                        missing.append(m.group(2))
         except OSError:
             pass
-    return out, True
+    return ok, missing, True
+
+
+def traced_files(tvdir: str) -> tuple[list[str], bool]:
+    """The absolute paths opened or run successfully by the traced
+    commands, and whether the steps were traced (even when no command
+    ran: nothing is used then)."""
+    ok, _missing, traced = _traced(tvdir)
+    return ok, traced
 
 
 # ------------------------------------------------------------------ check
 
 
-def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir: str) -> int:
+def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir: str,
+          failed: bool = False) -> int:
     """Reports the undeclared and the unused dependencies of the module
     just built; returns 1 when undeclared ones are found and
-    --check-deps:error is set."""
+    --check-deps:error is set. ``failed``: the build failed (isolated):
+    only the files hidden by the isolation which it looked for."""
     d = builder.d
-    mode = d.get("DO_CHECK_DEPS")
+    flags = modes(d)
+    error = "error" in flags
     allowed = allowed_modules(builder, formodule, modref)
     owners = Owners(d)
     #  module -> what of it is used (undeclared), modules used at all
@@ -464,10 +497,11 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
     used: set[str] = set()
     evidence = False
 
-    def seen(owned: set[str], what: str, report: bool = True) -> None:
+    def seen(owned: set[str], what: str, report: bool = True, record: bool = True) -> None:
         if not owned:
             return
-        used.update(owned)
+        if record:
+            used.update(owned)
         if not report or owned & allowed:
             return
         for m in sorted(owned):
@@ -481,12 +515,34 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
         paths += files
         evidence |= found
     traced = False
-    if mode == "trace":
-        files, traced = traced_files(tvdir)
+    missing: list[str] = []
+    if "trace" in flags:
+        files, missing, traced = _traced(tvdir)
         paths += files
         evidence |= traced
+    if failed:
+        paths = []
     for path in sorted(set(paths)):
         seen(owners.owners(path), _short(d, path))
+
+    #  isolated: the files looked for in vain, hidden by the isolation
+    stale: list[str] = []
+    if "isolate" in flags:
+        from scbi.isolate import global_installs
+
+        idirs = {d.get("SCBI_PREFIX")} | {idir for _tree, idir in global_installs(d).values()}
+        idirs = {os.path.realpath(i) for i in idirs if i}
+        for path in sorted(set(missing)):
+            if not os.path.exists(path):
+                continue
+            owned = owners.owners(path)
+            if owned:
+                seen(owned, _short(d, path) + " (hidden)", record=False)
+            elif os.path.isfile(path) and any(os.path.realpath(path).startswith(i + "/") for i in idirs):
+                stale.append(_short(d, path))
+
+    if failed:
+        return _report(builder, module, undeclared, stale, error)
 
     needed, found = needed_libraries(d, os.path.join(tvdir, "install"))
     evidence |= found
@@ -507,12 +563,7 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
         for name in sorted(optional):
             seen(owners.python.get(name, set()), f"import {name}", report=False)
 
-    error = mode == "error"
-    log = builder.elog if error else builder.ilog
-    for m in sorted(undeclared):
-        files = undeclared[m]
-        shown = ", ".join(files[:_SHOWN]) + (f" (+{len(files) - _SHOWN} more)" if len(files) > _SHOWN else "")
-        log(module, *words(f"{'error' if error else 'warning'}: uses {m}, not a dependency:"), shown)
+    _report(builder, module, undeclared, stale, error)
 
     if evidence:
         for dmodule in direct_depends(builder, module, variant):
@@ -528,6 +579,24 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
                 continue
             builder.ilog(module, *words(f"note: {name} may not be needed: none of its files used"))
 
+    return 1 if undeclared and error else 0
+
+
+def _shown(files: list[str]) -> str:
+    return ", ".join(files[:_SHOWN]) + (f" (+{len(files) - _SHOWN} more)" if len(files) > _SHOWN else "")
+
+
+def _report(builder, module: str, undeclared: dict[str, list[str]], stale: list[str], error: bool) -> int:
+    """The undeclared dependencies (an error with ``error``) and the stale
+    files of the global install directories (a warning); 1 when an error
+    is reported."""
+    log = builder.elog if error else builder.ilog
+    for m in sorted(undeclared):
+        log(module, *words(f"{'error' if error else 'warning'}: uses {m}, not a dependency:"),
+            _shown(undeclared[m]))
+    if stale:
+        builder.ilog(module, *words("warning: uses files installed by no module of the sandbox (hidden):"),
+                     _shown(stale))
     return 1 if undeclared and error else 0
 
 

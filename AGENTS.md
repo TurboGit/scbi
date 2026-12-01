@@ -40,7 +40,7 @@ install: make install
 - Hooks: `vcs`, `archive`, `patches`, `depends`, `build-depends`,
   `tests-depends`, `env`, `build-env`, `tests-env`, `external-env`,
   `setup`, `out-of-tree`, `config`, `config-options`, `build`, `install`,
-  `wrapup`, `prefix`, `tests`, `run`, `version`, `license`,
+  `wrapup`, `prefix`, `tests`, `run`, `version`, `license`, `isolate`,
   `pre-<step>`/`post-<step>`;
   meta-modules use `modules`, `aggregate`, `propagate-version`, `plan`.
   A hook value is its body or a mapping of qualifiers (`_`, `common`,
@@ -148,7 +148,8 @@ YAML environment files only (start-up settings in `src/scbi/setup.py`).
   `module-final-step` in the command language, the final step context
   `steps/final.py`); Bash ones are converted with
   `python3 -m scbi.envconvert`.
-- The module environment is `steps/modenv.py`, the OS packages and auto
+- The module environment is `steps/modenv.py`, `--check-deps`
+  `depcheck.py` (its bwrap isolation `isolate.py`), the OS packages and auto
   variants `ospkg.py`, `--standalone` `standalone.py`, `scbi shell`
   `tools/shell.py` (spawns the user's `$SHELL`). Bash runs only in the
   migration tools (`scbi.convert`, `scbi.envconvert`, `plugin/legacy.py`,

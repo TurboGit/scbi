@@ -24,7 +24,7 @@ ALL_HOOKS = (
     "out-of-tree", "modules", "aggregate", "propagate-version", "build-depends",
     "tests-depends", "depends", "external-env", "build-env", "tests-env", "env",
     "setup", "config-options", "config", "build", "install", "wrapup", "prefix",
-    "tests", "run", "license",
+    "tests", "run", "license", "isolate",
 )
 
 #  Kinds
@@ -81,6 +81,9 @@ _SPECS = [
     HookSpec("run", COMMAND, cumulative=True),
     #  license: the SPDX license expression of the module (SBOM)
     HookSpec("license", VALUE, ()),
+    #  isolate: paths bound in the namespace of --check-deps:isolate, or
+    #  none (not isolated)
+    HookSpec("isolate", VALUE, cumulative=True),
 ]
 
 HOOKS: dict[str, HookSpec] = {s.name: s for s in _SPECS}
@@ -123,6 +126,8 @@ DESCRIPTIONS = {
     "tests": "Runs the testsuite of the module (--tests).",
     "run": "The command line run by scbi shell --run without argument.",
     "license": "The license of the module, an SPDX expression (MIT, GPL-2.0-or-later...): scbi show --sbom.",
+    "isolate": "--check-deps:isolate: the paths outside the sandbox used by the build, bound read-write in"
+               " its namespace, or none: not isolated.",
     "plugin": "The name of the plug-in (optional): it must match the file name.",
     "inherit": "Plug-ins whose hooks are inherited: from, hooks, custom-hooks, variants, name.",
     "with-variants": "Variants using OS packages, with no build step: {<variant>: {packages: [...], env: [...]}}.",
@@ -163,7 +168,7 @@ _ORDER = (
     "env", "build-env", "tests-env", "external-env",
     "setup", "out-of-tree", "only-explicit-build", "config-options",
     "config", "build", "install", "wrapup", "tests",
-    "run", "version", "prefix",
+    "run", "version", "prefix", "isolate",
 )
 
 

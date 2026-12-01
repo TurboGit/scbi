@@ -354,6 +354,8 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 		\item[no] no progress (also with \ddash{}quiet).
 	\end{description}
 
+	\item[SCBI\_ISOLATE\_PATHS] With \ddash{}check-deps:isolate, paths (separated by colons) bound read-write in the namespace of all the modules, as the \code{isolate} hook (\seeref{hook-isolate}): a compiler cache, for example.
+
 	\item[SCBI\_PREFIX] The global install directory: after being installed in the sandbox, each module is copied into it. \\Default is \file{\$SCBI\_BDIR/install}. A module can disable the global installation (\seeref{global-install}).
 
 	\item[SCBI\_GIT\_REPO] The directory of the user's Git checkouts. \\ Default is \file{\$SCBI\_ROOT/repositories/git}.
@@ -816,7 +818,7 @@ The following options are supported:
 
 	\item[-j | \ddash{}jobs=<n>] The number of parallel jobs, sets \code{SCBI\_JOBS} (\seeref{njobs}).
 
-	\item[\ddash{}check-deps{[}:error|:trace{]}] \index{check-deps}\label{check-deps}Checks the dependencies of the modules built: after the build of a module, the files its build used are compared with the files installed by the modules of the sandbox (in their install directory in the sandbox or in their global install directory).
+	\item[\ddash{}check-deps{[}:error|:trace|:isolate{]}] \index{check-deps}\label{check-deps}Checks the dependencies of the modules built: after the build of a module, the files its build used are compared with the files installed by the modules of the sandbox (in their install directory in the sandbox or in their global install directory).
 	\begin{itemize}
 		\item \emph{Undeclared dependencies}: a file of a module which is neither the module itself nor one of its dependencies (direct or not: \code{depends}, \code{build-depends}, \code{tests-depends}, the modules of the meta-modules) is reported, as a warning or, with \code{error}, as an error failing the build. Such a dependency only works because the module happens to be installed, and breaks on another machine or in another build order.
 		\item \emph{Unused dependencies}: a direct dependency (\code{depends}, \code{build-depends}) none of whose files is used, nor the files of its own dependencies, is reported as possibly not needed (a note, never an error). Without \code{trace}, a dependency installing no headers nor libraries, or adding to \code{PATH} in its \code{env} hook, is a tool (its use is not recorded): it is not reported; a module with nothing recorded (no dependency file, ELF file nor Python file) is not checked.
@@ -828,7 +830,22 @@ The following options are supported:
 		\item for a Python module (a \file{pyproject.toml}, \file{setup.py} or \file{setup.cfg} in its sources or build directory), the modules imported by its Python files, found in the \file{site-packages} (or \file{dist-packages}) directories of the other modules; an import in a \code{try} block is optional: it counts as a use, it is never reported as undeclared;
 		\item with \code{trace}, the files opened and the programs run by the commands of the \code{config}, \code{build}, \code{install} and \code{tests} steps, recorded with \code{strace} in \file{logs/trace} of the module: everything is seen (tools found in \code{PATH}, \file{.pc} files, data, Python imports...), at the price of a slower build. Without \code{strace}, a warning is displayed and the other sources are used.
 	\end{itemize}
-	This is a heuristic: only the files installed by modules of the sandbox are taken into account. It never changes the build. The ini key \code{check-deps} (\code{yes}, \code{error} or \code{trace}) sets it too.
+	This is a heuristic: only the files installed by modules of the sandbox are taken into account. Without \code{isolate} it never changes the build.
+
+	The modes combine: \ddash{}check-deps:isolate \ddash{}check-deps:trace isolates the build and traces it. The ini key \code{check-deps} (\code{yes}, \code{error}, \code{trace}, \code{isolate}, several separated by commas) sets it too.
+
+	\index{isolation}\label{check-deps-isolate}With \code{isolate}, the commands of the \code{config}, \code{build}, \code{install} and \code{tests} steps (their \code{pre-} and \code{post-} hooks included) run with \code{bwrap} (bubblewrap) in a namespace holding only the declared dependencies: an undeclared dependency is not there, whatever the evidence. The file system is the one of the machine, read-only, except:
+	\begin{itemize}
+		\item hidden (empty, read-only: a write there fails): the sandbox \file{\$SCBI\_BDIR}, the global installation directory \file{\$SCBI\_PREFIX} and the ones of the \code{prefix} hooks of the modules of the sandbox, \file{/usr/local}, \file{/opt};
+		\item private (empty, writable, discarded after the command): \file{\$HOME} (the caches of the tools), \file{/tmp}, \file{/var/tmp}, \file{\$TMPDIR};
+		\item the directory of the module in the sandbox (its sources, build and install trees, logs): read-write;
+		\item the directories in the sandbox of its dependencies (direct or not, as above: \code{\$(module-dir <module> build)} works): read-only;
+		\item each global installation directory: a read-only view holding only the installations of the dependencies, at the same path (\file{\$SCBI\_PREFIX/bin} in \code{PATH}, the libraries of a cross build in \file{\$SCBI\_PREFIX/\$TARGET}... still work);
+		\item the paths of the \code{isolate} hook of the module (\seeref{hook-isolate}) and of \code{\$SCBI\_ISOLATE\_PATHS}: read-write.
+	\end{itemize}
+	It finds what the other checks cannot: a file installed by no module (left in the global installation directory, \file{\textasciitilde/.local}, \file{/usr/local}...), a use leaving no dependency file nor ELF entry (\code{dlopen}, data, \file{.pc} and CMake files, tools), a write outside the sandbox. The build fails, or does without what is hidden: an optional feature found by the configuration from an undeclared module is disabled, as on a clean machine, and not reported. With \code{trace}, the failed calls are traced too, and the files looked for in vain because the isolation hides them are reported: the ones of a module which is not a dependency (as above, marked \code{(hidden)}), the ones of a global installation directory installed by no module of the sandbox (a warning); also when the build fails. The namespace is written in \file{logs/isolate} of the module.
+
+	Only the external commands are isolated: the built-in commands of the command language (\code{copy}, \code{write}...) and the redirections are done by the driver. The global installation, the binary stores and the final step are outside. A developer's checkout (\code{dev}) is built without isolation. It needs Linux, \code{bwrap} 0.8 or later (read-only overlays) and unprivileged user namespaces (a container may forbid them); otherwise a warning is displayed and the module is built without isolation.
 
 	\item[\ddash{}parallel{[}=<k>{]}] \index{parallel build}Builds up to \code{k} modules at the same time (default 2), each by a process of the driver; needs \ddash{}deps (\seeref{parallel}). The ini key \code{parallel} (\code{yes} or a number) sets it too.
 
@@ -864,7 +881,7 @@ The following keys are supported in the ini files:
 	\item \code{setup}, \code{config}, \code{build}, \code{install}, \code{wrapup}, \code{color}, \code{quiet}, \code{force}, \code{update}, \code{purge}, \code{archive}, \code{stat}: the options of the same name (\code{yes} or \code{no}, or the value of the option; \code{update = prefetch} for \ddash{}update:prefetch);
 	\item \code{safe}, \code{tar}, \code{no-patch}, \code{clear-cache}: the options of the same name when set to \code{yes};
 	\item \code{deps}: \code{yes} for \ddash{}deps;
-	\item \code{check-deps}: \code{yes}, \code{error} or \code{trace}, as \ddash{}check-deps;
+	\item \code{check-deps}: \code{yes}, \code{error}, \code{trace} or \code{isolate} (several separated by commas), as \ddash{}check-deps;
 	\item \code{parallel}: \code{yes} or the number of modules, as \ddash{}parallel;
 	\item \code{binary-store}: \code{yes} (as \ddash{}binary-store: the binary stores used), \code{pull} or \code{no} (as \ddash{}binary-store:pull and \ddash{}binary-store:no);
 	\item \code{modules}: the modules to build, as on the command line;
@@ -2074,6 +2091,19 @@ build-runtime: make -C gcc -j$SCBI_JOBS gnatlib
 	Example:
 	\begin{lstlisting}[language={yaml}]
 license: LGPL-2.1-or-later
+\end{lstlisting}
+
+	\item[isolate {[}common|<variant>{]}] \index{hook!isolate}\label{hook-isolate}With \ddash{}check-deps:isolate (\seeref{check-deps-isolate}): the paths outside the sandbox used by the commands of the steps of the module (a cache, a directory written by its installation...), bound read-write in its namespace (created when missing); or \code{none}: the module is built without isolation. It is not part of the build id.
+
+	\begin{description}[font=\textit,style=standard]
+		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
+		\item[return] \tabto{2cm} the paths, or \code{none}
+	\end{description}
+
+	Example:
+	\begin{lstlisting}[language={yaml}]
+isolate:
+  - $HOME/opt/gwiad
 \end{lstlisting}
 
 \end{description}

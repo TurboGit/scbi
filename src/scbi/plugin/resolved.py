@@ -166,6 +166,9 @@ def resolved_md5(driver, module: str, variant: str, kind: str, ref: str) -> str:
         #  archives (checked; the archive itself is in the build id)
         pdef.hooks.pop(HookKey("license"), None)
         pdef.hooks.pop(HookKey("archive-sha256"), None)
+        #  nor the paths of --check-deps:isolate (a check)
+        for key in [k for k in pdef.hooks if k.hook == "isolate"]:
+            del pdef.hooks[key]
         #  the order of the variables and functions of the file has no
         #  meaning (the hooks are already in the canonical order): moving
         #  them must not change the build id

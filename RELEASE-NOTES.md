@@ -259,7 +259,15 @@ command language.
   its Python files) installed by a module of the sandbox which is not one
   of its dependencies, and the dependencies none of whose files is used;
   `:trace` records everything the steps open or run with `strace`
-  (tools, data, Python imports).
+  (tools, data, Python imports). `:isolate` runs the commands of the
+  steps in a `bwrap` namespace holding only the declared dependencies
+  (the sandbox, the global install directories, `$HOME`, `/usr/local`
+  and `/opt` hidden; the global install directories replaced by a
+  read-only view of the installations of the dependencies): an
+  undeclared dependency is not there; with `:trace` the files looked for
+  in vain because hidden are reported. The modes combine; the new
+  `isolate` hook and `SCBI_ISOLATE_PATHS` give the paths a build needs
+  outside the sandbox.
 - **Aggregation**: the dependencies of the modules aggregated by a direct
   aggregate meta-module are not aggregated; a `build-depends` on a
   meta-module never uses the aggregated mode.

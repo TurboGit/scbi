@@ -101,7 +101,9 @@ USAGE_OPTIONS = """
       | --binary-store           use the binary stores (binary-stores of the
                                  environment file, or the built-in local one)
       | --binary-store:pull|:no  only read the binary stores, or use none
-      | --check-deps[:error|:trace] report undeclared/unused dependencies
+      | --check-deps[:error|:trace|:isolate] report undeclared/unused
+                                 dependencies (the modes combine; isolate:
+                                 the steps run in a bwrap namespace)
       | --parallel[=<k>]         build k modules at the same time (2)
       | --clear-cache            remove cached module's versions"""
 
@@ -124,7 +126,7 @@ GETOPT_LONG = [
     "log,log:yes,log:no,log:on-failure,purge,purge:only",
     "prefix:,deps,deps:warning,archive,force,env:,no-patch",
     "binary-store,binary-store:pull,binary-store:no",
-    "no-wrapup,wrapup,safe,standalone,check-deps,check-deps:error,check-deps:trace,parallel::",
+    "no-wrapup,wrapup,safe,standalone,check-deps,check-deps:error,check-deps:trace,check-deps:isolate,parallel::",
     "dry-run,jobs:,list-plan:",
     "progress,progress:bar,progress:line,progress:no",
 ]
@@ -530,12 +532,11 @@ class Driver:
                 s("DRY_RUN", "yes")
             elif a == "--safe":
                 s("SAFE_MODE", "yes")
-            elif a == "--check-deps":
-                s("DO_CHECK_DEPS", "yes")
-            elif a == "--check-deps:error":
-                s("DO_CHECK_DEPS", "error")
-            elif a == "--check-deps:trace":
-                s("DO_CHECK_DEPS", "trace")
+            elif a in ("--check-deps", "--check-deps:error", "--check-deps:trace", "--check-deps:isolate"):
+                #  the modes combine (--check-deps:isolate --check-deps:trace)
+                mode = a.partition(":")[2] or "yes"
+                current = [m for m in words(self.get("DO_CHECK_DEPS").replace(",", " ")) if m != "no"]
+                s("DO_CHECK_DEPS", ",".join(current + ([mode] if mode not in current else [])))
             elif a == "--parallel":
                 if nxt.isdigit():
                     s("DO_PARALLEL", nxt)
