@@ -88,6 +88,13 @@ uv run --extra type ty check
 regression drivers, JUnit report) must pass, while `lint` and `static-analysis`
 are allowed to fail until the existing findings are fixed.
 
+## CI (GitHub)
+
+`.github/workflows/ci.yml` is the GitHub Actions counterpart: the same jobs,
+the `tests` matrix (Python 3.9 to 3.14) being a plain job matrix, the JUnit
+reports uploaded as artifacts, `lint` and `static-analysis` marked
+`continue-on-error`.
+
 ## Generated files
 
 The tools above (and `uv sync`) create local artefacts that must not be
