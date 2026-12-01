@@ -19,7 +19,10 @@ the main run and the module as its only module, in the worker mode
   same time; the global installs and the host builds are serialized;
 - its output goes to the main process, which prints it as one block when
   the module ends. Lines starting with STATUS_MARK give the step in
-  progress (shown in the status bar, not printed).
+  progress (shown in the status bar, not printed). One module at a time is
+  live: the first one taking a build slot when none is live has its output
+  so far printed, then its lines as they come; the blocks of the modules
+  ending meanwhile are printed after it, so nothing is interleaved.
 
 Two modules sharing their directory in the sandbox (two variants) or
 their VCS checkout are never handled at the same time. On a failure no
@@ -318,6 +321,9 @@ class Worker:
     start: float = 0.0
     #  waiting for a build slot since
     waiting: float = 0.0
+    #  empty lines of a live worker not printed yet (none at the end of its
+    #  block)
+    blanks: int = 0
 
 
 class Scheduler:
@@ -328,6 +334,10 @@ class Scheduler:
         self.width = max(width, 1)
         self.slots = max(slots, 1)
         self.running: dict[int, Worker] = {}
+        #  the worker whose output is printed as it comes, the blocks of
+        #  the modules ended meanwhile
+        self.live: Worker | None = None
+        self.deferred: list[list[str]] = []
         self.failed = False
         self.sel = selectors.DefaultSelector()
         self.tmp = tempfile.mkdtemp(prefix="scbi-parallel-", dir=self._tmpdir())
@@ -416,6 +426,10 @@ class Scheduler:
         return lines
 
     def cleanup(self) -> None:
+        #  interrupted: the blocks not printed yet
+        for block in self.deferred:
+            self.print_block(block)
+        self.deferred = []
         for w in self.running.values():
             with contextlib.suppress(OSError):
                 w.proc.kill()
@@ -513,6 +527,8 @@ class Scheduler:
                     self.slot_wait += now - w.waiting
                     w.waiting = 0.0
                 self.event(w, "build slot taken")
+                if self.live is None:
+                    self.go_live(w)
             elif text == "@slot-":
                 w.slot = False
                 self.event(w, "build slot given back")
@@ -523,7 +539,33 @@ class Scheduler:
                 self.event(w, text)
                 self.show()
             return
-        w.output.append(line)
+        if w is self.live:
+            self.live_line(w, line)
+        else:
+            w.output.append(line)
+
+    def go_live(self, w: Worker) -> None:
+        """The output of ``w`` so far, then its lines as they come."""
+        self.live = w
+        self.event(w, "output live")
+        lines, w.output = w.output, []
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        #  the first line printed: no empty line before it
+        w.blanks = -1
+        for line in lines:
+            self.live_line(w, line)
+
+    def live_line(self, w: Worker, line: str) -> None:
+        """A line of the live worker; the empty lines kept until a line
+        follows (none at the start or the end of the block)."""
+        if not line.strip():
+            if w.blanks >= 0:
+                w.blanks += 1
+            return
+        sys.stdout.write("\n" * max(w.blanks, 0) + line + "\n")
+        sys.stdout.flush()
+        w.blanks = 0
 
     def finish(self, w: Worker) -> None:
         assert w.proc.stdout is not None
@@ -540,7 +582,24 @@ class Scheduler:
             self.failed = True
         self.event(w, w.job.state)
         self.tick()
-        self.print_block(w.output)
+        if w is self.live:
+            self.live = None
+            if w.blanks >= 0:
+                #  the separation of the blocks
+                sys.stdout.write("\n")
+                sys.stdout.flush()
+            for block in self.deferred:
+                self.print_block(block)
+            self.deferred = []
+            #  a module holding a build slot is the next live one
+            for other in self.running.values():
+                if other.slot:
+                    self.go_live(other)
+                    break
+        elif self.live is not None:
+            self.deferred.append(w.output)
+        else:
+            self.print_block(w.output)
         self.show()
 
     def print_block(self, lines: list[str]) -> None:
