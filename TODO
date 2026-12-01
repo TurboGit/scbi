@@ -56,8 +56,40 @@ Nix, Bazel...). Most valuable first.
 5. Hermetic builds
    Hooks see the global $PREFIX and the whole system: a missing depends
    goes unnoticed until another machine or build order.
-   - strong: optional isolation (bwrap...) exposing only the declared
-     dependencies and the OS packages;
+   - strong: --check-deps:isolate, the commands of the steps (config,
+     build, install, tests) run in a bwrap namespace holding only the
+     OS (/usr, /etc... read-only), the install dirs of the dependency
+     closure (read-only, same paths), the module's own src/build/
+     install/logs and a private /tmp; no $HOME, /usr/local, /opt, other
+     sandbox modules. The global prefix is a read-only overlay of the
+     closure's install dirs (c-sandbox PATH, $SCBI_PREFIX/$TARGET of
+     cross builds, c-gnatcov). The global install, binary store and
+     final step stay outside (sudo); the global install is kept.
+     Catches what --check-deps cannot: files no module owns (stale
+     global prefix, ~/.local, /usr/local), uses leaving no depfile/ELF
+     trace (dlopen, data, .pc/CMake files, tools), writes outside the
+     sandbox, build-time downloads (--unshare-net, phase 2), any build
+     system; makes the binary store key trustworthy. Optional features
+     autodetected from undeclared modules silently disappear (as on a
+     clean machine): reproducible, but not reported.
+     Diagnosis: with trace (strace inside bwrap, without -z), an ENOENT
+     on a path hidden by isolation and owned by module X is reported as
+     "needs X"; both wrap commands through cmdlang.EXEC_WRAPPER.
+     Per module, as --check-deps: the modules built in the run (-f to
+     check an up-to-date one), the dependencies only installed in the
+     sandbox (not necessarily built isolated); a leak of a dependency
+     (.pc/RPATH to a module outside the closure) shows up as a failure
+     of the module: report the file it came through.
+     Exceptions: a plug-in hook / env file key binding extra paths
+     (ccache, $HOME tool configs, c-diouzhtu's $HOME/opt/gwiad...) or
+     disabling isolation; dev variants not isolated (note).
+     Cost: Linux only, unprivileged user namespaces (Ubuntu AppArmor
+     profile, Docker CI needs privileges), bwrap >= 0.8 for overlays;
+     a few ms per command; a first sweep of scripts.d for exceptions.
+     Fallback with a warning when bwrap is not usable (as strace).
+     Not covered: undeclared os@ packages (all of /usr visible); phase
+     3: with trace, map the /usr files used to packages (dpkg -S) and
+     report the ones missing from the os@ dependencies.
    - [DONE] lighter: warn when a module uses files (headers, libraries)
      of a module it does not declare as a dependency (--check-deps);
      unused dependencies (notes), Python imports, --check-deps:trace
