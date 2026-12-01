@@ -1228,13 +1228,19 @@ class Runner:
         install prefix; scbi.hooks.sandbox.link_dir), TARGET may also be
         in the module's sources (a developer's checkout): a refusal stops
         the hook. On Windows a junction or a copy when a symbolic link cannot
-        be created."""
+        be created. ``link-dir TARGET... DIR`` (more than two arguments,
+        or DIR ``.``, ``..`` or ending with ``/``): a link in DIR named as
+        each target, a file or a directory (as ``ln -sfn TARGET... DIR``:
+        ``link-dir /some/dir/* .``; scbi.hooks.sandbox.link_into)."""
         if any(a.startswith("-") for a in args):
             error(f"no option supported: {' '.join(a for a in args if a.startswith('-'))}")
             return 1
-        if len(args) != 2:
+        if len(args) < 2:
             error("TARGET and LINK expected" if args else "missing operand")
             return 1
+        if sandbox.is_link_dir_dest(args):
+            return sandbox.link_into(args[:-1], args[-1], state.cwd, self._sandbox(), error,
+                                     read_roots=self._sources())
         return sandbox.link_dir(args[0], args[1], state.cwd, self._sandbox(), error,
                                 read_roots=self._sources())
 

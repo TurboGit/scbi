@@ -132,6 +132,92 @@ def make_dir_link(target: str, real_target: str, link: str, platform: str | None
     return "copy"
 
 
+def make_file_link(target: str, real_target: str, link: str, platform: str | None = None) -> str:
+    """Creates ``link``, a symbolic link to the file ``target`` (as
+    written; ``real_target``: its real location). On Windows, when a
+    symbolic link cannot be created, a copy of the file. Returns how:
+    "symlink" or "copy"."""
+    import shutil
+    import sys
+
+    if (platform or sys.platform) != "win32":
+        os.symlink(target, link)
+        return "symlink"
+    try:
+        os.symlink(target.replace("/", "\\"), link)
+        return "symlink"
+    except OSError:
+        pass
+    shutil.copy2(real_target, link)
+    return "copy"
+
+
+def is_link_dir_dest(args: list[str]) -> bool:
+    """The arguments of ``link-dir`` are ``TARGET... DIR`` (the links made
+    in DIR, as ``ln -s TARGET... DIR``): more than two arguments, or the
+    last one ``.``, ``..`` or ending with ``/``."""
+    last = args[-1] if args else ""
+    return len(args) > 2 or last.endswith("/") or os.path.basename(last) in (".", "..")
+
+
+def link_into(targets: list[str], dest: str, cwd: str, roots: list[str],
+              error: Callable[..., None], platform: str | None = None,
+              read_roots: list[str] | None = None) -> int:
+    """``link-dir TARGET... DIR``: in the directory ``dest``, a symbolic
+    link to each target named as the target (its last component), as
+    ``ln -sfn TARGET... DIR`` (``link-dir /some/dir/* .``). A relative
+    target is relative to ``dest``, kept as written. ``dest`` (its real
+    location) must be an existing directory in the sandbox ``roots`` (or
+    one of them), the real location of each target an existing file or
+    directory in the sandbox or the read-only ``read_roots`` (or one of
+    them). All are checked first: a refused path is reported by
+    ``error(message, refuse=True)`` (which must not return) and nothing
+    is linked. The other errors (a missing target, a file or directory in
+    the way: ``error(message)``) skip that target only; the status is 1
+    when one link was not made."""
+    if not roots:
+        error("no sandbox (SCBI_BDIR not set), nothing linked", refuse=True)
+    dpath = dest if os.path.isabs(dest) else os.path.join(cwd, dest)
+    dreal = os.path.realpath(dpath)
+    if not inside(dreal, roots, itself=True):
+        error(f"'{dest}' ({dreal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
+    todo = []
+    for target in targets:
+        name = os.path.basename(target.rstrip("/"))
+        if name in ("", ".", ".."):
+            error(f"'{target}' does not give a link name, nothing linked", refuse=True)
+        treal = os.path.realpath(target if os.path.isabs(target) else os.path.join(dreal, target))
+        if not inside(treal, roots + (read_roots or []), itself=True):
+            error(f"'{target}' ({treal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
+        todo.append((target, treal, os.path.join(dreal, name)))
+    if not os.path.isdir(dreal):
+        error(f"'{dest}' ({dreal}) is not a directory, nothing linked")
+        return 1
+    status = 0
+    for target, treal, lreal in todo:
+        shown = os.path.join(dest, os.path.basename(lreal))
+        if not os.path.exists(treal):
+            error(f"'{target}' ({treal}) does not exist, not linked")
+            status = 1
+            continue
+        try:
+            if _is_link(lreal):
+                _remove_link(lreal)
+            elif os.path.lexists(lreal):
+                kind = "directory" if os.path.isdir(lreal) else "file"
+                error(f"'{shown}' exists and is a {kind}, '{target}' not linked")
+                status = 1
+                continue
+            if os.path.isdir(treal):
+                make_dir_link(target, treal, lreal, platform)
+            else:
+                make_file_link(target, treal, lreal, platform)
+        except OSError as e:
+            error(f"cannot link '{shown}' to '{target}': {e.strerror or e}")
+            status = 1
+    return status
+
+
 def link_dir(target: str, link: str, cwd: str, roots: list[str],
              error: Callable[..., None], platform: str | None = None,
              read_roots: list[str] | None = None) -> int:

@@ -1468,6 +1468,25 @@ config: |-
   delete-tree build
   link-dir bootstrap build
 \end{lstlisting}
+	\item[link-dir <target>... <dir>] With more than two arguments, or a
+	last argument \code{.}, \code{..} or ending with \code{/}, makes in
+	the directory \code{<dir>} a symbolic link to each target, named as
+	the target (its last component), as \code{ln -sfn <target>...
+	<dir>}. The targets may be files or directories; a relative target
+	is relative to \code{<dir>} and kept as written (a glob pattern is
+	expanded from the current directory, as for \code{ln}). The real
+	location of \code{<dir>} must be an existing directory in the
+	sandbox (or the install prefix itself), the real location of each
+	target in the sandbox or in the sources of the module. An existing
+	link is replaced; an existing file or directory, or a missing target,
+	is an error for that target only (the others are linked). On Windows,
+	when a symbolic link cannot be created, a file is copied (a directory
+	is linked as above). For example, to link every file and directory
+	of the installed \file{share} into the current directory:
+	\begin{lstlisting}[language={yaml}]
+post-install: |-
+  link-dir $PREFIX/share/* .
+\end{lstlisting}
 	\item[format-line <format> <file>...] \index{format-line}Prints the
 	lines of the files with their words laid out by \code{<format>}, a
 	text with \code{\%s} specifications as those of \code{printf}: each
@@ -3436,7 +3455,7 @@ All the problems found are reported:
 	not reported; the commands \code{cp}, \code{rm}, \code{rsync}, \code{sed -i}, \code{mkdir} and \code{ln -s} (alone, without
 	pipe nor redirection, \code{cp} with no option but \code{-r},
 	\code{rm} with no option but \code{-f} and \code{-r}) which the
-	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) \code{edit-file} (for \code{sed -i} with scripts and files only), \code{make-dir} (for \code{mkdir} with no option but \code{-p}) and \code{link-dir} (for \code{ln -s} with a target and a link, no option but \code{-f} and \code{-n}),
+	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) \code{edit-file} (for \code{sed -i} with scripts and files only), \code{make-dir} (for \code{mkdir} with no option but \code{-p}) and \code{link-dir} (for \code{ln -s} with targets and a link or a directory, no option but \code{-f} and \code{-n}),
 	restricted to the sandbox, can replace.
 \end{itemize}
 
@@ -4125,7 +4144,7 @@ The YAML equivalents of the Bash constructs:
 	\item[\code{check-tool}, \code{check-tools}, \code{command -v}] \code{command-path}.
 	\item[\code{get-module-version}, \code{check-module-version}] \code{\$(get-version <plug-in>)}, \code{version(<plug-in>)} in conditions, \code{check-versions}.
 	\item[\code{scbi-store-get-key}, \code{scbi-store-set-key}] \code{\$(store-key <key>)} and \code{store-set-key <key> <value>}.
-	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}, \code{sed -i}, \code{mkdir -p}, \code{ln -s}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree}, \code{edit-file}, \code{make-dir} and \code{link-dir} (for a directory).
+	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}, \code{sed -i}, \code{mkdir -p}, \code{ln -s}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree}, \code{edit-file}, \code{make-dir} and \code{link-dir} (for a directory, or links in a directory).
 	\item[\code{\$(command args)}] \code{\$(output command args)}.
 	\item[\code{scbi-rewrite-vcs}, \code{scbi-rewrite-archive}, \code{proxy-<name>}, \code{module-final-step}, a redefinition of \code{define-var}] the functions \code{rewrite-vcs}, \code{rewrite-archive}, \code{proxy}, \code{module-final-step} and \code{define-var} of the environment file (\seeref{env-files}).
 	\item[\code{call-variant-hooks}] no equivalent: the hooks of the variants are selected by the qualifiers (\seeref{yaml-plugin}).

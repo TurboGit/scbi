@@ -506,7 +506,7 @@ def _builtin_candidate(texts: list[str]) -> str | None:
     ``delete-tree`` for ``rm -r|-fr... PATH...``, ``sync-tree`` for ``rsync
     -a[vz] [--delete] [--exclude=P] SOURCE... DEST``, ``edit-file`` for
     ``sed -i [-e] SCRIPT... FILE``, ``make-dir`` for ``mkdir [-p]
-    DIR...``, ``link-dir`` for ``ln -s[fn] TARGET LINK``; None for other
+    DIR...``, ``link-dir`` for ``ln -s[fn] TARGET... LINK``; None for other
     options."""
     tool = texts[0] if texts else ""
     if tool == "sed":
@@ -536,7 +536,7 @@ def _builtin_candidate(texts: list[str]) -> str | None:
         return None
     if tool == "mkdir" and args and set(flags) <= {"p"}:
         return "make-dir"
-    if tool == "ln" and len(args) == 2 and "s" in flags and set(flags) <= {"s", "f", "n"}:
+    if tool == "ln" and len(args) >= 2 and "s" in flags and set(flags) <= {"s", "f", "n"}:
         return "link-dir"
     if tool == "cp" and len(args) >= 2 and set(flags) <= {"r", "R"}:
         return "copy"

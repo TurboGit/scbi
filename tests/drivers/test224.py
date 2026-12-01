@@ -10,6 +10,12 @@ install: |-
   link-dir ../install/share ../stage/share-link
   link-dir data $PREFIX/share/current
   link-dir data $PREFIX/share/current
+  write $PREFIX/share/README:
+      readme
+  make-dir ../stage/all
+  link-dir $PREFIX/share/* ../stage/all/
+  cd ../stage/all
+  link-dir ../../install/share/data .
 XEOF
 cat > scripts.d/lndbad.yaml <<'XEOF'
 plugin: lndbad
@@ -32,8 +38,20 @@ XEOF''')
     t.clean_diff("""\
 ../install/share
 data
+README
 current
 data
+""")
+    t.runs('cd .root/builds/lnd/x86_64-linux-gnu-default/stage/all'
+           ' && ls && readlink README current data && cat README')
+    t.clean_diff("""\
+README
+current
+data
+<pwd>/.root/builds/lnd/x86_64-linux-gnu-default/install/share/README
+<pwd>/.root/builds/lnd/x86_64-linux-gnu-default/install/share/current
+../../install/share/data
+readme
 """)
 
     t.nruns('./scbi lndbad')

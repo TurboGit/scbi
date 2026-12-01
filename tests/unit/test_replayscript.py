@@ -84,6 +84,13 @@ BODIES = [
      "readlink l\nlink-dir t d || echo dir\nlink-dir f x || echo nodir\nlink-dir -s t x || echo noopt"),
     "echo before\nlink-dir /tmp l || echo never\necho never",
     "echo before\nlink-dir . /tmp/scbi-l || echo never\necho never",
+    #  link-dir TARGET... DIR: a link named as each target, files too
+    ("mkdir -p s/a s/b d e/a\ntouch s/f\ncd d\nlink-dir ../s/* .\nls\nreadlink a f\nlink-dir ../s/a ./\n"
+     "readlink a\ncd ..\nlink-dir ../s/b d/\nreadlink d/b\nlink-dir ../s/a ../s/f ../s/nope e || echo failed\nls e\nreadlink e/f\n"
+     "link-dir s/a nope/ || echo nodir"),
+    "echo before\nlink-dir /tmp . || echo never\necho never",
+    "mkdir s\necho before\nlink-dir s /tmp/ || echo never\necho never",
+    "mkdir s\necho before\nlink-dir s/. d/ || echo never\necho never",
     ("printf 'c-aws-lib git master sha-1 db3b\\n\\na  b\\tc d e f\\nx y' > r\nprintf '1 2\\n' > s\n"
      "format-line '%-12s %-5s %-8s %-6s' r s\nformat-line '[%-4s|%.3s] 100%% %3s;' r\nformat-line '>' s >> o\n"
      "format-line %s s >> o\ncat o\nformat-line '%d' s || echo bad\nformat-line %s nope || echo nofile\n"

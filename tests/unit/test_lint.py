@@ -316,4 +316,5 @@ build: |
                             (WARNING, "build", f"line 17: mkdir {msg.format('make-dir')}"),
                             (WARNING, "build", f"line 18: mkdir {msg.format('make-dir')}"),
                             (WARNING, "build", f"line 20: ln {msg.format('link-dir')}"),
-                            (WARNING, "build", f"line 21: ln {msg.format('link-dir')}")]
+                            (WARNING, "build", f"line 21: ln {msg.format('link-dir')}"),
+                            (WARNING, "build", f"line 23: ln {msg.format('link-dir')}")]

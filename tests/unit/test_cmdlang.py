@@ -690,7 +690,7 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     #  the target or the link outside the sandbox (also through a link,
     #  ..): refused, nothing linked, the hook stops
     for args in (f"{outside} x", "out x", "../../outside x", "/tmp x", "t out/x", "t ../../x", "t /tmp/scbi-x",
-                 "t ..", f"t {sandbox}"):
+                 "t ../..", f"t {sandbox}"):
         status, out = go(f"link-dir {args} || echo never\necho never")
         assert status == 1 and "nothing linked" in out and "never" not in out, args
     assert list(outside.iterdir()) == [] and not (sandbox / "m" / "x").exists()
@@ -706,6 +706,28 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
         assert go(text)[0] == 1 and not os.path.lexists(sandbox / "m" / "x"), text
     status, out = go("link-dir t x", env={})
     assert status == 1 and "SCBI_BDIR" in out and not os.path.lexists(sandbox / "m" / "x")
+    #  link-dir TARGET... DIR (ln -s /some/dir/* .): a link in DIR named as
+    #  each target, a file or a directory, relative to DIR as written
+    (sandbox / "m" / "into").mkdir()
+    assert go(f"link-dir {sandbox}/m/t/* into/") == (0, "")
+    assert os.readlink(sandbox / "m" / "into" / "f") == f"{sandbox}/m/t/f" and (sandbox / "m" / "into" / "sub").is_dir()
+    assert go(f"link-dir {sandbox}/m/t/sub {prefix}/") == (0, "") and os.readlink(prefix / "sub") == f"{sandbox}/m/t/sub"
+    assert go("link-dir ../t/sub into/") == (0, "") and os.readlink(sandbox / "m" / "into" / "sub") == "../t/sub"
+    #  a file or directory in the way, a missing target: that one not
+    #  linked, the others are, the hook goes on
+    (sandbox / "m" / "d" / "f").write_text("x")
+    status, out = go("link-dir ../t/sub ../nope ../t/f ../file d/ || echo failed")
+    assert status == 0 and "'d/f' exists and is a file, '../t/f' not linked" in out and "failed" in out
+    assert "'../nope' (" in out and "does not exist" in out and os.readlink(sandbox / "m" / "d" / "sub") == "../t/sub"
+    assert os.readlink(sandbox / "m" / "d" / "file") == "../file" and (sandbox / "m" / "d" / "f").read_text() == "x"
+    status, out = go("link-dir t . || echo failed")
+    assert status == 0 and "'./t' exists and is a directory" in out and "failed" in out
+    assert go("link-dir t nodir/ || echo failed")[1].count("is not a directory") == 1
+    #  refused: all checked first, nothing linked, the hook stops
+    for args in (f"t {outside}/", f"{outside} .", "t/sub out/", "t/sub /tmp/", "t/.. .", f"t/sub {outside} into"):
+        status, out = go(f"link-dir {args} || echo never\necho never")
+        assert status == 1 and "nothing linked" in out and "never" not in out, args
+    assert list(outside.iterdir()) == [] and not os.path.lexists(sandbox / "m" / "into" / "t")
 
 
 def test_read_from_the_module_sources(tmp_path):

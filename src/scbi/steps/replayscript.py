@@ -235,12 +235,17 @@ _scbi_link_dir()
     local bdir=@SANDBOX@ prefix=@PREFIX@ sources=@SOURCES@ sandbox target link name lreal treal r ok
     local roots=()
     [[ -n $bdir ]] || { echo "link-dir: no sandbox, nothing linked" >&2; exit 1; }
-    [[ $1 != -* && $2 != -* ]] || { echo "link-dir: no option supported" >&2; return 1; }
-    [[ $# -eq 2 ]] || { echo "link-dir: TARGET and LINK expected" >&2; return 1; }
-    target=$1 link=${2%/}
+    for r in "$@"; do [[ $r != -* ]] || { echo "link-dir: no option supported" >&2; return 1; }; done
+    [[ $# -ge 2 ]] || { echo "link-dir: TARGET and LINK expected" >&2; return 1; }
     sandbox=$(realpath -m -- "$bdir") || return 1
     roots=("$sandbox")
     [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
+    link=${!#}
+    if [[ $# -gt 2 || $link == */ || $link == . || $link == .. || $link == */. || $link == */.. ]]; then
+        _scbi_link_into "$bdir" "$sources" "${roots[@]}" -- "$@"
+        return
+    fi
+    target=$1 link=${2%/}
     name=${link##*/}
     if [[ -z $name || $name == . || $name == .. ]]; then
         echo "link-dir: '$2' is not a link name, nothing linked" >&2
@@ -270,6 +275,64 @@ _scbi_link_dir()
         return 1
     fi
     ln -sfn -- "$target" "$lreal"
+}
+
+#  link-dir TARGET... DIR: a link in DIR named as each target (a file or
+#  a directory), as ln -sfn TARGET... DIR; all the paths checked first
+_scbi_link_into()
+{
+    local bdir=$1 sources=$2 dest dreal target name treal lreal r ok status=0
+    local roots=() todo=()
+    shift 2
+    while [[ $1 != -- ]]; do roots+=("$1"); shift; done
+    shift
+    dest=${!#}
+    dreal=$(realpath -m -- "$dest")
+    ok=no
+    for r in "${roots[@]}"; do [[ $dreal != "$r"/* && $dreal != "$r" ]] || ok=yes; done
+    if [[ $ok == no ]]; then
+        echo "link-dir: '$dest' ($dreal) is not in the sandbox ${roots[0]}, nothing linked" >&2
+        exit 1
+    fi
+    [[ -z $sources ]] || roots+=("$sources")
+    while [[ $# -gt 1 ]]; do
+        target=$1
+        shift
+        name=${target%/}
+        name=${name##*/}
+        if [[ -z $name || $name == . || $name == .. ]]; then
+            echo "link-dir: '$target' does not give a link name, nothing linked" >&2
+            exit 1
+        fi
+        if [[ $target == /* ]]; then treal=$(realpath -m -- "$target"); else treal=$(realpath -m -- "$dreal/$target"); fi
+        ok=no
+        for r in "${roots[@]}"; do [[ $treal != "$r"/* && $treal != "$r" ]] || ok=yes; done
+        if [[ $ok == no ]]; then
+            echo "link-dir: '$target' ($treal) is not in the sandbox ${roots[0]}, nothing linked" >&2
+            exit 1
+        fi
+        todo+=("$target")
+    done
+    [[ -d $dreal ]] || { echo "link-dir: '$dest' ($dreal) is not a directory, nothing linked" >&2; return 1; }
+    for target in "${todo[@]}"; do
+        name=${target%/}
+        name=${name##*/}
+        lreal=$dreal/$name
+        if [[ $target == /* ]]; then treal=$(realpath -m -- "$target"); else treal=$(realpath -m -- "$dreal/$target"); fi
+        if [[ ! -e $treal ]]; then
+            echo "link-dir: '$target' ($treal) does not exist, not linked" >&2
+            status=1
+        elif [[ ! -L $lreal && -d $lreal ]]; then
+            echo "link-dir: '${dest%/}/$name' exists and is a directory, '$target' not linked" >&2
+            status=1
+        elif [[ ! -L $lreal && -e $lreal ]]; then
+            echo "link-dir: '${dest%/}/$name' exists and is a file, '$target' not linked" >&2
+            status=1
+        else
+            ln -sfn -- "$target" "$lreal" || status=1
+        fi
+    done
+    return $status
 }
 """
 
