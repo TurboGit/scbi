@@ -414,6 +414,11 @@ class Linter:
             for it in items:
                 if isinstance(it, str) and "$" not in it and it.lower() not in CHOICES[hook]:
                     self.error(label, f"{it!r} is not one of {'/'.join(CHOICES[hook])}")
+        if isinstance(body, Values) and hook == "isolate":
+            for it in items:
+                if (isinstance(it, str) and not it.startswith(("/", "$", "~"))
+                        and it.lower() not in ("none", "network")):
+                    self.error(label, f"{it!r} is not an absolute path, none nor network")
         local = {a.name for a in _locals(items)} | getattr(self, "hook_locals", set())
         for text in _texts(items):
             self.check_names(label, referenced(text), known, local, other_params=True, hook=hook)

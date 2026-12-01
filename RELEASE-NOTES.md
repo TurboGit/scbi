@@ -265,9 +265,11 @@ command language.
   and `/opt` hidden; the global install directories replaced by a
   read-only view of the installations of the dependencies): an
   undeclared dependency is not there; with `:trace` the files looked for
-  in vain because hidden are reported. The modes combine; the new
-  `isolate` hook and `SCBI_ISOLATE_PATHS` give the paths a build needs
-  outside the sandbox.
+  in vain because hidden are reported. The network is cut for the
+  config, build and install steps (kept for the tests); `:trace` reports
+  the connections they attempt, isolated or not. The modes combine; the
+  new `isolate` hook (paths, `network`, `none`) and `SCBI_ISOLATE_PATHS`
+  give what a build needs outside the sandbox.
 - **Aggregation**: the dependencies of the modules aggregated by a direct
   aggregate meta-module are not aggregated; a `build-depends` on a
   meta-module never uses the aggregated mode.

@@ -64,10 +64,14 @@ _PY_PROJECT = ("pyproject.toml", "setup.py", "setup.cfg")
 _PY_SKIP = {"build", "dist", "__pycache__", "node_modules", "venv", ".venv", ".tox", ".git"}
 #  the steps traced (not setup: the copy of the sources)
 TRACED_STEPS = ("config", "build", "install", "tests")
-_TRACE_CALLS = "open,openat,openat2,execve,execveat"
+_TRACE_CALLS = "open,openat,openat2,execve,execveat,connect"
 _TRACE_LINE = re.compile(r'^(open|openat|openat2|execve|execveat)\((?:AT_FDCWD, |\d+, )?"((?:[^"\\]|\\.)*)"')
-#  the result of a call (a trace without -z: --check-deps:isolate)
+#  the result of a call (failed calls traced too)
 _TRACE_RESULT = re.compile(r"\) += (-?\d+|\?)(?: (E[A-Z0-9]+)(?: \([^)]*\))?)?(?: <[^>]*>)?\s*$")
+#  a connection to an IP address (strace: the address decoded)
+_TRACE_CONNECT = re.compile(r'^connect\(\d+, \{sa_family=AF_INET6?, (.*)')
+_TRACE_PORT = re.compile(r'sin6?_port=htons\((\d+)\)')
+_TRACE_ADDR = re.compile(r'inet_addr\("([^"]+)"\)|inet_pton\(AF_INET6, "([^"]+)"')
 #  the --check-deps modes
 MODES = ("yes", "error", "trace", "isolate")
 
@@ -412,11 +416,13 @@ def trace_dir(tvdir: str) -> str:
     return os.path.join(tvdir, "logs", "trace")
 
 
-def start_trace(builder, tvdir: str, keep: bool = False, failed: bool = False) -> bool:
+def start_trace(builder, tvdir: str, keep: bool = False, step: str = "t") -> bool:
     """--check-deps:trace: the commands of the steps run under strace
     (scbi.hooks.cmdlang.EXEC_WRAPPER), the trace of a previous build
-    removed unless ``keep``; ``failed``: the failed calls recorded too
-    (isolation); False without strace."""
+    removed unless ``keep``; ``step``: the prefix of the trace files (one
+    per process, ``<step>.<pid>``); False without strace. The failed calls
+    are recorded too: the files looked for in vain (isolation), the
+    connections attempted."""
     from scbi.hooks import cmdlang
 
     strace = _tool(builder.d, "strace")
@@ -426,8 +432,8 @@ def start_trace(builder, tvdir: str, keep: bool = False, failed: bool = False) -
     if not keep:
         shutil.rmtree(tdir, ignore_errors=True)
     os.makedirs(tdir, exist_ok=True)
-    prefix = [strace, "-f", "-ff", "-qq", *([] if failed else ["-z"]), "-s", "4096",
-              "-e", f"trace={_TRACE_CALLS}", "-o", os.path.join(tdir, "t"), "--"]
+    prefix = [strace, "-f", "-ff", "-qq", "-s", "4096",
+              "-e", f"trace={_TRACE_CALLS}", "-o", os.path.join(tdir, step), "--"]
 
     def wrapper(argv: list[str], exe: str) -> tuple[list[str], str]:
         return [*prefix, exe, *argv[1:]], strace
@@ -442,20 +448,55 @@ def stop_trace() -> None:
     cmdlang.EXEC_WRAPPER = None
 
 
+def _network(line: str) -> str | None:
+    """The address (``<ip>:<port>``) of a connection to the network traced
+    (whatever its result: refused, cut, in progress), None for another
+    line, a loopback address (a local server) but the DNS (port 53: the
+    stub resolver of the system, as 127.0.0.53, is the first try to
+    reach the network)."""
+    m = _TRACE_CONNECT.match(line)
+    if m is None:
+        return None
+    port = _TRACE_PORT.search(m.group(1))
+    addr = _TRACE_ADDR.search(m.group(1))
+    if port is None or addr is None:
+        return None
+    ip = addr.group(1) or addr.group(2)
+    loopback = ip == "::1" or ip.startswith(("127.", "::ffff:127."))
+    if loopback and port.group(1) != "53":
+        return None
+    return f"[{ip}]:{port.group(1)}" if ":" in ip else f"{ip}:{port.group(1)}"
+
+
 def _traced(tvdir: str) -> tuple[list[str], list[str], bool]:
     """(paths opened or run successfully, paths not found: ENOENT,
     traced) by the traced commands."""
+    ok, missing, _network_used, traced = _traced_all(tvdir)
+    return ok, missing, traced
+
+
+def _traced_all(tvdir: str) -> tuple[list[str], list[str], list[str], bool]:
+    """(paths opened or run successfully, paths not found: ENOENT,
+    network addresses connected to by the config, build and install
+    steps (not the tests), traced) by the traced commands."""
     tdir = trace_dir(tvdir)
     try:
-        names = os.listdir(tdir)
+        names = sorted(os.listdir(tdir))
     except OSError:
-        return [], [], False
+        return [], [], [], False
     ok: list[str] = []
     missing: list[str] = []
+    network: list[str] = []
     for name in names:
+        tests = name.startswith("tests.")
         try:
             with open(os.path.join(tdir, name), errors="surrogateescape") as f:
                 for line in f:
+                    if line.startswith("connect("):
+                        addr = None if tests else _network(line)
+                        if addr and addr not in network:
+                            network.append(addr)
+                        continue
                     m = _TRACE_LINE.match(line)
                     if not (m and m.group(2).startswith("/")):
                         continue
@@ -467,7 +508,7 @@ def _traced(tvdir: str) -> tuple[list[str], list[str], bool]:
                         missing.append(m.group(2))
         except OSError:
             pass
-    return ok, missing, True
+    return ok, missing, network, True
 
 
 def traced_files(tvdir: str) -> tuple[list[str], bool]:
@@ -482,11 +523,13 @@ def traced_files(tvdir: str) -> tuple[list[str], bool]:
 
 
 def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir: str,
-          failed: bool = False) -> int:
+          failed: bool = False, network: bool = False) -> int:
     """Reports the undeclared and the unused dependencies of the module
     just built; returns 1 when undeclared ones are found and
     --check-deps:error is set. ``failed``: the build failed (isolated):
-    only the files hidden by the isolation which it looked for."""
+    only what it looked for in vain (the files hidden by the isolation,
+    the network). ``network``: the network allowed (``isolate`` hook), its
+    use not reported."""
     d = builder.d
     flags = modes(d)
     error = "error" in flags
@@ -516,8 +559,9 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
         evidence |= found
     traced = False
     missing: list[str] = []
+    net: list[str] = []
     if "trace" in flags:
-        files, missing, traced = _traced(tvdir)
+        files, missing, net, traced = _traced_all(tvdir)
         paths += files
         evidence |= traced
     if failed:
@@ -540,6 +584,10 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
                 seen(owned, _short(d, path) + " (hidden)", record=False)
             elif os.path.isfile(path) and any(os.path.realpath(path).startswith(i + "/") for i in idirs):
                 stale.append(_short(d, path))
+
+    if net and not network:
+        cut = " (cut by the isolation)" if "isolate" in flags else ""
+        builder.ilog(module, *words(f"warning: uses the network{cut}:"), _shown(net))
 
     if failed:
         return _report(builder, module, undeclared, stale, error)

@@ -214,3 +214,75 @@ install/sub/include/pd.h
 """)
     t.runs('cat .root/builds/views/x86_64-linux-gnu-default/logs/isolate | grep -c -- "--overlay-src"')
     t.grep('^3$')
+
+
+@pytest.mark.requires("bwrap")
+def test_network(t):
+    # the network is cut for the config, build and install steps (the
+    # loopback only), not for the tests nor with an isolate hook network
+
+    t.sh('''cat > scripts.d/net.yaml <<'XEOF'
+plugin: net
+
+isolate:
+  keep:
+    - network
+
+build: cat /proc/net/dev > build-dev.txt
+
+tests: cat /proc/net/dev > tests-dev.txt
+XEOF
+interfaces() { tail -n +3 "$1" | cut -d: -f1 | tr -d " " | sort; }
+export -f interfaces''')
+    t.runs('./scbi --check-deps:isolate --tests net')
+    t.runs('interfaces .root/builds/net/x86_64-linux-gnu-default/build/build-dev.txt')
+    t.diff("""\
+lo
+""")
+    t.runs('diff <(interfaces .root/builds/net/x86_64-linux-gnu-default/build/tests-dev.txt)'
+           ' <(interfaces /proc/net/dev)')
+
+    # kept
+    t.runs('./scbi --check-deps:isolate net/keep')
+    t.runs('diff <(interfaces .root/builds/net/x86_64-linux-gnu-keep/build/build-dev.txt)'
+           ' <(interfaces /proc/net/dev)')
+
+
+@pytest.mark.requires("bwrap", "strace")
+def test_network_trace(t):
+    # with trace: the connections to the network of the config, build and
+    # install steps are reported (not the loopback, not the tests)
+
+    t.sh('''cat > scripts.d/net.yaml <<'XEOF'
+plugin: net
+
+isolate:
+  keep:
+    - network
+
+build:
+  _: |-
+    timeout 2 bash -c "exec 3<>/dev/tcp/192.0.2.1/80" || true
+  local: |-
+    timeout 2 bash -c "exec 3<>/dev/tcp/127.0.0.1/9" || true
+  keep: |-
+    timeout 2 bash -c "exec 3<>/dev/tcp/192.0.2.1/80" || true
+
+tests: |-
+  timeout 2 bash -c "exec 3<>/dev/tcp/192.0.2.2/80" || true
+XEOF''')
+    t.runs('./scbi --check-deps:isolate --check-deps:trace --tests net')
+    t.grep('warning: uses the network (cut by the isolation): 192.0.2.1:80$')
+    t.ngrep('192.0.2.2')
+
+    # the loopback: not the network
+    t.runs('./scbi --check-deps:isolate --check-deps:trace net/local')
+    t.ngrep('uses the network')
+
+    # allowed by the isolate hook: not reported
+    t.runs('./scbi --check-deps:isolate --check-deps:trace net/keep')
+    t.ngrep('uses the network')
+
+    # not isolated: reported too
+    t.runs('./scbi --check-deps:trace --force net')
+    t.grep('warning: uses the network: 192.0.2.1:80$')

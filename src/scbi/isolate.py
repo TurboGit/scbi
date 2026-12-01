@@ -24,6 +24,10 @@ except:
   ``$SCBI_ISOLATE_PATHS``: read-write (created when missing); an
   ``isolate`` hook ``none``: not isolated.
 
+The network is cut (``--unshare-net``: the loopback only) for the
+config, build and install steps, not for the tests; an ``isolate`` hook
+``network`` keeps it.
+
 An undeclared dependency is not there: the build fails, or does without
 it (an optional feature not found). With --check-deps:trace, the files
 looked for in vain (ENOENT) which are hidden by the isolation are reported
@@ -37,6 +41,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass, field
 
 from scbi.bashcompat import words
 
@@ -80,7 +85,8 @@ def bwrap(driver) -> str | None:
             os.mkdir(a)
             os.mkdir(b)
             true = shutil.which("true") or "/bin/true"
-            proc = subprocess.run([exe, "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--tmpfs", "/tmp",
+            proc = subprocess.run([exe, "--unshare-net", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev",
+                                   "--tmpfs", "/tmp",
                                    "--overlay-src", a, "--overlay-src", b, "--ro-overlay", "/tmp/o",
                                    "--", true], stdin=subprocess.DEVNULL, capture_output=True)
             ok = proc.returncode == 0
@@ -125,11 +131,12 @@ class Isolation:
         self.args = args
         self.skel = skel
 
-    def start(self) -> None:
+    def start(self, network: bool = True) -> None:
+        """The commands run in the namespace; ``network``: not cut."""
         from scbi.hooks import cmdlang
 
         inner = cmdlang.EXEC_WRAPPER
-        prefix = [self.exe, "--die-with-parent", *self.args, "--"]
+        prefix = [self.exe, "--die-with-parent", *([] if network else ["--unshare-net"]), *self.args, "--"]
 
         def wrapper(argv: list[str], exe: str) -> tuple[list[str], str]:
             if inner is not None:
@@ -144,23 +151,37 @@ class Isolation:
             self.skel = None
 
 
-def _exceptions(builder, module: str, variant: str, tvdir: str) -> list[str] | None:
-    """The paths of the ``isolate`` hook and of $SCBI_ISOLATE_PATHS; None:
-    not isolated (``none``)."""
+@dataclass
+class Options:
+    """The ``isolate`` hook of a module and $SCBI_ISOLATE_PATHS."""
+
+    #  the paths bound read-write
+    paths: list[str] = field(default_factory=list)
+    #  isolated at all (not ``none``)
+    isolated: bool = True
+    #  the network kept (``network``)
+    network: bool = False
+
+
+def options(builder, module: str, variant: str, tvdir: str) -> Options:
     d = builder.d
     values = d.runner().variant_values(
         module, variant, "isolate", [os.path.join(tvdir, "install"), d.get("SCBI_TARGET"), variant],
         d.plan, builder.modules_list)
-    paths: list[str] = []
+    opts = Options()
     for v in words("\n".join(values)):
         if v.upper() == "NONE":
-            return None
-        paths.append(v)
-    paths += [p for p in (d.get("SCBI_ISOLATE_PATHS") or "").split(":") if p]
-    return paths
+            opts.isolated = False
+        elif v.lower() == "network":
+            opts.network = True
+        else:
+            opts.paths.append(v)
+    opts.paths += [p for p in (d.get("SCBI_ISOLATE_PATHS") or "").split(":") if p]
+    return opts
 
 
-def setup(builder, formodule: str, modref: str, module: str, variant: str, tvdir: str) -> Isolation | None:
+def setup(builder, formodule: str, modref: str, module: str, variant: str, tvdir: str,
+          opts: Options) -> Isolation | None:
     """The namespace of the module, None when it is not isolated (a
     message logged)."""
     from scbi import depcheck
@@ -168,13 +189,13 @@ def setup(builder, formodule: str, modref: str, module: str, variant: str, tvdir
     d = builder.d
     exe = bwrap(d)
     if exe is None:
-        builder.ilog(module, *words("warning: bwrap not usable (user namespaces, bwrap >= 0.8),"
+        builder.ilog(module, *words("warning: bwrap not usable (user and network namespaces, bwrap >= 0.8),"
                                     " --check-deps:isolate without isolation"))
         return None
-    extra = _exceptions(builder, module, variant, tvdir)
-    if extra is None:
+    if not opts.isolated:
         builder.ilog(module, *words("note: isolate hook none, built without isolation"))
         return None
+    extra = opts.paths
 
     bdir = _real(d.get("SCBI_BDIR"))
     allowed = depcheck.allowed_modules(builder, formodule, modref)

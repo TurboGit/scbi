@@ -1210,11 +1210,12 @@ class Builder:
             if not trace:
                 self.ilog(module, *words("warning: strace not found, --check-deps:trace without trace"))
         iso = None
+        iso_opts = isolate.options(self, module, variant, tvdir) if check_deps else isolate.Options()
         if check_deps and "isolate" in check_modes:
             if kind == "DEV":
                 self.ilog(module, *words("note: a developer checkout, built without isolation"))
             else:
-                iso = isolate.setup(self, formodule, modref, module, variant, tvdir)
+                iso = isolate.setup(self, formodule, modref, module, variant, tvdir, iso_opts)
 
         try:
             progress = getattr(d, "progress", None)
@@ -1224,9 +1225,10 @@ class Builder:
                 with parallel.heavy_step(d, step):
                     begin = steptime.start()
                     if trace and step in depcheck.TRACED_STEPS:
-                        depcheck.start_trace(self, tvdir, keep=True, failed=iso is not None)
+                        depcheck.start_trace(self, tvdir, keep=True, step=step)
                     if iso is not None and step in depcheck.TRACED_STEPS:
-                        iso.start()
+                        #  the network cut but for the tests
+                        iso.start(network=iso_opts.network or step == "tests")
                     try:
                         res = run_step(step)
                     finally:
@@ -1234,17 +1236,20 @@ class Builder:
                     steptime.record(d, module, variant, step, begin, res)
                 if res != 0:
                     if iso is not None and trace:
-                        depcheck.check(self, formodule, modref, module, variant, tvdir, failed=True)
+                        depcheck.check(self, formodule, modref, module, variant, tvdir, failed=True,
+                                       network=iso_opts.network)
                     elif iso is not None:
                         self.ilog(module, *words("note: built isolated (--check-deps:isolate): the files of the"
-                                                 " modules which are not dependencies are hidden;"
-                                                 " --check-deps:trace with it reports the ones looked for"))
+                                                 " modules which are not dependencies are hidden, the network"
+                                                 " is cut; --check-deps:trace with it reports what is looked"
+                                                 " for"))
                     return res, is_uptodate
         finally:
             if iso is not None:
                 iso.cleanup()
 
-        if check_deps and depcheck.check(self, formodule, modref, module, variant, tvdir) != 0:
+        if check_deps and depcheck.check(self, formodule, modref, module, variant, tvdir,
+                                         network=iso_opts.network) != 0:
             return 1, is_uptodate
 
         if session is not None:
