@@ -16,13 +16,23 @@
 #
 # The jobs run in the official python:<version> Debian images, as in
 # GitLab CI, so that the OS tools (apt, lsb-release...) are the same.
+#
+# Not run on a tag push: release.yml runs these jobs on the tag (it calls
+# this workflow, the ref input being the tag).
 
 name: CI
 
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The ref to check out (the one of the event by default)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -47,6 +57,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Install system packages
         run: |
@@ -82,6 +94,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Install uv
         run: |
@@ -102,6 +116,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Install uv
         run: |

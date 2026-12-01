@@ -1,0 +1,89 @@
+# GitHub Actions release of SCBI: on a version tag (v12.7, v12.7p...).
+#
+# Jobs:
+#   ci       the jobs of ci.yml (tests on Python 3.9 to 3.14, lint and
+#            static analysis warning only), on the tag
+#   doc      the reference manual doc/scbi.pdf, its version the tag
+#   release  a draft GitHub release for the tag, the PDF attached; when
+#            the release exists (a run again), the PDF is replaced
+#
+# Started by pushing the tag (git push origin v12.7), or by hand for an
+# existing tag (Actions > Release > Run workflow, or
+# gh workflow run release.yml -f tag=v12.7). The draft is published by
+# hand.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to release (v12.7...)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
+  doc:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Install LaTeX and Inkscape
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            latexmk texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended texlive-pictures texlive-plain-generic inkscape
+
+      - name: Build the reference manual
+        run: make -C doc CORE_VER="$TAG"
+
+      - name: Upload the PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: scbi-doc
+          path: doc/scbi.pdf
+          if-no-files-found: error
+
+  release:
+    needs: [ci, doc]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scbi-doc
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" scbi.pdf --clobber
+          else
+            gh release create "$TAG" scbi.pdf --draft --verify-tag \
+              --title "SCBI $TAG" --generate-notes
+          fi

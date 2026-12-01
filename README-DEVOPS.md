@@ -94,7 +94,17 @@ are allowed to fail (a warning in the pipeline).
 the `tests` matrix (Python 3.9 to 3.14) being a plain job matrix, the JUnit
 reports uploaded as artifacts. `lint` and `static-analysis` only warn: their
 findings are warning annotations and the jobs fail only when ruff or ty
-themselves fail.
+themselves fail. It does not run on a tag push (see the release below).
+
+## Release (GitHub)
+
+`.github/workflows/release.yml` runs on a version tag (`v*`): pushing the
+tag (`git push origin v12.7`) starts it, or by hand for an existing tag
+(`gh workflow run release.yml -f tag=v12.7`). It runs the jobs of `ci.yml`
+on the tag, builds the reference manual (`make -C doc CORE_VER=<tag>`, with
+LaTeX and Inkscape) and creates a draft GitHub release for the tag with
+`scbi.pdf` attached and generated notes (a run again replaces the PDF).
+The tests must pass; the draft is published by hand.
 
 ## Generated files
 
