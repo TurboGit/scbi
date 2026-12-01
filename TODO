@@ -56,7 +56,7 @@ Nix, Bazel...). Most valuable first.
 5. Hermetic builds
    Hooks see the global $PREFIX and the whole system: a missing depends
    goes unnoticed until another machine or build order.
-   - [DONE phase 1] strong: --check-deps:isolate, the commands of the steps (config,
+   - [DONE phase 1 and 2] strong: --check-deps:isolate, the commands of the steps (config,
      build, install, tests) run in a bwrap namespace holding only the
      OS (/usr, /etc... read-only), the install dirs of the dependency
      closure (read-only, same paths), the module's own src/build/
