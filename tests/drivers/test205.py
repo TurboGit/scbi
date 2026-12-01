@@ -3,6 +3,8 @@ def test(t):
     # --json: the graph of the build, --sbom: CycloneDX SBOM
 
     t.set('TODAY', '2026-01-01')
+    #  host-independent "os:" lines: force the OS (no version probed)
+    t.set('SCBI_OS_NAME', 'deb')
     t.sh('printf "license: MIT\\n" >> scripts.d/lib1.yaml')
 
     t.runs('./scbi -d mainlib')
