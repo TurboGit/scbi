@@ -152,8 +152,8 @@ metaagg default aggregate no
 4
 """)
     # one module at a time has its output printed as it comes (live): the
-    # first one taking a build slot when none is live, pd and pa alone,
-    # pb or pc or both
+    # oldest one in a build step, otherwise the oldest one; pd and pa
+    # alone, pb or pc or both
     t.runs('grep "output live" .root/builds/.logs/x86_64-linux-gnu-parallel.log'
            ' | awk \'{print $2}\' | sed "s/p[bc]/pX/" | uniq')
     t.clean_diff("""\

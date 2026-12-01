@@ -20,9 +20,10 @@ the main run and the module as its only module, in the worker mode
 - its output goes to the main process, which prints it as one block when
   the module ends. Lines starting with STATUS_MARK give the step in
   progress (shown in the status bar, not printed). One module at a time is
-  live: the first one taking a build slot when none is live has its output
-  so far printed, then its lines as they come; the blocks of the modules
-  ending meanwhile are printed after it, so nothing is interleaved.
+  live: its output so far is printed, then its lines as they come; when it
+  ends, the next one is the oldest module holding a build slot, otherwise
+  the oldest module running. The blocks of the modules ending meanwhile are
+  printed after it, so nothing is interleaved.
 
 Two modules sharing their directory in the sandbox (two variants) or
 their VCS checkout are never handled at the same time. On a failure no
@@ -482,6 +483,7 @@ class Scheduler:
         if progress is not None and type(getattr(progress, "status", None)).__name__ == "Lines":
             progress.next(name)
         self.event(w, "start")
+        self.pick_live()
         self.tick()
         self.show()
 
@@ -527,8 +529,6 @@ class Scheduler:
                     self.slot_wait += now - w.waiting
                     w.waiting = 0.0
                 self.event(w, "build slot taken")
-                if self.live is None:
-                    self.go_live(w)
             elif text == "@slot-":
                 w.slot = False
                 self.event(w, "build slot given back")
@@ -543,6 +543,14 @@ class Scheduler:
             self.live_line(w, line)
         else:
             w.output.append(line)
+
+    def pick_live(self) -> None:
+        """Without a live worker, the oldest one holding a build slot (in a
+        build or tests step) goes live, otherwise the oldest one."""
+        if self.live is not None or not self.running:
+            return
+        workers = sorted(self.running.values(), key=lambda w: (not w.slot, w.start))
+        self.go_live(workers[0])
 
     def go_live(self, w: Worker) -> None:
         """The output of ``w`` so far, then its lines as they come."""
@@ -591,11 +599,7 @@ class Scheduler:
             for block in self.deferred:
                 self.print_block(block)
             self.deferred = []
-            #  a module holding a build slot is the next live one
-            for other in self.running.values():
-                if other.slot:
-                    self.go_live(other)
-                    break
+            self.pick_live()
         elif self.live is not None:
             self.deferred.append(w.output)
         else:
