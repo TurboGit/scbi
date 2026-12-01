@@ -21,3 +21,8 @@ only-explicit-build: true
 install: pip3 install . --prefix $PREFIX
 
 prefix: NONE
+
+#  --check-deps:isolate: pip downloads the build backend and the
+#  dependencies
+isolate:
+  - network

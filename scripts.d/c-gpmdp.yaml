@@ -30,3 +30,7 @@ build: yarn run build
 install: yarn run make:deb:64
 
 post-install: echo sudo dpkg -i ./dist/installers/debian/google-play-music-desktop-player_4.6.1_amd64.deb
+
+#  --check-deps:isolate: yarn downloads the dependencies
+isolate:
+  - network

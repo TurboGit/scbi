@@ -20,3 +20,7 @@ build: |-
   cd build && make setup && PROCESSORS=$SCBI_JOBS make
 
 install: cd build && make install && make install_server
+
+#  --check-deps:isolate: installs into (or uses) the tree of the GNAT
+#  compiler and $HOME/opt/gwiad
+isolate: none

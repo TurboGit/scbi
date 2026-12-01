@@ -20,3 +20,7 @@ build: |-
 install: |-
   export ARGWIAD_ROOT = $HOME/opt/gwiad
   cd build && make install_gwiad_plugin
+
+#  --check-deps:isolate: installs into (or uses) the tree of the GNAT
+#  compiler and $HOME/opt/gwiad
+isolate: none

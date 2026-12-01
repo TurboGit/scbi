@@ -25,3 +25,6 @@ install: make install
 post-install: sudo cp $PREFIX/bin/hubicfuse /usr/local/bin
 
 prefix: NONE
+
+#  --check-deps:isolate: sudo (no new privileges in the namespace)
+isolate: none

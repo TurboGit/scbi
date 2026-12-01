@@ -18,3 +18,6 @@ build: make -j6 PREFIX=$PREFIX all doc
 install: make PREFIX=$PREFIX install install-doc && sudo cp contrib/completion/git-completion.bash $PREFIX/etc/
 
 prefix: /opt/git
+
+#  --check-deps:isolate: sudo (no new privileges in the namespace)
+isolate: none

@@ -17,3 +17,8 @@ install: |-
   pip3 install $(config-options) --prefix $PREFIX
 
 prefix: NONE
+
+#  --check-deps:isolate: pip downloads the build backend and the
+#  dependencies
+isolate:
+  - network

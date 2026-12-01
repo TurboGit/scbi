@@ -21,6 +21,6 @@ install: |-
   export ARGWIAD_ROOT = $HOME/opt/gwiad
   cd build && make install && make install_gwiad_plugins
 
-isolate:
-  - $SCBI_GIT_REPO/diouzhtu
-  - $HOME/opt/gwiad
+#  --check-deps:isolate: installs into (or uses) the tree of the GNAT
+#  compiler and $HOME/opt/gwiad
+isolate: none
