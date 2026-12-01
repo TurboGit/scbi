@@ -14,7 +14,17 @@ requires-python = ">=3.9"
 dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = [
+    "pytest>=7",
+    "pytest-xdist",
+    "jsonschema", # required for tests/unit/test_schema.py
+]
+lint = [
+    "ruff"
+]
+type = [
+    "ty"
+]
 
 [project.scripts]
 scbi-py = "scbi.cli:main"
@@ -34,3 +44,20 @@ junit_family = "xunit2"
 
 [tool.setuptools.package-data]
 scbi = ["hooks/*.sh"]
+
+
+[tool.ty.src]
+include = [
+    "src",
+    "tests",
+]
+
+exclude = [
+    "**/__pycache__",
+]
+
+[tool.ty.environment]
+python-version = "3.9"
+
+[tool.ty.analysis]
+allowed-unresolved-imports = ["pytest"]
