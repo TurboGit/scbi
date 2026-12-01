@@ -85,6 +85,7 @@ xxxx/xx/xx xx:xx:xx : End Building pa [default] (n/a)
     # a failure: pa is not built, pc is, the build fails
     t.sh('printf "post-build: exit 2\\n" >> scripts.d/pb.yaml')
     t.nruns('./scbi --parallel --force -d pa')
+    t.grep('parallel build failed for pb$')
     t.grep('End Building pc')
     t.ngrep('Building pa')
 

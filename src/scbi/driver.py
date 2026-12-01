@@ -1125,11 +1125,14 @@ class Driver:
         try:
             from scbi import parallel
 
-            if not parallel.run(self, builder):
+            ran, ok = parallel.run(self, builder)
+            if not ran:
                 self.start_prefetch(builder)
                 kind, aggregated = parallel.worker_kind(self)
                 for module in self.modules:
                     builder.handle_module("@root", module, kind, aggregated)
+            elif not ok:
+                raise Exit(1)
         finally:
             if builder.prefetcher is not None:
                 builder.prefetcher.shutdown()

@@ -664,12 +664,13 @@ def width(driver) -> int:
         return DEFAULT_MODULES
 
 
-def run(driver, builder) -> bool:
-    """Builds the modules of the run in parallel; False when the build must
-    be done sequentially (the reason displayed)."""
+def run(driver, builder) -> tuple[bool, bool]:
+    """Builds the modules of the run in parallel. Returns (ran, ok): ran
+    False when the build must be done sequentially (the reason displayed),
+    ok False when a module failed (the failed modules displayed)."""
     k = width(driver)
     if k < 2:
-        return False
+        return False, True
     reason = ""
     if driver.get("DEPS") != "yes":
         reason = "needs --deps"
@@ -696,7 +697,7 @@ def run(driver, builder) -> bool:
         driver.log.ilog("build", f"parallel build: {reason}, building sequentially")
         #  repeated at the end of the build (scbi.driver)
         driver.parallel_fallback = reason
-        return False
+        return False, True
     try:
         slots = int(driver.get("SCBI_BUILD_SLOTS") or "1")
     except ValueError:
@@ -706,8 +707,12 @@ def run(driver, builder) -> bool:
     driver.log.line_sep()
     scheduler = Scheduler(driver, jobs, k, slots)
     ok = scheduler.run()
+    if not ok:
+        failed = sorted([j.module if j.variant == "default" else f"{j.module}/{j.variant}"
+                         for j in scheduler.order if j.state == "failed"])
+        if failed:
+            driver.log.ilog("build", f"parallel %rbuild failed%c for {' '.join(failed)}")
+            driver.log.line_sep()
     for line in scheduler.summary():
         driver.log.ilog("build", line)
-    if not ok:
-        raise Exit(1)
-    return True
+    return True, ok
