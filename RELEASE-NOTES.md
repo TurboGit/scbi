@@ -267,7 +267,11 @@ command language.
   undeclared dependency is not there; with `:trace` the files looked for
   in vain because hidden are reported. The network is cut for the
   config, build and install steps (kept for the tests); `:trace` reports
-  the connections they attempt, isolated or not. The modes combine; the
+  the connections they attempt, isolated or not, and the OS packages used
+  (Debian and Ubuntu: `dpkg-query -S`) known as `os@` dependencies which
+  no `os@` dependency of the module or of its dependencies gives
+  (`build-essential` and the Essential packages excepted). The modes
+  combine; the
   new `isolate` hook (paths, `network`, `none`) and `SCBI_ISOLATE_PATHS`
   give what a build needs outside the sandbox.
 - **Aggregation**: the dependencies of the modules aggregated by a direct

@@ -13,7 +13,8 @@ _os_windows), which the Python driver does not read.
 
 Testsuite only (``SCBI_TESTSUITE=yes``): ``SCBI_OS_NAME=test`` is a fake
 distribution whose installed packages are given by ``SCBI_TEST_PKGS``
-("name=version ..."), checked as Debian packages.
+("name=version ..."), checked as Debian packages, its ``os@-`` aliases by
+``.pkgs-test`` (none in the test plug-ins).
 """
 
 from __future__ import annotations
@@ -172,7 +173,8 @@ def distrib_alias(dist: str, plugins: str, bdir: str, cwd: str, is_windows: bool
 def os_packages(os_name: str, getvar: Callable[[str], str], cwd: str) -> tuple[dict[str, str], dict[str, str]]:
     """SCBI_PKGS and SCBI_ALIAS (``init-${SCBI_OS_NAME}-pkg``)."""
     pkgs = installed_packages(os_name, getvar)
-    if os_name in ("deb", "ubt", "cos", "fed", "rhl", "mingw"):
+    if os_name in ("deb", "ubt", "cos", "fed", "rhl", "mingw") or (
+            os_name == TEST_OS and getvar("SCBI_TESTSUITE") == "yes"):
         alias = distrib_alias(os_name, getvar("SCBI_PLUGINS"), getvar("SCBI_BDIR"), cwd,
                               getvar("SCBI_IS_WINDOWS") == "yes")
     else:

@@ -94,33 +94,46 @@ def _tool(driver, *names: str) -> str | None:
 # ---------------------------------------------------------- the modules
 
 
-def _closure(builder, modref: str) -> set[str]:
-    """The module of ``modref`` and its dependencies (recursively,
-    meta-modules and their modules included; not the testsuite ones)."""
+def _closure_refs(builder, modref: str) -> set[tuple[str, str]]:
+    """(module, variant) of the module of ``modref`` and of its
+    dependencies (recursively, meta-modules and their modules included;
+    not the testsuite ones)."""
     from scbi.walker import Walker
 
     d = builder.d
-    found: set[str] = set()
+    found: set[tuple[str, str]] = set()
 
     def callback(argv: list[str]) -> None:
         if len(argv) < 6 or argv[-3] == "true":
             return
-        info = d.plan.module_ref(strip_host(" ".join(argv[1:-5])), argv[0]) + [""]
-        found.add(info[0])
+        info = d.plan.module_ref(strip_host(" ".join(argv[1:-5])), argv[0]) + ["", ""]
+        found.add((info[0], info[1]))
 
     Walker(builder).walk("for-all-modules-with-meta-ext", callback, modref, name="check-deps-callback")
     return found
 
 
-def allowed_modules(builder, formodule: str, modref: str) -> set[str]:
-    """The module, all its dependencies and the ones of its testsuite."""
+def _closure(builder, modref: str) -> set[str]:
+    """The module of ``modref`` and its dependencies (recursively,
+    meta-modules and their modules included; not the testsuite ones)."""
+    return {m for m, _v in _closure_refs(builder, modref)}
+
+
+def allowed_refs(builder, formodule: str, modref: str) -> set[tuple[str, str]]:
+    """(module, variant) of the module, all its dependencies and the ones
+    of its testsuite."""
     d = builder.d
     module, variant = (d.plan.module_ref(modref, formodule) + ["", ""])[:2]
-    found = _closure(builder, modref) | {module}
+    found = _closure_refs(builder, modref) | {(module, variant)}
     for dmodule in builder.get_all_depends(module, variant, "tests-depends"):
         if d.registry.plugin_file(strip_host(dmodule)) is not None:
-            found |= _closure(builder, strip_host(dmodule))
+            found |= _closure_refs(builder, strip_host(dmodule))
     return found
+
+
+def allowed_modules(builder, formodule: str, modref: str) -> set[str]:
+    """The module, all its dependencies and the ones of its testsuite."""
+    return {m for m, _v in allowed_refs(builder, formodule, modref)}
 
 
 def direct_depends(builder, module: str, variant: str) -> list[str]:
@@ -533,7 +546,8 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
     d = builder.d
     flags = modes(d)
     error = "error" in flags
-    allowed = allowed_modules(builder, formodule, modref)
+    refs = allowed_refs(builder, formodule, modref)
+    allowed = {m for m, _v in refs}
     owners = Owners(d)
     #  module -> what of it is used (undeclared), modules used at all
     undeclared: dict[str, list[str]] = {}
@@ -589,8 +603,15 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
         cut = " (cut by the isolation)" if "isolate" in flags else ""
         builder.ilog(module, *words(f"warning: uses the network{cut}:"), _shown(net))
 
+    #  the OS packages used which are not os@ dependencies
+    os_undeclared: dict[str, list[str]] = {}
+    if traced:
+        from scbi import osdeps
+
+        os_undeclared = osdeps.undeclared(builder, refs, [p for p in paths if not owners.owners(p)])
+
     if failed:
-        return _report(builder, module, undeclared, stale, error)
+        return _report(builder, module, undeclared, stale, error, os_undeclared)
 
     needed, found = needed_libraries(d, os.path.join(tvdir, "install"))
     evidence |= found
@@ -611,7 +632,7 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
         for name in sorted(optional):
             seen(owners.python.get(name, set()), f"import {name}", report=False)
 
-    _report(builder, module, undeclared, stale, error)
+    _report(builder, module, undeclared, stale, error, os_undeclared)
 
     if evidence:
         for dmodule in direct_depends(builder, module, variant):
@@ -627,25 +648,26 @@ def check(builder, formodule: str, modref: str, module: str, variant: str, tvdir
                 continue
             builder.ilog(module, *words(f"note: {name} may not be needed: none of its files used"))
 
-    return 1 if undeclared and error else 0
+    return 1 if (undeclared or os_undeclared) and error else 0
 
 
 def _shown(files: list[str]) -> str:
     return ", ".join(files[:_SHOWN]) + (f" (+{len(files) - _SHOWN} more)" if len(files) > _SHOWN else "")
 
 
-def _report(builder, module: str, undeclared: dict[str, list[str]], stale: list[str], error: bool) -> int:
-    """The undeclared dependencies (an error with ``error``) and the stale
-    files of the global install directories (a warning); 1 when an error
-    is reported."""
+def _report(builder, module: str, undeclared: dict[str, list[str]], stale: list[str], error: bool,
+            os_undeclared: dict[str, list[str]] | None = None) -> int:
+    """The undeclared dependencies, modules and OS packages (an error with
+    ``error``), and the stale files of the global install directories (a
+    warning); 1 when an error is reported."""
     log = builder.elog if error else builder.ilog
-    for m in sorted(undeclared):
-        log(module, *words(f"{'error' if error else 'warning'}: uses {m}, not a dependency:"),
-            _shown(undeclared[m]))
+    both = {**undeclared, **(os_undeclared or {})}
+    for m in sorted(both):
+        log(module, *words(f"{'error' if error else 'warning'}: uses {m}, not a dependency:"), _shown(both[m]))
     if stale:
         builder.ilog(module, *words("warning: uses files installed by no module of the sandbox (hidden):"),
                      _shown(stale))
-    return 1 if undeclared and error else 0
+    return 1 if (undeclared or os_undeclared) and error else 0
 
 
 def _short(driver, path: str) -> str:
