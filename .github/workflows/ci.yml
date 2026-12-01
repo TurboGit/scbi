@@ -7,8 +7,12 @@
 # Jobs (run in parallel):
 #   tests            pytest unit tests + regression drivers, one job per
 #                    Python version (3.9 to 3.14) - must pass
-#   lint             ruff check - allowed to fail (existing findings)
-#   static-analysis  ty check - allowed to fail (existing findings)
+#   lint             ruff check - warns, does not fail
+#   static-analysis  ty check - warns, does not fail
+#
+# The findings of ruff and ty are reported as warning annotations (on the
+# run and on the files of a pull request); the job fails only when the tool
+# itself fails (crash, invalid configuration).
 #
 # The jobs run in the official python:<version> Debian images, as in
 # GitLab CI, so that the OS tools (apt, lsb-release...) are the same.
@@ -75,7 +79,6 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     container: python:3.14
-    continue-on-error: true
 
     steps:
       - uses: actions/checkout@v4
@@ -86,14 +89,16 @@ jobs:
           uv --version
 
       - name: ruff check
+        shell: bash
         run: |
           uv sync --extra lint
-          uv run --extra lint ruff check .
+          uv run --extra lint ruff check --exit-zero --output-format github . \
+            | sed 's/^::error /::warning /'
+          uv run --extra lint ruff check --exit-zero --statistics .
 
   static-analysis:
     runs-on: ubuntu-latest
     container: python:3.14
-    continue-on-error: true
 
     steps:
       - uses: actions/checkout@v4
@@ -104,6 +109,9 @@ jobs:
           uv --version
 
       - name: ty check
+        shell: bash
         run: |
           uv sync --extra type
-          uv run --extra type ty check
+          uv run --extra type ty check --exit-zero --output-format github \
+            | sed 's/^::error /::warning /'
+          uv run --extra type ty check --exit-zero --output-format concise

@@ -86,14 +86,15 @@ uv run --extra type ty check
 
 `.gitlab-ci.yml` runs the same commands in GitLab CI: `tests` (unit + 
 regression drivers, JUnit report) must pass, while `lint` and `static-analysis`
-are allowed to fail until the existing findings are fixed.
+are allowed to fail (a warning in the pipeline).
 
 ## CI (GitHub)
 
 `.github/workflows/ci.yml` is the GitHub Actions counterpart: the same jobs,
 the `tests` matrix (Python 3.9 to 3.14) being a plain job matrix, the JUnit
-reports uploaded as artifacts, `lint` and `static-analysis` marked
-`continue-on-error`.
+reports uploaded as artifacts. `lint` and `static-analysis` only warn: their
+findings are warning annotations and the jobs fail only when ruff or ty
+themselves fail.
 
 ## Generated files
 
