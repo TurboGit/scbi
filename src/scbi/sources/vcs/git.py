@@ -28,7 +28,7 @@ def set_submodule_url(r: VcsRun, options: str) -> None:
         cmd = o.split(":", 1)[0]
         if cmd != "submodule":
             continue
-        so = o[len("submodule:"):] if o.startswith("submodule:") else o
+        so = o.removeprefix("submodule:")
         pth = so.split(":", 1)[0]
         url = so.split(":", 1)[1] if ":" in so else so
         if r.run("git", "submodule", "set-url", *words(pth), *words(url)) != 0:
@@ -81,6 +81,7 @@ def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
         for line, name, key, _ in _sections(lines):
             if name in names and key == "url":
                 m = _KEY.match(line)
+                assert m is not None  # a key = value line
                 line = f"{m.group(1)}{m.group(2)}{m.group(3)}{url}{m.group(5)}"
                 changed = True
             out.append(line)
@@ -147,7 +148,7 @@ class Git(Vcs):
 
         if branch == "NONE":
             _, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
-            branch = defbr[len("origin/"):] if defbr.startswith("origin/") else defbr
+            branch = defbr.removeprefix("origin/")
 
         #  only an exit status of 1 means "not found"
         if r.run("git", "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{branch}") == 1:

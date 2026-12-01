@@ -102,7 +102,8 @@ def test_yaml_errors():
 
 def test_helpers():
     assert referenced("$A ${B} ${#C} \\$D $E1") == ["A", "B", "C", "E1"]
-    assert assigned("A=1; local B C=2; read -r D E; for F in x; do :; done; X[1]=2") >= {"A", "B", "C", "D", "E", "F", "X"}
+    assert assigned("A=1; local B C=2; read -r D E; for F in x; do :; done; X[1]=2") >= \
+        {"A", "B", "C", "D", "E", "F", "X"}
 
 
 def test_local_variables_and_if():

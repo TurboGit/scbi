@@ -22,18 +22,19 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import ClassVar, Set
 
 from scbi import env as env_mod
 from scbi import envyaml
 from scbi.bashcompat import assoc_keys, read_fields, read_lines, words
 from scbi.bashenv import ShellVars
 from scbi.discriminants import forced_discriminants, probe_host, setup_discriminants
-from scbi.errors import Exit, NotImplementedYet
+from scbi.errors import Exit
 from scbi.ini import IniDB, expand_value
 from scbi.log import Logger
 from scbi.modref import parse_module_ref
-from scbi.plugin import formats
 from scbi.plan import PlanError, PlanLoader, PlanState
+from scbi.plugin import formats
 
 #  Replaced by the installation (as in the Bash driver)
 SCBI_VERSION = "@VERSION@"
@@ -971,7 +972,7 @@ class Driver:
         r = (parse_module_ref(modref).to_bash_array() + [""] * 4)
         module, variant, kind, ref = r[:4]
         if variant != "default" or kind.upper() != "NONE" or ref.upper() != "NONE":
-            self.plan.register(["set", *words(module), *words(re.sub(r"^.*=", "", modref, flags=re.S)),
+            self.plan.register(["set", *words(module), *words(re.sub(r"^.*=", "", modref, flags=re.DOTALL)),
                                 *words(ref)], self.is_built)
 
     def rewrite_module_plan(self, quiet: bool = False) -> int:
@@ -991,6 +992,7 @@ class Driver:
         builder = Builder(self)
         for m in auto:
             outputs += ospkg.OsPackages(self).plan_auto_variant(builder, m)
+        assert self.log is not None
         for line in outputs:
             f = read_fields(line, 3)
             e, k, v = f
@@ -1119,6 +1121,7 @@ class Driver:
 
             order = build_order(builder, self.modules)
             if order != self.modules:
+                assert self.log is not None
                 self.log.ilog("build", "build order:", *order)
                 self.modules = order
         restore = self.start_progress(builder)
@@ -1143,6 +1146,7 @@ class Driver:
         reason = getattr(self, "parallel_fallback", "")
         if reason:
             #  said at the start too: easily missed in a long build
+            assert self.log is not None
             self.log.ilog("build", f"parallel build: {reason}, the build was sequential")
 
         if not parallel.is_worker(self) and self.get("DRY_RUN") != "yes":
@@ -1168,6 +1172,7 @@ class Driver:
 
         if parallel.is_worker(self) or self.get("DRY_RUN") == "yes":
             return
+        assert self.log is not None
         try:
             entries = uploader.pending(self)
         except OSError:
@@ -1190,7 +1195,7 @@ class Driver:
     # -------------------------------------------------------- purge@ force@
 
     #  prefix -> (attribute, variable of the workers of a parallel build)
-    CLI_TABLES = {"purge@": ("purge_modules", "SCBI_PURGE_MODULES"),
+    CLI_TABLES: ClassVar[dict[str, tuple[str, str]]] = {"purge@": ("purge_modules", "SCBI_PURGE_MODULES"),
                   "force@": ("force_modules", "SCBI_FORCE_MODULES")}
 
     def split_cli_prefixes(self) -> None:
@@ -1200,12 +1205,12 @@ class Driver:
         from scbi import parallel
         from scbi.modref import parse_module_ref, split_prefixes
 
-        def add(table: dict[str, set[str] | None], ref: str) -> None:
+        def add(table: dict[str, Set[str] | None], ref: str) -> None:
             module = parse_module_ref(ref).module
             if "/" not in ref.split(":", 1)[0]:
                 table[module] = None
-            elif table.get(module, set()) is not None:
-                table.setdefault(module, set()).add(parse_module_ref(ref).variant)
+            elif (variants := table.setdefault(module, set())) is not None:
+                variants.add(parse_module_ref(ref).variant)
 
         #  a worker of a parallel build: the modules of the main run (with
         #  --purge:only, the other modules are not purged)
@@ -1234,7 +1239,7 @@ class Driver:
         return out
 
     @staticmethod
-    def _selected(table: dict[str, set[str] | None], module: str, variant: str) -> bool:
+    def _selected(table: dict[str, Set[str] | None], module: str, variant: str) -> bool:
         if module not in table:
             return False
         variants = table[module]
@@ -1277,13 +1282,15 @@ class Driver:
             self.progress = Progress()
             return lambda: None
         status = StatusLine(out) if mode == "line" else StatusBar(out)
-        saved = (sys.stdout, sys.stderr, self.log.stdout, self.log.stderr)
-        sys.stdout = self.log.stdout = StatusStream(out, status)
+        log = self.log
+        assert log is not None
+        saved = (sys.stdout, sys.stderr, log.stdout, log.stderr)
+        sys.stdout = log.stdout = StatusStream(out, status)
         if sys.stderr.isatty():
-            sys.stderr = self.log.stderr = StatusStream(sys.stderr, status)
+            sys.stderr = log.stderr = StatusStream(sys.stderr, status)
 
         def restore() -> None:
-            sys.stdout, sys.stderr, self.log.stdout, self.log.stderr = saved
+            sys.stdout, sys.stderr, log.stdout, log.stderr = saved
 
         if isinstance(status, StatusBar):
             status.begin()

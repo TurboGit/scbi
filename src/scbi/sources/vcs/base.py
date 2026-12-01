@@ -13,7 +13,6 @@ from abc import ABC, abstractmethod
 from scbi.bashcompat import words
 from scbi.sources.run import Run
 
-
 #  the context of the VCS commands
 VcsRun = Run
 

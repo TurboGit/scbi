@@ -7,7 +7,9 @@ exclude = [
 ]
 
 indent-width = 4
-line-length = 100
+#  long lines are common in the driver (messages, command lines): 120
+#  keeps the E501 check meaningful without rewrapping hundreds of lines
+line-length = 120
 
 [lint]
 # # Enable Pyflakes (`F`) and a subset of the pycodestyle (`E`)  codes by default.
@@ -24,6 +26,18 @@ ignore = [
     # supports 3.9+, so we keep `datetime.timezone.utc` and ignore this suggestion.
     "UP017",
     "D401",   # Ignoring imperative mode
+    # Docstrings: only the non-obvious functions and modules have one, and
+    # they are written as text with the closing quotes on the last line.
+    "D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107",
+    "D205",   # Ignoring `missing-blank-line-after-summary`
+    "D209",   # Ignoring `new-line-after-last-paragraph`
+    "D400", "D415",  # the summary may span several lines
+    "D403",   # a summary may start with a command name (find, tar...)
+    "D301",   # backslashes in docstrings are escaped to be shown (no r""")
+    # The return code of subprocess.run is checked explicitly.
+    "PLW1510",
+    # Errors deliberately discarded (as `2>/dev/null` in the former driver).
+    "S110", "S112",
 ]
 
 # Allow fix for all enabled rules (when `--fix`) is provided.
@@ -38,6 +52,12 @@ extend-select = [
     "UP",  # pyupgrade
     "D",   # pydocstyle
 ]
+
+[lint.per-file-ignores]
+# Lines of verbatim texts: expected outputs of the drivers, Bash of the
+# replay scripts.
+"tests/drivers/*.py" = ["E501"]
+"src/scbi/steps/replayscript.py" = ["E501"]
 
 [format]
 quote-style = "double"

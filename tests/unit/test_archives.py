@@ -74,7 +74,6 @@ def test_tar_arcname_dot(tmp_path):
 @pytest.mark.skipif(shutil.which("tar") is None, reason="no tar")
 def test_tar_as_gnu_tar(tmp_path):
     _src(tmp_path)
-    out = str(tmp_path / "py.tar")
     cwd = os.getcwd()
     os.chdir(tmp_path)
     try:
@@ -99,7 +98,9 @@ def test_tar_as_gnu_tar(tmp_path):
 def test_extract_tar_corrupted(tmp_path):
     out = tmp_path / "bad.tar.gz"
     out.write_bytes(b"\x1f\x8b\x08\x00garbage" * 10)
-    status, msgs = archives.extract_tar(str(out), str(tmp_path))
+    res = archives.extract_tar(str(out), str(tmp_path))
+    assert res is not None
+    status, msgs = res
     assert status == 2 and msgs.startswith(f"tar: {out}: ")
 
 

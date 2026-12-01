@@ -3,12 +3,11 @@
 import subprocess
 import sys
 
-
 import scbi
 
 
 def test_package_importable():
-    assert scbi.__version__
+    assert isinstance(scbi.__version__, str) and scbi.__version__ != ""
 
 
 def test_cli_help(repo_root):

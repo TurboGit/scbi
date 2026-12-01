@@ -50,10 +50,10 @@ from scbi.plugin.model import (
     Guarded,
     HookKey,
     Inherit,
-    WithVariant,
     PluginDef,
     SourceEntry,
     Values,
+    WithVariant,
 )
 
 RESERVED = ("plugin", "vars", "variants", "inherit", "with-variants", "functions")
@@ -216,7 +216,7 @@ def _hooks(hook: str, value, where: str, cross: bool, out: dict) -> None:
 
 def load(path: Path) -> PluginDef:
     path = Path(path)
-    name = path.name[: -len(".yaml")] if path.name.endswith(".yaml") else path.name
+    name = path.name.removesuffix(".yaml")
     try:
         text = path.read_text()
         data = yaml.load(text, Loader=_Loader) or {}
@@ -373,7 +373,8 @@ def to_data(pdef: PluginDef) -> dict:
 
     by_hook: dict[str, dict[HookKey, object]] = {}
     rank = {"common": 0, PLAIN: 1, "default": 2}  # as yamlwrite.QUALIFIER_RANK
-    for key in sorted(pdef.hooks, key=lambda k: (catalog.format_rank(k.hook), k.hook, k.cross, rank.get(k.qualifier, 3), k.qualifier)):
+    for key in sorted(pdef.hooks, key=lambda k: (catalog.format_rank(k.hook), k.hook, k.cross,
+                                                 rank.get(k.qualifier, 3), k.qualifier)):
         by_hook.setdefault(key.hook, {})[key] = pdef.hooks[key]
 
     for hook, entries in by_hook.items():

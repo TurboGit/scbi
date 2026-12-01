@@ -83,6 +83,7 @@ def locate(text: str, issues: list) -> list:
         if key is None:
             result.append(replace(issue, line=1, column=1))
             continue
+        assert value is not None  # found with its key
         line, column = key.start_mark.line + 1, key.start_mark.column + 1
         first = value.start_mark.line
         last = value.end_mark.line

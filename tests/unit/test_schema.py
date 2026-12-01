@@ -2,8 +2,8 @@
 
 import pytest
 import yaml
-
 from corpus import REPO_ROOT, yaml_plugin_files
+
 from scbi.plugin import catalog, yamlfmt
 from scbi.plugin.schema import schema
 
@@ -61,5 +61,5 @@ def test_archive_sha256(validator):
     """The lines of sha256sum, guarded or with variables."""
     sha = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
     for items in ([f"{sha}  gmp-6.3.0.tar.xz"], [f"{sha.upper()} *gmp-6.3.0.tar.xz"],
-                  [{f"if version(c-gmp) > 6": f"{sha}  gmp-6.3.0.tar.xz"}], ["$SUM  gmp-$V.tar.xz"]):
+                  [{"if version(c-gmp) > 6": f"{sha}  gmp-6.3.0.tar.xz"}], ["$SUM  gmp-$V.tar.xz"]):
         assert list(validator.iter_errors({"archive-sha256": items})) == [], items

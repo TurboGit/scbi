@@ -188,9 +188,9 @@ class OsPackages:
         (``0 M VALUE`` new plan entry, ``1 M MSG`` message, ``2 M MSG``
         error)."""
         value = self.d.plan.modver.get(m, "")
-        mod = re.sub(r".*=", "", m, count=1, flags=re.S)
+        mod = re.sub(r".*=", "", m, count=1, flags=re.DOTALL)
         formodule = m[:len(m) - len(mod)] if mod and m.endswith(mod) else m
-        formodule = formodule[:-1] if formodule.endswith("=") else formodule
+        formodule = formodule.removesuffix("=")
 
         info = self.d.plan.module_ref(*([value, formodule] if formodule else [value]))
         _module, variant, _kind, ref = (info + [""] * 4)[:4]

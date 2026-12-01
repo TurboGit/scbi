@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -66,7 +67,7 @@ def _tree(root, src=None):
                 if src is not None:
                     sp = os.path.join(src, rel)
                     shared = os.path.exists(sp) and os.lstat(sp).st_ino == st.st_ino
-                out.append((rel, "f", stat.S_IMODE(st.st_mode), st.st_mtime_ns, open(p).read(), shared))
+                out.append((rel, "f", stat.S_IMODE(st.st_mode), st.st_mtime_ns, Path(p).read_text(), shared))
     return sorted(out)
 
 
@@ -76,17 +77,17 @@ def _rsync_args(delete, excludes, link_dest, force):
 
 
 SCENARIOS = {
-    "contents": dict(src="src/.", dst="d/"),
-    "contents-slash": dict(src="src/", dst="d"),
-    "directory": dict(src="src", dst="d/."),
-    "excludes": dict(src="src/.", dst="d/", excludes=[".git", ".gitignore", ".svn", "CVS", "/gen", "deep/x.h"]),
-    "link-dest": dict(src="src/.", dst="d/", link_dest="../src", excludes=[".git"]),
-    "link-dest-dir": dict(src="src", dst="d/.", link_dest="../src"),
-    "delete": dict(src="src/.", dst="d/", delete=True, excludes=["/keep", "*.o"],
-                   before=["keep/k", "old/o", "z.o", "stale"]),
-    "update": dict(src="src/.", dst="d/", before=["a.c", "sub/deep/x.h=same"]),
-    "type-change": dict(src="src/.", dst="d/", force=True, before=["lnk/", "bin/run/", "dlnk"]),
-    "wildcards": dict(src="src/.", dst="d/", excludes=["*.h", "b?n/", "su*/**/x.h", "[ab].c"]),
+    "contents": {"src": "src/.", "dst": "d/"},
+    "contents-slash": {"src": "src/", "dst": "d"},
+    "directory": {"src": "src", "dst": "d/."},
+    "excludes": {"src": "src/.", "dst": "d/", "excludes": [".git", ".gitignore", ".svn", "CVS", "/gen", "deep/x.h"]},
+    "link-dest": {"src": "src/.", "dst": "d/", "link_dest": "../src", "excludes": [".git"]},
+    "link-dest-dir": {"src": "src", "dst": "d/.", "link_dest": "../src"},
+    "delete": {"src": "src/.", "dst": "d/", "delete": True, "excludes": ["/keep", "*.o"],
+               "before": ["keep/k", "old/o", "z.o", "stale"]},
+    "update": {"src": "src/.", "dst": "d/", "before": ["a.c", "sub/deep/x.h=same"]},
+    "type-change": {"src": "src/.", "dst": "d/", "force": True, "before": ["lnk/", "bin/run/", "dlnk"]},
+    "wildcards": {"src": "src/.", "dst": "d/", "excludes": ["*.h", "b?n/", "su*/**/x.h", "[ab].c"]},
 }
 
 
@@ -147,7 +148,7 @@ def test_sync(tmp_path, name):
         rbase = tmp_path / "rsync"
         rd = _prepare(rbase, spec)
         args = _rsync_args(spec.get("delete"), spec.get("excludes", ()), spec.get("link_dest"), spec.get("force"))
-        subprocess.run([*args, spec["src"], spec["dst"]], cwd=rbase, check=True)
+        subprocess.run([*args, str(spec["src"]), str(spec["dst"])], cwd=rbase, check=True)
         assert tree == _tree(rd, rbase / "src")
 
 

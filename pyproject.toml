@@ -60,4 +60,5 @@ exclude = [
 python-version = "3.9"
 
 [tool.ty.analysis]
-allowed-unresolved-imports = ["pytest"]
+#  compression.zstd: Python 3.14+, its import is guarded
+allowed-unresolved-imports = ["pytest", "compression.zstd"]

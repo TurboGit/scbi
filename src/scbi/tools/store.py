@@ -56,8 +56,7 @@ class Store:
     def save(self) -> None:
         """sto-save: ``echo $key ${SCBI_STORE[$key]}`` in hash order."""
         with open(self.path, "w") as f:
-            for key in assoc_keys(self.data):
-                f.write(" ".join(words(f"{key} {self.data[key]}")) + "\n")
+            f.writelines(" ".join(words(f"{key} {self.data[key]}")) + "\n" for key in assoc_keys(self.data))
 
 
 USAGE = """

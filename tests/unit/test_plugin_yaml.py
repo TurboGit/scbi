@@ -3,14 +3,13 @@ from functools import cache
 from pathlib import Path
 
 import pytest
-
 from corpus import REPO_ROOT, plugin_files
+
 from scbi.plugin import yamlfmt
 from scbi.plugin.catalog import spec, step_names
 from scbi.plugin.expr import ExprError, evaluate, parse
-from scbi.plugin.legacy import trace_plugin
 from scbi.plugin.lift import lift
-from scbi.plugin.model import EnvOp, EnvOps, Guarded, HookKey, Commands, Values
+from scbi.plugin.model import Commands, EnvOp, EnvOps, Guarded, HookKey, Values
 from scbi.plugin.registry import Registry
 from scbi.plugin.resolve import get_hook, variant_hooks
 
@@ -54,14 +53,16 @@ def test_load_yaml(tmp_path):
     p.write_text(GMP)
     d = yamlfmt.load(p)
     assert d.hooks[HookKey("vcs")] == Values(("default", "none", "mercurial", "https://gmplib.org/repo/gmp/"))
-    assert d.hooks[HookKey("archive")].items[-1] == "gmp-$VERSION.tar.xz"
+    archive = d.hooks[HookKey("archive")]
+    assert isinstance(archive, Values) and archive.items[-1] == "gmp-$VERSION.tar.xz"
     assert d.hooks[HookKey("out-of-tree")] == Values(("false",))
     assert d.hooks[HookKey("depends", "vcs")] == Values(("os@-autotools-dev", "os@-automake"))
     assert d.hooks[HookKey("env")] == EnvOps((
         EnvOp("add-to-var", ("C_INCLUDE_PATH", "$PREFIX/include")),
         Guarded("target =~ mingw32", (EnvOp("set-var", ("OS", "Windows_NT")),)),
     ))
-    assert d.hooks[HookKey("config", "vcs", True)].script.endswith("--host=$TARGET")
+    config = d.hooks[HookKey("config", "vcs", True)]
+    assert isinstance(config, Commands) and config.script.endswith("--host=$TARGET")
     assert d.hooks[HookKey("pre-config", "vcs")] == Commands("./.bootstrap")
     assert d.with_variants[0].packages == ("os@-gmp-dev:[v]",)
     assert d.function_names() >= {"c-gmp-config", "c-gmp-vcs-cross-config", "c-gmp-vcs-depends"}
@@ -276,7 +277,7 @@ def test_yaml_namespace_and_resolution(converted_dirs):
         def effective(functions):
             out = []
             for f in functions:
-                for g in composite.get(f, [f]):
+                for g in composite.get(f, [f]):  # noqa: B023
                     if g and g not in out:
                         out.append(g)
             return out
@@ -403,8 +404,9 @@ def test_command_bodies_parsed_with_lines(tmp_path):
                  "functions:\n  f:\n    params: [A]\n    run: |\n      echo $A\n")
     d = yamlfmt.load(p)
     assert d.hooks[HookKey("build")] == Commands("make\nif cross:\n  make cross")
-    assert d.hooks[HookKey("build")].line == 4
-    assert d.hooks[HookKey("config")].line == 2
+    build, config = d.hooks[HookKey("build")], d.hooks[HookKey("config")]
+    assert isinstance(build, Commands) and build.line == 4
+    assert isinstance(config, Commands) and config.line == 2
     assert d.functions["f"].line == 11
     p.write_text("plugin: p\nbuild: |\n  make\n  if cross\n    x\n")
     with pytest.raises(yamlfmt.FormatError, match=r"build: line 4: .*':'"):

@@ -261,7 +261,9 @@ def used_files(driver, build_dir: str) -> tuple[list[str], bool]:
                 except OSError:
                     pass
     ninja = _tool(driver, "ninja", "samu") if ninja_dirs else None
-    for nd in ninja_dirs if ninja else []:
+    if ninja is None:
+        return used, found
+    for nd in ninja_dirs:
         found = True
         proc = subprocess.run([ninja, "-C", nd, "-t", "deps"], capture_output=True,
                               env=driver.base_env(), stdin=subprocess.DEVNULL)

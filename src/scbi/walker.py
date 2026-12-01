@@ -51,7 +51,7 @@ def get_pkg_name(driver, pkg: str) -> str:
     """Port of ``get-pkg-name``: an ``os@-`` alias is looked up in
     SCBI_ALIAS (echoed unquoted)."""
     if pkg[:4] == "os@-":
-        key = pkg[:-4] if pkg.endswith(":[v]") else pkg
+        key = pkg.removesuffix(":[v]")
         return " ".join(words(array(driver, "SCBI_ALIAS").get(key, "")))
     return pkg
 
@@ -190,7 +190,7 @@ class Walker:
             if mods:
                 is_meta = "true"
 
-            def recurse(items: list[str]) -> int:
+            def recurse(items: list[list[str]]) -> int:
                 status = 0
                 for item in items:
                     status = self._internal(callback, item)
@@ -211,7 +211,7 @@ class Walker:
                 self.rectree.pop()
                 return res
 
-            if r_deps == "yes":
+            if r_deps == "yes":  # noqa: SIM102 (as the build-depends one)
                 if recurse([[cbname, with_meta, with_deps, with_ext, depth, nextl, "default",
                              dmodule, module, *words(is_aggregated), *rest]
                             for dmodule in self.b.get_all_depends(module, variant, "depends")]) != 0:
@@ -224,7 +224,7 @@ class Walker:
                             for dmodule in self.b.get_all_depends(module, variant, "build-depends")]) != 0:
                     res = 1
 
-            if res == 0 and r_tdeps == "yes":
+            if res == 0 and r_tdeps == "yes":  # noqa: SIM102 (as the build-depends one)
                 if recurse([[cbname, with_meta, with_deps, with_ext, depth, nextl, "tests",
                              dmodule, module, *words(is_aggregated), *rest]
                             for dmodule in self.b.get_all_depends(module, variant, "tests-depends")]) != 0:
@@ -278,7 +278,7 @@ def build_order(builder, modrefs: list[str]) -> list[str]:
             formodule, dep, is_ext = a[0], a[1], a[4]
             #  a host@ dependency of a cross build is not built for the target
             if is_ext != "true" and not builder.is_host_dep(dep):
-                found.add(name(dep, formodule))
+                found.add(name(dep, formodule))  # noqa: B023
 
         try:
             if Walker(builder).walk("for-all-modules-with-meta-ext", callback, modref,

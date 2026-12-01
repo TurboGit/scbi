@@ -63,10 +63,10 @@ def _remove_suffix(value: str, suffix: str) -> str:
 
 
 def _normalized(v1: str, op: str, v2: str) -> tuple[str, str]:
-    a = v1[1:] if v1.startswith("v") else v1
-    b = v2[1:] if v2.startswith("v") else v2
-    a = a[1:] if a.startswith("V") else a
-    b = b[1:] if b.startswith("V") else b
+    a = v1.removeprefix("v")
+    b = v2.removeprefix("v")
+    a = a.removeprefix("V")
+    b = b.removeprefix("V")
 
     al = _strip_leading_digits(a.rsplit(".", 1)[-1])
     bl = _strip_leading_digits(b.rsplit(".", 1)[-1])
@@ -81,7 +81,7 @@ def _normalized(v1: str, op: str, v2: str) -> tuple[str, str]:
         width = max(width, len(x))
 
     #  fmt=${*//[^.]}: one %ws per dot found in the arguments joined by '.'
-    count = "".join([v1, op, v2]).count(".") + 2
+    count = f"{v1}{op}{v2}".count(".") + 2
 
     sa = _bash_printf(count, width, _ifs_split(ai + bp))
     sa = f"{sa}-{al.rjust(width)}"

@@ -1,10 +1,9 @@
 import io
 import re
 
-
 from scbi.log import Logger, printf_format
 
-TS = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d", re.M)
+TS = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d", re.MULTILINE)
 
 
 def test_printf_format():

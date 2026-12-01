@@ -1,7 +1,6 @@
 """List values in the vars of a plug-in."""
 
 import os
-from pathlib import Path
 
 import pytest
 
@@ -53,7 +52,8 @@ def test_expansion(tmp_path):
     })
     #  a list for the command hooks (the empty item dropped), joined for
     #  the expansions; a scalar var using the list
-    assert values == {"G": ["-XBUILD=PROD", "--target=x86_64", "--doc"], "S": "opts: -XBUILD=PROD --target=x86_64 --doc"}
+    assert values == {"G": ["-XBUILD=PROD", "--target=x86_64", "--doc"],
+                      "S": "opts: -XBUILD=PROD --target=x86_64 --doc"}
     assert expand("[$G]", c) == "[-XBUILD=PROD --target=x86_64 --doc]"
     assert eval_values(Values(("-DOPTS=$G",)), c) == ["-DOPTS=-XBUILD=PROD --target=x86_64 --doc"]
 

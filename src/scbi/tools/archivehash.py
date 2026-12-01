@@ -36,7 +36,7 @@ def show(driver, builder) -> int:
         return 1
     archives = driver.get("SCBI_ARCHIVES")
     out: list[str] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     for node in nodes:
         if node.external or node.meta or node.variant == "native":
             continue

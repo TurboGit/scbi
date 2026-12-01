@@ -50,7 +50,7 @@ def main(driver, args: list[str]) -> int:
             return 1
         base = names[0].rsplit("/", 1)[-1]
         try:
-            text = format_text(base[: -len(".yaml")] if base.endswith(".yaml") else base, sys.stdin.read())
+            text = format_text(base.removesuffix(".yaml"), sys.stdin.read())
         except (FormatError, WriteError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 1

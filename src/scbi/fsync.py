@@ -84,11 +84,11 @@ class _Pattern:
         self.full = self.anchored or "/" in p or "**" in p
         rx = _translate(p)
         if self.anchored:
-            self.rx = re.compile(f"{rx}\\Z", re.S)
+            self.rx = re.compile(f"{rx}\\Z", re.DOTALL)
         elif self.full:
-            self.rx = re.compile(f"(?:.*/)?{rx}\\Z", re.S)
+            self.rx = re.compile(f"(?:.*/)?{rx}\\Z", re.DOTALL)
         else:
-            self.rx = re.compile(f"{rx}\\Z", re.S)
+            self.rx = re.compile(f"{rx}\\Z", re.DOTALL)
 
     def match(self, name: str, isdir: bool) -> bool:
         if self.dir_only and not isdir:
@@ -314,10 +314,9 @@ class _Sync:
                 dst = os.fstat(dfd)
                 _copy_fd(sfd, dfd, sst.st_size, (sst.st_dev, dst.st_dev))
                 os.chmod(dfd if _FD_CHMOD else target, stat.S_IMODE(sst.st_mode))
-                if hasattr(os, "fchown"):
-                    if self.root or (dst.st_gid != sst.st_gid and sst.st_gid in self.groups):
-                        with contextlib.suppress(OSError):
-                            os.fchown(dfd, sst.st_uid if self.root else -1, sst.st_gid)
+                if hasattr(os, "fchown") and (self.root or (dst.st_gid != sst.st_gid and sst.st_gid in self.groups)):
+                    with contextlib.suppress(OSError):
+                        os.fchown(dfd, sst.st_uid if self.root else -1, sst.st_gid)
                 os.utime(dfd if _FD_UTIME else target, ns=(sst.st_atime_ns, sst.st_mtime_ns))
             finally:
                 os.close(dfd)
@@ -370,7 +369,7 @@ class _Sync:
             self.entry(e.path, os.path.join(ddir, e.name), rel, sst)
 
     def run(self, src: str, dst: str) -> int:
-        contents = src.endswith("/") or src.endswith("/.") or src in (".", "")
+        contents = src.endswith(("/", "/.")) or src in (".", "")
         name = "" if contents else os.path.basename(src.rstrip("/"))
         if self.link_dest is not None:
             self.link_dest_root = os.path.join(dst, self.link_dest)

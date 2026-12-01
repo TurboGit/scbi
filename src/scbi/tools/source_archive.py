@@ -232,7 +232,7 @@ def _create(archive_name: str, rep: str, cdir: str) -> None:
             if comp == "zst" and not archives.zstd_python():
                 #  tar then zstd -9 (no zstd in Python)
                 _report(archives.create_tar(f, [(rep, rep)], dereference=True, exclude_vcs=True))
-                subprocess.run([compressor, "-9", f])
+                subprocess.run(["zstd", "-9", f])
             else:
                 #  tar then <compressor> -9
                 _report(archives.create_tar(f"{f}.{ext}", [(rep, rep)], comp, 9, dereference=True,

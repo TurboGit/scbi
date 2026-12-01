@@ -7,7 +7,6 @@ import os
 import re
 import shlex
 import subprocess
-from pathlib import Path
 
 from scbi.bashcompat import ShellSyntaxError, shell_words
 from scbi.hooks import builtins, sandbox
@@ -182,7 +181,7 @@ def _make_dir(op: EnvOp, args: list[str], ctx: HookContext) -> None:
     sandbox.make_dirs(dirs, sandbox.sandbox_roots(ctx.env), error)
 
 
-_ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
+_ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
 
 
 def _import(command: str, ctx: HookContext, base_env: dict[str, str] | None) -> None:

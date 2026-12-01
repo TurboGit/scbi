@@ -3,8 +3,8 @@
 from pathlib import Path
 
 import pytest
-
 from corpus import REPO_ROOT, plugin_files
+
 from scbi.convert import convert
 from scbi.plugin import catalog, yamlfmt
 from scbi.plugin.yamlwrite import format_text, load_data

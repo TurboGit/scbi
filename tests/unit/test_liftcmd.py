@@ -34,8 +34,8 @@ def lift(text, params=None):
     ('if [[ "$(command -v $TOOL)" = "" ]]; then\n    echo no\nfi',
      '_S1 = command-path $TOOL\nif $_S1 == "":\n    echo no\n'),
     ("gprbuild-project prj.gpr\nif [[ $? = 0 ]]; then\n    echo ok\nfi",
-     "gprbuild -p -q $(if cross then --target=$TARGET) prj.gpr -cargs -gnatwA > /dev/null 2>&1\n"
-     "if status == 0:\n    echo ok\n"),
+     ("gprbuild -p -q $(if cross then --target=$TARGET) prj.gpr -cargs -gnatwA > /dev/null 2>&1\n"
+      "if status == 0:\n    echo ok\n")),
     ("if grep -q x f; then\n    echo found\nfi", 'if ok("grep -q x f"):\n    echo found\n'),
     ("[[ -f x ]] && rm x", "if is-file(x):\n    delete x\n"),
     ("for M in a b;\ndo\n    echo $M >> list\ndone", "for M in a b:\n    echo $M >> list\n"),
@@ -106,6 +106,7 @@ def test_loop_in_pipeline_unliftable():
 def test_build_target_hook_names(name, key):
     from scbi.plugin.lift import parse_hook_name
     k = parse_hook_name("m", name)
+    assert k is not None
     assert (k.hook, k.qualifier, k.cross) == key
 
 

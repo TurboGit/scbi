@@ -6,7 +6,6 @@ make test unit PYTHON=python3.9)."""
 import ast
 
 import pytest
-
 from corpus import REPO_ROOT
 
 SOURCES = sorted((REPO_ROOT / "src" / "scbi").rglob("*.py"))
@@ -35,9 +34,7 @@ def _annotations(tree) -> set[int]:
         anns = []
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
             anns.append(n.returns)
-        elif isinstance(n, ast.AnnAssign):
-            anns.append(n.annotation)
-        elif isinstance(n, ast.arg):
+        elif isinstance(n, (ast.AnnAssign, ast.arg)):
             anns.append(n.annotation)
         for a in anns:
             if a is not None:

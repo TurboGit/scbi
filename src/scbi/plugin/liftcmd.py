@@ -181,7 +181,7 @@ class _Lifter:
                   or (m.group(4).startswith(('"', "'", "$(")) and _single_word(m.group(4)))):
             self.assignment(m, depth)
             return
-        if s.startswith("local ") or s.startswith("export "):
+        if s.startswith(("local ", "export ")):
             #  several assignments
             for part in re.findall(r"""[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S)*""", s.split(None, 1)[1]):
                 self.command(("export " if s.startswith("export") else "") + part, depth)

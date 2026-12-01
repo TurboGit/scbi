@@ -167,8 +167,8 @@ class PlanState:
 
         Returned as the Bash array (unquoted fields: empty ones dropped).
         """
-        for_module = re.sub(r":.*", "", for_module, count=1, flags=re.S)
-        for_module = re.sub(r"/.*", "", for_module, count=1, flags=re.S)
+        for_module = re.sub(r":.*", "", for_module, count=1, flags=re.DOTALL)
+        for_module = re.sub(r"/.*", "", for_module, count=1, flags=re.DOTALL)
 
         #  purge@ and force@ are removed from the modules of the command
         #  line by the driver: anywhere else (a dependency, a plan) they are
@@ -321,7 +321,7 @@ class PlanLoader:
                 if barrier(arg1):
                     info = parse_module_ref(arg3).to_bash_array() + [""] * 4
                     module, version = info[0], info[3]
-                    register(name, module, resolve_set(re.sub(r"^.*=", "", arg3, flags=re.S)), version)
+                    register(name, module, resolve_set(re.sub(r"^.*=", "", arg3, flags=re.DOTALL)), version)
 
             elif modref == "@alias":
                 if arg2 != "use":
@@ -417,7 +417,7 @@ class PlanLoader:
             else:
                 info = parse_module_ref(modref).to_bash_array() + [""] * 4
                 module, ref = info[0], info[3]
-                register(name, module, resolve_set(re.sub(r"^.*=", "", modref, flags=re.S)), ref)
+                register(name, module, resolve_set(re.sub(r"^.*=", "", modref, flags=re.DOTALL)), ref)
 
         if group == "yes":
             raise PlanError(f"build plan group is not closed .plan-{nameref}")

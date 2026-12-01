@@ -186,7 +186,7 @@ def _repo(builder, module: str, variant: str) -> str:
         return ""
     url = data[4].rstrip("/")
     name = url.rsplit("/", 1)[-1]
-    return name[:-len(".git")] if name.endswith(".git") else name
+    return name.removesuffix(".git")
 
 
 def build_graph(driver, builder) -> list[Job]:
@@ -224,7 +224,7 @@ def build_graph(driver, builder) -> list[Job]:
         active.add(key)
         fkey = f"{parent}={module}"
         if plan.modver.get(fkey):
-            wref = format_ref(module, variant, kind, ref[len("keep:"):] if ref.startswith("keep:") else ref)
+            wref = format_ref(module, variant, kind, ref.removeprefix("keep:"))
         else:
             wref = module
         job = Job(key, module, variant, wref, needed_by=list(stack), depends_kind=kind_of_dep,
@@ -356,7 +356,7 @@ class Scheduler:
         path = os.path.join(d.get("SCBI_LOGS"), d.get("TODAY"), f"{d.get('SCBI_TARGET')}-parallel.log")
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            self.timeline = open(path, "w")
+            self.timeline = open(path, "w")  # noqa: SIM115
             self.timeline_path = path
             self.timeline.write(f"# run {d.get('SCBI_RUN_ID')}: {len(self.order)} module(s), {self.width} at a time,"
                                 f" {self.slots} build slot(s)\n")
@@ -370,7 +370,7 @@ class Scheduler:
         self.fifo_fd = os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)
         os.write(self.fifo_fd, b"+" * self.slots)
 
-    def event(self, w: "Worker | None", text: str) -> None:
+    def event(self, w: Worker | None, text: str) -> None:
         """A line of the timeline: the time since the start, the module."""
         if self.timeline is not None:
             name = "" if w is None else (w.job.module if w.job.variant == "default"
@@ -396,7 +396,7 @@ class Scheduler:
         total = time.monotonic() - self.t0
 
         def hms(sec: float) -> str:
-            sec = int(round(sec))
+            sec = round(sec)
             return f"{sec // 3600}:{sec // 60 % 60:02d}:{sec % 60:02d}"
 
         def pct(sec: float) -> str:
@@ -407,10 +407,10 @@ class Scheduler:
                            for n, t in sorted(self.running_time.items()) if n > 0 and t > 0)
         lines = [f"parallel build finished in {hms(total)}, {len(self.order)} module(s)",
                  f"  running: {counts or 'none'} of the time",
-                 f"  a free place, the modules waiting for their dependencies: {hms(self.blocked_time)}"
-                 f" ({pct(self.blocked_time)})",
-                 f"  build and tests steps waiting for a build slot (SCBI_BUILD_SLOTS={self.slots}):"
-                 f" {hms(self.slot_wait)}"]
+                 (f"  a free place, the modules waiting for their dependencies: {hms(self.blocked_time)}"
+                  f" ({pct(self.blocked_time)})"),
+                 (f"  build and tests steps waiting for a build slot (SCBI_BUILD_SLOTS={self.slots}):"
+                  f" {hms(self.slot_wait)}")]
         if self.timeline is not None:
             lines.append(f"  timeline: {self.timeline_path}")
         return lines

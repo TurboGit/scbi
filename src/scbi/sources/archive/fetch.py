@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Callable
+from typing import Protocol
 
 from scbi import coreutils
 from scbi.bashcompat import words
@@ -30,6 +31,12 @@ from scbi.sources.run import command_env
 def check_tool(name: str, env: dict[str, str]) -> bool:
     """``check-tool``: ``command -v`` finds it."""
     return bool(name) and shutil.which(name, path=env.get("PATH")) is not None
+
+
+class _Runner(Protocol):
+    """What _download needs of its ``io`` (_Io, or prefetch._JobIo)."""
+
+    def run(self, args: list[str], cwd: str, stdout_to_stderr: bool = False) -> int: ...
 
 
 class _Io:
@@ -156,7 +163,7 @@ def _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, t
     return 0
 
 
-def _download(io: _Io, cwd: str, tarcp: str, options: str, tarurl: str, tarsrc: str,
+def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tarsrc: str,
               archives: str, elog, tmp_dir: str = "/tmp", update: bool = True) -> int:
     """The sub-shell of get-archive: 0 when the archive was already there
     and up-to-date, 1 when downloaded (or tried); the SHA-1 downloaded in

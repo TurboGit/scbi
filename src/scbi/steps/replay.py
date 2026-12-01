@@ -38,7 +38,7 @@ class Replay:
     run: str  # the hook body (command language)
     line: int = 1  # line of the body in the plug-in file
     params: dict[str, str] = field(default_factory=dict)
-    variables: dict[str, str] = field(default_factory=dict)  # plug-in vars
+    variables: dict[str, str | list[str]] = field(default_factory=dict)  # plug-in vars (lists too)
     driver: dict[str, str] = field(default_factory=dict)  # SCBI_* of the driver
     environment: dict[str, str] = field(default_factory=dict)
     config_options: list[str] = field(default_factory=list)

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from scbi.plugin import formats, yamlfmt
-from scbi.plugin.legacy import LegacyLoadError, trace_plugin
+from scbi.plugin.legacy import LegacyLoadError
 from scbi.plugin.lift import Issue, lift
 from scbi.plugin.registry import Registry
 

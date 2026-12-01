@@ -246,11 +246,9 @@ def name_with_variants(plg: str, m: str, for_: str) -> str:
     tag = ""
     if re.search(f"-cross{_SP}*$", m):
         tag += "cross"
-        m = m[:-6] if m.endswith("-cross") else m
-    if m.startswith(plg):
-        m = m[len(plg):]
-    if m.startswith("-"):
-        m = m[1:]
+        m = m.removesuffix("-cross")
+    m = m.removeprefix(plg)
+    m = m.removeprefix("-")
     v = m.replace("-", ".").replace(".common", "").replace("common.", "").replace("common", "")
     if v:
         if tag:
@@ -286,19 +284,19 @@ def deps_hooks(module: str, plugin: Path, found: list[str]) -> None:
             elif "}" in line:
                 check = False
         if not check and _DEPS_HOOK.search(line):
-            v = line[len("function "):] if line.startswith("function ") else line
-            v = v[:-2] if v.endswith("()") else v
+            v = line.removeprefix("function ")
+            v = v.removesuffix("()")
             if "modules" in line:
-                v = v[:-len("-modules")] if v.endswith("-modules") else v
+                v = v.removesuffix("-modules")
                 current = name_with_variants(pgname, v, "modules")
             elif "build-depends" in line:
-                v = v[:-len("-build-depends")] if v.endswith("-build-depends") else v
+                v = v.removesuffix("-build-depends")
                 current = name_with_variants(pgname, v, "build")
             elif "test-depends" in line:
-                v = v[:-len("-test-depends")] if v.endswith("-test-depends") else v
+                v = v.removesuffix("-test-depends")
                 current = name_with_variants(pgname, v, "test")
             else:
-                v = v[:-len("-depends")] if v.endswith("-depends") else v
+                v = v.removesuffix("-depends")
                 current = name_with_variants(pgname, v, "")
             check = True
 

@@ -19,19 +19,19 @@ from scbi.plugin.expr import ExprError, parse
 from scbi.plugin.legacy import PluginTrace
 from scbi.plugin.model import (
     ENV_VERBS,
-    unknown_builtins,
     PLAIN,
+    Commands,
     EnvOp,
     EnvOps,
     Function,
-    LocalAssign,
     Guarded,
     HookKey,
     Inherit,
-    WithVariant,
+    LocalAssign,
     PluginDef,
-    Commands,
     Values,
+    WithVariant,
+    unknown_builtins,
 )
 from scbi.plugin.registry import parse_inherit_args
 
@@ -268,7 +268,7 @@ def _empty_test(empty: bool, arg: str, locals_: dict[str, str], cond: str) -> st
 
 def _inline(text: str, locals_: dict[str, str]) -> str:
     for name, value in locals_.items():
-        text = re.sub(r"\$\{" + name + r"\}|\$" + name + r"(?![A-Za-z0-9_])", lambda _: value, text)
+        text = re.sub(r"\$\{" + name + r"\}|\$" + name + r"(?![A-Za-z0-9_])", lambda _: value, text)  # noqa: B023
     return text
 
 
@@ -525,8 +525,8 @@ def lift(trace: PluginTrace, names: set[str] | None = None) -> LiftResult:
                 WithVariant(vname, tuple("" if p.upper() == "NONE" else p for p in packages), env)
             )
             #  own functions defined before with-variant are overwritten
-            for name in defined_before:
-                if name.startswith(f"{plugin}-{vname}-") and trace.functions.get(name) == defined_before[name]:
+            for name, body in defined_before.items():
+                if name.startswith(f"{plugin}-{vname}-") and trace.functions.get(name) == body:
                     res.issues.append(Issue(name, "defined before with-variant, overwritten by it"))
 
     #  Hooks only calling the same hook of other variants, e.g.
@@ -622,11 +622,16 @@ def _variants_from_composite(trace, pdef, composite, res, names) -> None:
 
     plugin = trace.name
     aliases: dict[str, list[str]] = {}
+    def qualifier(name: str) -> str:
+        key = parse_hook_name(plugin, name)
+        assert key is not None  # composite hooks are hooks of the plug-in
+        return key.qualifier
+
     for fname, calls in composite.items():
-        q = parse_hook_name(plugin, fname).qualifier
+        q = qualifier(fname)
         members = aliases.setdefault(q, [])
         for c in calls:
-            m = parse_hook_name(plugin, c).qualifier
+            m = qualifier(c)
             if m not in members:
                 members.append(m)
 

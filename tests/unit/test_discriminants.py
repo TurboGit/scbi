@@ -1,7 +1,7 @@
 
 import platform
 
-import scbi.discriminants as discriminants
+from scbi import discriminants
 from scbi.discriminants import (
     HostInfo,
     LsbInfo,

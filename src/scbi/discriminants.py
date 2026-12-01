@@ -95,8 +95,7 @@ def setup_discriminants(info: HostInfo, host: str, target: str) -> OsInfo:
         oid = _lsb_value(info.lsb.distributor)
         cnm = _lsb_value(info.lsb.codename)
         des = _lsb_value(info.lsb.description)
-        if ver.startswith("n/a"):
-            ver = ver[3:]
+        ver = ver.removeprefix("n/a")
         des = des.replace("/", " ").replace("(", " ").replace(")", " ")
 
         version, codename, os_id = ver, cnm, oid

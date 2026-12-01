@@ -13,7 +13,6 @@ key, line).
 from __future__ import annotations
 
 import re
-
 from collections.abc import Callable, Iterable
 
 from scbi.plugin import catalog
@@ -32,7 +31,7 @@ from scbi.plugin.model import (
 )
 
 #  NAME = <value>: a local variable of a value or environment list
-_LOCAL = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+=(?:\s+(.*)|\s*)$", re.S)
+_LOCAL = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+=(?:\s+(.*)|\s*)$", re.DOTALL)
 
 #  Fields of the record hooks, in order, and the count of mandatory ones
 RECORDS = {
@@ -166,7 +165,7 @@ def _parsed(obj):
     from scbi.hooks.cmdlang import CmdSyntaxError
 
     try:
-        obj.ast
+        obj.ast  # noqa: B018 (parses the body)
     except CmdSyntaxError as e:
         raise DefinitionError(str(e)) from None
     return obj

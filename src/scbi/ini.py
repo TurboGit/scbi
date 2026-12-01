@@ -56,8 +56,7 @@ class IniDB:
             key = m.group(1).replace(" ", "")
             val = m.group(2)
             #  ${BASH_REMATCH[2]%%+ }: literal "+ " suffix
-            if val.endswith("+ "):
-                val = val[:-2]
+            val = val.removesuffix("+ ")
             if not key:
                 continue
             db_key = f"{section}.{key}" if section else key
@@ -145,7 +144,8 @@ def _expand_text(text: str, getvar, cwd: str) -> str:
         out.append(_command_output(text[j + 2:k], getvar, cwd).rstrip("\n"))
         i = k + 1
     try:
-        out.append(_eval(_parse(text[i:]), _VarContext(getvar, cwd)))
+        #  _VarContext: the part of a HookContext the expansion uses
+        out.append(_eval(_parse(text[i:]), _VarContext(getvar, cwd)))  # ty: ignore[invalid-argument-type]
     except ExpandError:
         out.append(text[i:])
     return "".join(out)
@@ -171,7 +171,7 @@ def _fields(value: str, getvar, cwd: str) -> list[str]:
         def end() -> None:
             nonlocal cur, has, pattern, globbing
             if "".join(cur) or has:
-                word_fields.append(("".join(cur), "".join(pattern), globbing))
+                word_fields.append(("".join(cur), "".join(pattern), globbing))  # noqa: B023
             cur, has, pattern, globbing = [], False, [], False
 
         for k, (part, quote) in enumerate(tok.parts):

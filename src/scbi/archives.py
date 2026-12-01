@@ -16,6 +16,7 @@ import stat
 import tarfile
 import time
 import zipfile
+from typing import Callable
 
 #  the files of the version control systems (GNU tar --exclude-vcs)
 VCS_NAMES = frozenset({
@@ -93,7 +94,7 @@ class _Adder:
                 self.tree(os.path.join(path, name), f"{arcname.rstrip('/')}/{name}", inner)
 
 
-def _excluder(vcs: bool, patterns) -> callable:
+def _excluder(vcs: bool, patterns) -> Callable[[str], bool]:
     def exclude(name: str) -> bool:
         return (vcs and name in VCS_NAMES) or any(fnmatch.fnmatchcase(name, p) for p in patterns)
     return exclude
@@ -135,8 +136,9 @@ def create_tar(out: str, entries, compression: str | None = None, level: int | N
     elif level is not None and kw:
         kwargs[kw] = level
     try:
-        with tarfile.open(out, "w" + suffix, format=tarfile.GNU_FORMAT, dereference=dereference,
-                          **kwargs) as tf:
+        #  ty: the overloads of tarfile.open need a literal mode
+        with tarfile.open(out, "w" + suffix, format=tarfile.GNU_FORMAT,  # ty: ignore[no-matching-overload]
+                          dereference=dereference, **kwargs) as tf:
             return _tar_entries(tf, entries, dereference, excl)
     except (OSError, tarfile.TarError) as e:
         return 2, f"tar: {out}: Cannot write: {e}\n"
@@ -199,10 +201,11 @@ def extract_tar(path: str | None, dest: str, fileobj=None) -> tuple[int, str] | 
             with tarfile.open(fileobj=fileobj, mode="r|") as tf:
                 _extractall(tf, dest)
             return 0, ""
+        assert path is not None
         comp = tar_compression(path)
         if comp is None:
             return None
-        with tarfile.open(path, "r:" + comp if comp else "r:") as tf:
+        with tarfile.open(path, "r:" + comp) as tf:  # ty: ignore[no-matching-overload]
             _extractall(tf, dest)
     except Exception as e:  # noqa: BLE001 - also the zlib, lzma, zstd errors (corrupted data)
         return 2, f"tar: {path or '-'}: {e}\ntar: Error is not recoverable: exiting now\n"

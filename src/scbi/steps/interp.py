@@ -29,7 +29,8 @@ def is_commands(builder, fct: str) -> bool:
 def _owner(registry, name: str):
     """(module, HookKey) of a hook function name, the longest loaded module
     name first (a module name may contain dashes)."""
-    for m in sorted(registry.loaded, key=len, reverse=True):
+    loaded: list[str] = sorted(registry.loaded, key=len, reverse=True)
+    for m in loaded:
         key = parse_hook_name(m, name)
         if key is not None:
             return m, key
@@ -164,8 +165,8 @@ class Hook:
         report log; returns the line."""
         return self.d.log.ilog_raw(self.module, "  " * level + message)
 
-    def run(self, out: Callable[[str], None], trace: Callable[[str], None] | None = None,
-            err: Callable[[str], None] | None = None,
+    def run(self, out: Callable[[str], object], trace: Callable[[str], object] | None = None,
+            err: Callable[[str], object] | None = None,
             log: Callable[[int, str], None] | None = None) -> int:
         """Run the hook, its output (text chunks) to ``out`` (and its errors
         to ``err``, default ``out``); the ``log`` command calls ``log``

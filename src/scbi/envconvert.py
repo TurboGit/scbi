@@ -68,7 +68,7 @@ def _value(text: str) -> str:
 def _scalar(value: str) -> str:
     """A YAML scalar (quoted when needed)."""
     if value == "" or re.search(r"""^[-?:,\[\]{}#&*!|>'"%@`\s]|[:#]\s|\s$|^(true|false|null|yes|no|on|off)$""",
-                                value, re.I):
+                                value, re.IGNORECASE):
         return json.dumps(value)
     return value
 

@@ -7,7 +7,10 @@ and functions env-actions, module-ref...).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
+if TYPE_CHECKING:
+    from scbi.build import Builder
 
 
 @dataclass
@@ -21,7 +24,7 @@ class FinalStep:
     Bash function receives: "yes"/"no", the aggregation mode...).
     """
 
-    builder: object
+    builder: Builder
     prefix: str
     target: str
     variant: str
@@ -68,7 +71,7 @@ class FinalStep:
         ``plugin-call-env-hooks FORMODULE MODREF HOOK`` makes them. The SET
         actions are applied while the hooks run (a following hook sees the
         value), the others are only returned."""
-        from scbi.steps.modenv import ModuleEnv  # noqa: PLC0415
+        from scbi.steps.modenv import ModuleEnv
 
         b = self.builder
         modref = modref or self.modref

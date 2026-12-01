@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from corpus import REPO_ROOT  # noqa: E402
+from corpus import REPO_ROOT
 
 
 @pytest.fixture(scope="session")

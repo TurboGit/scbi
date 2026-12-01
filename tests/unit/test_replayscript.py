@@ -3,7 +3,7 @@ interpreter does (same output, files and status)."""
 
 import os
 import subprocess
-from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -14,11 +14,13 @@ from scbi.steps.replayscript import ScriptError, script
 
 def make(tmp_path, run, **kw) -> replay.Replay:
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "LANG": "C"}
-    data = dict(module="m", variant="default", hook="build", function="m-build", plugin_file="m.yaml",
-                cwd=str(tmp_path), host="x86_64-linux-gnu", target="x86_64-linux-gnu", run=run,
-                params={"PREFIX": str(tmp_path / "inst"), "TARGET": "x86_64-linux-gnu", "VARIANT": "default"},
-                variables={"V": "plugin-var"}, driver={"SCBI_JOBS": "4", "SCBI_CMAKE_BUILD_TYPE": "Debug", "SCBI_BDIR": str(tmp_path)},
-                environment=env, config_options=["-DA=1", "-DB=x y"], version="1.2")
+    data: dict[str, Any] = {
+        "module": "m", "variant": "default", "hook": "build", "function": "m-build", "plugin_file": "m.yaml",
+        "cwd": str(tmp_path), "host": "x86_64-linux-gnu", "target": "x86_64-linux-gnu", "run": run,
+        "params": {"PREFIX": str(tmp_path / "inst"), "TARGET": "x86_64-linux-gnu", "VARIANT": "default"},
+        "variables": {"V": "plugin-var"},
+        "driver": {"SCBI_JOBS": "4", "SCBI_CMAKE_BUILD_TYPE": "Debug", "SCBI_BDIR": str(tmp_path)},
+        "environment": env, "config_options": ["-DA=1", "-DB=x y"], "version": "1.2"}
     data.update(kw)
     return replay.Replay(**data)
 
@@ -52,7 +54,8 @@ BODIES = [
     "false || echo or\ntrue && echo and",
     "for X in a b c:\n    echo item $X",
     "S = output echo hello world\necho [$S]\nW = output-words echo a b\nprintf '<%s>' $W\necho",
-    "write f.txt:\n    value $V\n    \\$HOME kept\nappend f.txt:\n    more\nwrite-raw g.txt:\n    $V raw\ncat f.txt g.txt",
+    ("write f.txt:\n    value $V\n    \\$HOME kept\nappend f.txt:\n    more\nwrite-raw g.txt:\n    $V raw\n"
+     "cat f.txt g.txt"),
     "mkdir -p src/sub\necho x > src/sub/a\ncopy src dst\ncat dst/sub/a",
     "check-versions 1.10 '>' 1.9 && echo newer",
     "if version(m) >= 1.0:\n    echo v\nif ref == 1.2:\n    echo ref",
@@ -77,21 +80,21 @@ BODIES = [
     "echo before\ncopy /etc/hostname h || echo never\necho never",
     "make-dir d/e/f d/e\nls d/e\nmake-dir -p x || echo noopt\nls",
     "echo before\nmake-dir /tmp/scbi-x || echo never\necho never",
-    "mkdir -p t/sub d\ntouch t/f\nlink-dir t l\nlink-dir ../t d/l\nls l d/l\nreadlink l d/l\nlink-dir t/sub l\n"
-    "readlink l\nlink-dir t d || echo dir\nlink-dir f x || echo nodir\nlink-dir -s t x || echo noopt",
+    ("mkdir -p t/sub d\ntouch t/f\nlink-dir t l\nlink-dir ../t d/l\nls l d/l\nreadlink l d/l\nlink-dir t/sub l\n"
+     "readlink l\nlink-dir t d || echo dir\nlink-dir f x || echo nodir\nlink-dir -s t x || echo noopt"),
     "echo before\nlink-dir /tmp l || echo never\necho never",
     "echo before\nlink-dir . /tmp/scbi-l || echo never\necho never",
-    "printf 'c-aws-lib git master sha-1 db3b\\n\\na  b\\tc d e f\\nx y' > r\nprintf '1 2\\n' > s\n"
-    "format-line '%-12s %-5s %-8s %-6s' r s\nformat-line '[%-4s|%.3s] 100%% %3s;' r\nformat-line '>' s >> o\n"
-    "format-line %s s >> o\ncat o\nformat-line '%d' s || echo bad\nformat-line %s nope || echo nofile\n"
-    "format-line -x s || echo noopt",
+    ("printf 'c-aws-lib git master sha-1 db3b\\n\\na  b\\tc d e f\\nx y' > r\nprintf '1 2\\n' > s\n"
+     "format-line '%-12s %-5s %-8s %-6s' r s\nformat-line '[%-4s|%.3s] 100%% %3s;' r\nformat-line '>' s >> o\n"
+     "format-line %s s >> o\ncat o\nformat-line '%d' s || echo bad\nformat-line %s nope || echo nofile\n"
+     "format-line -x s || echo noopt"),
     "mkdir -p src/sub d/old\necho x > src/sub/a\nsync-tree --delete src/. d\nsync-tree src d2\nls d d2\ncat d/sub/a",
     "echo before\nsync-tree /etc d || echo never\necho never",
     "printf 'a=1\\nb=2\\n' > f\nedit-file 's/=/: /;2d' f\nedit-file 's/a/A/' f g\ncat f g\nsed s/1/one/ f",
     "echo before\nedit-file s/a/b/ /etc/hostname || echo never\necho never",
     #  an unquoted variable: a glob pattern, not split, removed when empty
-    "mkdir -p d/e\ntouch d/f d/g 'd/x y'\nP = 'd/*'\nprintf '<%s>' $P\necho\nS = 'd/x y'\nprintf '<%s>' $S x$P\necho\n"
-    "E =\nprintf '<%s>' $E end\necho\nN = 'd/nope*'\nprintf '<%s>' $N \"$P\" '$P' d/*\necho",
+    ("mkdir -p d/e\ntouch d/f d/g 'd/x y'\nP = 'd/*'\nprintf '<%s>' $P\necho\nS = 'd/x y'\nprintf '<%s>' $S x$P\necho\n"
+     "E =\nprintf '<%s>' $E end\necho\nN = 'd/nope*'\nprintf '<%s>' $N \"$P\" '$P' d/*\necho"),
     "mkdir -p d/e\ntouch d/f\nP = 'd/*'\nX = output echo $P\nprintf '<%s>' $X $(output echo $P)\necho",
     "mkdir -p d/e\ntouch d/f\nP = 'd/*'\ndelete $P\nls d\nQ = d/e\ndelete $Q || echo never\necho never",
     "mkdir -p d/e\nP = d/e\nA=1 ls $P",

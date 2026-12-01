@@ -55,12 +55,13 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import IO
 
 from scbi.bashcompat import glob_in
 from scbi.bashenv import quote
 from scbi.hooks import builtins as _builtins
-from scbi.hooks.context import HookContext
 from scbi.hooks import sandbox
+from scbi.hooks.context import HookContext
 from scbi.hooks.expand import ExpandError, _split_if, expand
 from scbi.plugin import expr
 from scbi.plugin.model import BUILTINS
@@ -76,8 +77,8 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "format-line", "delete", "delete-tree", "store-set-key", "apply-var",
-            "log")
+            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "format-line",
+            "delete", "delete-tree", "store-set-key", "apply-var", "log")
 
 
 def _builtin(argv: list[str], functions) -> bool:
@@ -94,7 +95,7 @@ _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 EXEC_WRAPPER: Callable[[list[str], str], tuple[list[str], str]] | None = None
 #  NAME = value, NAME += value (appended), export NAME = value
 _ASSIGN = re.compile(r"^(export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+(\+?)=(?:\s+(.*)|\s*)$")
-_ENV_WORD = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
+_ENV_WORD = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
 _HEADER = re.compile(r"^(if|elif)\s+(.+):$|^else\s*:$|^for\s+([A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*)\s+in\s+(.*):$|"
                      r"^(write|append|write-raw|append-raw)\s+(.+):$")
 _GLOB = re.compile(r"[*?\[]")
@@ -545,8 +546,8 @@ class State:
     vars: dict[str, str | list[str]]
     env: dict[str, str]
     cwd: str
-    out: Callable[[str], None]  # standard output (text)
-    err: Callable[[str], None]  # standard error (text)
+    out: Callable[[str], object]  # standard output (text)
+    err: Callable[[str], object]  # standard error (text)
     status: int = 0
 
 
@@ -628,13 +629,13 @@ class Runner:
     #  log LEVEL MESSAGE: a message of the driver (time-stamp, indented by
     #  2 x LEVEL spaces, console, report and step logs); None (no driver:
     #  scbi replay): the indented message to the output
-    log: Callable[[int, str], None] | None = None
+    log: Callable[[int, str], object] | None = None
     #  called with a "_TRACE: ..." line for each command and assignment (as
     #  Bash xtrace does)
-    trace: Callable[[str], None] | None = None
+    trace: Callable[[str], object] | None = None
     #  a refusal of copy/delete/delete-tree (the message, already written
     #  to the errors of the hook): reported to the user, the hook stops
-    fatal: Callable[[str], None] | None = None
+    fatal: Callable[[str], object] | None = None
     #  line of the step being run (messages of $(function ...) in words)
     line: int = field(default=0, init=False)
     #  nesting of run (plug-in functions, $(...), ok(...)): a refusal stops
@@ -760,10 +761,10 @@ class Runner:
                         out.append(value)
                     continue
             text, pattern, globbing, quoted = [], [], False, False
-            for part, quote in w.parts:
-                v = part if quote == "'" else self.expand_part(part, state, ctx)
+            for part, qchar in w.parts:
+                v = part if qchar == "'" else self.expand_part(part, state, ctx)
                 text.append(v)
-                if quote:
+                if qchar:
                     quoted = True
                     pattern.append(_glob.escape(v))
                 else:
@@ -1147,7 +1148,7 @@ class Runner:
         finally:
             close()
 
-    def _reporter(self, err: Callable[[str], None], line: int, name: str):
+    def _reporter(self, err: Callable[[str], object], line: int, name: str):
         """The error function of a safe built-in: ``error(message)``
         writes the message to the errors of the hook, ``error(message,
         refuse=True)`` also stops the hook (_Fatal)."""
@@ -1237,7 +1238,7 @@ class Runner:
         return sandbox.link_dir(args[0], args[1], state.cwd, self._sandbox(), error,
                                 read_roots=self._sources())
 
-    def format_line(self, args: list[str], state: State, out: Callable[[str], None], error) -> int:
+    def format_line(self, args: list[str], state: State, out: Callable[[str], object], error) -> int:
         """``format-line FORMAT FILE...``: the lines of the files with their
         words laid out by FORMAT (``%s`` specs: ``%-25s %-11s``...; the
         words after the last spec appended; scbi.hooks.builtins.format_line).
@@ -1547,7 +1548,7 @@ class Runner:
             path = self._path(self.expand_words((r.target,), state, glob=False)[0], state)
             mode = {"<": "rb", ">": "wb", ">>": "ab", "2>": "wb", "2>>": "ab", "&>": "wb"}[r.op]
             try:
-                f = open(path, mode) if mode == "rb" else _open_write(path, mode)
+                f = open(path, mode) if mode == "rb" else _open_write(path, mode)  # noqa: SIM115
             except OSError as e:
                 state.err(f"{self.where}: line {line}: {path}: {e.strerror}\n")
                 for o in opened:
@@ -1568,7 +1569,7 @@ class Runner:
         """Run the commands of ``chain`` connected by pipes:
         [(Simple, extra environment, argv)]."""
         procs = []
-        readers: list[tuple[object, Callable[[str], None]]] = []
+        readers: list[tuple[IO[bytes], Callable[[str], object]]] = []
         opened_all = []
         to_close: list[int] = []
         prev_read = None
@@ -1667,22 +1668,23 @@ class Runner:
                 f.close()
 
     @staticmethod
-    def _drain(readers) -> None:
+    def _drain(readers: list[tuple[IO[bytes], Callable[[str], object]]]) -> None:
         import selectors
 
         sel = selectors.DefaultSelector()
         for stream, sink in readers:
-            sel.register(stream, selectors.EVENT_READ, sink)
+            sel.register(stream, selectors.EVENT_READ, (stream, sink))
         open_streams = len(readers)
         while open_streams:
             for key, _ in sel.select():
-                data = key.fileobj.read1(65536)
+                stream, sink = key.data
+                data = stream.read1(65536)
                 if not data:
-                    sel.unregister(key.fileobj)
-                    key.fileobj.close()
+                    sel.unregister(stream)
+                    stream.close()
                     open_streams -= 1
                     continue
-                key.data(data.decode(errors="replace"))
+                sink(data.decode(errors="replace"))
 
     def external_pipeline(self, p: Pipeline, state: State, line: int) -> int:
         chain = []

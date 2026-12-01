@@ -260,12 +260,12 @@ def _trim(value: str, op: str, pattern: str) -> str:
         return _replace(value, pattern, op == "//")
     n = len(value)
     if op in ("%", "%%"):
-        starts = range(n, -1, -1) if op == "%" else range(0, n + 1)
+        starts = range(n, -1, -1) if op == "%" else range(n + 1)
         for i in starts:
             if fnmatchcase(value[i:], pattern):
                 return value[:i]
         return value
-    ends = range(0, n + 1) if op == "#" else range(n, -1, -1)
+    ends = range(n + 1) if op == "#" else range(n, -1, -1)
     for i in ends:
         if fnmatchcase(value[:i], pattern):
             return value[i:]

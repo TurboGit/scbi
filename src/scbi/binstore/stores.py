@@ -42,6 +42,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+from typing import List
 
 from scbi.bashcompat import words
 
@@ -106,7 +107,7 @@ class Store:
             raise StoreError(f"{self.url}: {self.label.format(op='put')} {rel} failed with status {status}")
         return None
 
-    def list(self, rel: str) -> list[str]:
+    def list(self, rel: str) -> List[str]:
         """The names of the files in the directory ``rel``."""
         f = self._op("list")
         if f is None:
@@ -130,7 +131,7 @@ class Store:
     def _put(self, src: str, rel: str) -> None:
         raise NotImplementedError
 
-    def _list(self, rel: str) -> list[str]:
+    def _list(self, rel: str) -> List[str]:
         return []
 
     def _delete(self, rel: str) -> None:
@@ -154,7 +155,7 @@ class FileStore(Store):
 
     def __init__(self, url: str, mode: str = "rw"):
         super().__init__(url, mode)
-        self.root = url[len("file://"):] if url.startswith("file://") else url
+        self.root = url.removeprefix("file://")
 
     def _get(self, rel: str, dest: str) -> bool:
         path = os.path.join(self.root, rel)
@@ -182,7 +183,7 @@ class FileStore(Store):
         finally:
             os.umask(old)
 
-    def _list(self, rel: str) -> list[str]:
+    def _list(self, rel: str) -> List[str]:
         try:
             return sorted(os.listdir(os.path.join(self.root, rel)))
         except OSError:
@@ -242,7 +243,7 @@ class HttpStore(Store):
         if proc.returncode != 0:
             raise StoreError(f"{self.url}: {proc.stderr.decode(errors='replace').strip()}")
 
-    def _list(self, rel: str) -> list[str]:
+    def _list(self, rel: str) -> List[str]:
         with tempfile.TemporaryDirectory() as tmp:
             page = os.path.join(tmp, "index.html")
             try:
@@ -378,7 +379,7 @@ class SshStore(_SshBase):
         if proc.returncode != 0:
             raise self._error(proc)
 
-    def _list(self, rel: str) -> list[str]:
+    def _list(self, rel: str) -> List[str]:
         proc = self._sh(f"cd -- {self._path(rel)} 2>/dev/null || exit 0; ls -1A")
         if proc.returncode != 0:
             return []
@@ -469,7 +470,7 @@ class SftpStore(_SshBase):
         self._run_batch(f"-rm {_sftp_quote(tmp)}\n")
         raise self._error(proc)
 
-    def _list(self, rel: str) -> list[str]:
+    def _list(self, rel: str) -> List[str]:
         proc = self._run_batch(f"ls -1 {_sftp_quote(self._path(rel))}")
         if proc.returncode != 0:
             return []

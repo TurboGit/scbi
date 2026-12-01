@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TextIO
+from typing import Protocol, TextIO
 
 COLOR_CODES = {"%B": "CBOLD", "%t": "CTEXT", "%r": "CRED", "%g": "CGREEN", "%b": "CBLUE", "%c": "CCLEAR"}
 
@@ -123,8 +123,8 @@ class Logger:
     colors: dict[str, str] = field(default_factory=dict)  # CBOLD... -> escape
     #  the streams of the process when the logger is made (not when this
     #  module is imported)
-    stdout: TextIO = field(default_factory=lambda: sys.stdout)
-    stderr: TextIO = field(default_factory=lambda: sys.stderr)
+    stdout: TextIO | StatusStream = field(default_factory=lambda: sys.stdout)
+    stderr: TextIO | StatusStream = field(default_factory=lambda: sys.stderr)
     #  dlog: written to the terminal when there is one (/dev/tty)
     tty: Callable[[], TextIO | None] | None = None
     clock: Callable[[], float] = time.time
@@ -306,7 +306,7 @@ def display_log_stat(logs: Path, module: str = "") -> str:
 
 
 def _hms(seconds: float) -> str:
-    s = int(round(seconds))
+    s = round(seconds)
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
 
 
@@ -595,11 +595,19 @@ class StatusStream:
         return getattr(self._stream, name)
 
 
+class Status(Protocol):
+    """What Progress shows the progress on (StatusLine, StatusBar...)."""
+
+    def set(self, text: str) -> None: ...
+
+    def clear(self) -> None: ...
+
+
 class Progress:
     """``[n/N] module`` on a StatusLine or a StatusBar while the driver
     builds; does nothing when disabled (not a terminal...)."""
 
-    def __init__(self, status: StatusLine | StatusBar | None = None, total: int = 0):
+    def __init__(self, status: Status | None = None, total: int = 0):
         self.status = status
         self.total = total
         self.count = 0

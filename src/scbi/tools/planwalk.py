@@ -18,6 +18,7 @@ ROOT = "@root"
 @dataclass
 class Node:
     """A module of the build (or an OS package, ``external``)."""
+
     module: str
     variant: str = "default"
     kind: str = "NONE"
@@ -48,6 +49,7 @@ class SourceRef:
     """A line of the source-ref file of a module (handle-sources):
     ``<module> <origin> <ref> <id-kind> <id>``; origin is the VCS label
     (git, mercurial, subversion), archive or none."""
+
     origin: str
     ref: str
     id_kind: str
@@ -146,7 +148,7 @@ def walk(driver, builder, roots: list[str], tests: bool = False,
     #  the walker visits a module once: the edges from its other parents (a
     #  module needed by several ones) are found by a walk of the direct
     #  dependencies of each module
-    for key in list(order):
+    for key in order:
         node = nodes[key]
         if node.external or node.host:
             continue

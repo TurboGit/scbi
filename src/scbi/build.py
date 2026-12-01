@@ -21,10 +21,10 @@ import time
 from pathlib import Path
 
 from scbi import steptime
-from scbi.bashcompat import assoc_keys, words
+from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
 from scbi.env import Environment
-from scbi.errors import Exit, NotImplementedYet
+from scbi.errors import Exit
 from scbi.hooks.context import HookContext
 from scbi.modref import is_host_prefixed, strip_host
 from scbi.plugin.model import Commands
@@ -34,8 +34,8 @@ from scbi.sources.buildid import build_id
 from scbi.sources.data import archive_exists, vcs_data
 from scbi.steps import generic as generic_steps
 from scbi.steps import interp
-from scbi.steps.final import FinalStep
 from scbi.steps import wrapper as step_wrapper
+from scbi.steps.final import FinalStep
 from scbi.vercmp import VERSION_ERROR, VERSION_OK, check_versions, get_version_number
 from scbi.walker import Walker
 
@@ -357,7 +357,7 @@ class Builder:
         lines = ["", "# SCBI_MODULES_DIR", "declare -A SCBI_MODULES_DIR=("]
         for key, v in self.modules_dir.items():
             v = v.replace(target, "$SCBI_TARGET", 1)
-            v = v[len(bdir):] if v.startswith(bdir) else v
+            v = v.removeprefix(bdir)
             lines.append(f'  ["{key}"]="$SCBI_BDIR{v}"')
         lines.append(")")
         path.write_text(text + "\n".join(lines) + "\n")
@@ -581,7 +581,7 @@ class Builder:
         #  the module sub-shell: state restored afterwards
         saved = (copy.deepcopy(d.sv), dict(self.modules_dir), os.getcwd())
         try:
-            res, is_uptodate = self.module_subshell(formodule, modref, depends_kind, is_aggregated,
+            res, _is_uptodate = self.module_subshell(formodule, modref, depends_kind, is_aggregated,
                                                     module, variant, kind, ref, log, tvdir)
         finally:
             d.sv, self.modules_dir, cwd = saved
@@ -738,7 +738,7 @@ class Builder:
             binflow.record_meta(self, meta, variant, tvdir)
 
         if agg_mode != "no" and do_agg_prefix:
-            ok, idir = self.handle_prefix(meta, variant, ref, log)
+            _ok, idir = self.handle_prefix(meta, variant, ref, log)
 
         final = self.d.envfile.hook("module_final_step")
         if final is not None:
@@ -1176,12 +1176,11 @@ class Builder:
 
         def run_step(step: str) -> int:
             """The pre-, hook and post- parts of a step: its status."""
-            if step == "tests":
-                if self.module_environment(module, variant, [
-                        ("handle-tests-depends-env", formodule, modref),
-                        ("module-env", formodule, modref, "tests-env"),
-                        ("module-env", formodule, modref, "env")], hook="tests") != 0:
-                    return 1
+            if step == "tests" and self.module_environment(module, variant, [
+                    ("handle-tests-depends-env", formodule, modref),
+                    ("module-env", formodule, modref, "tests-env"),
+                    ("module-env", formodule, modref, "env")], hook="tests") != 0:
+                return 1
             res = generic(f"pre-{step}")
             if res != 0:
                 self.elog(module, "generic", "module", f"pre-{step}", "failed", "with", "error", str(res))
@@ -1227,9 +1226,8 @@ class Builder:
             if res != 0:
                 return res, is_uptodate
 
-        if check_deps:
-            if depcheck.check(self, formodule, modref, module, variant, tvdir) != 0:
-                return 1, is_uptodate
+        if check_deps and depcheck.check(self, formodule, modref, module, variant, tvdir) != 0:
+            return 1, is_uptodate
 
         if session is not None:
             if session.hit is None and self.binary_store_upload():

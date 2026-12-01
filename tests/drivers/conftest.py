@@ -7,14 +7,14 @@ import os
 import shutil
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import Driver, make_root  # noqa: E402
-
+from harness import Driver, make_root
 
 #  the built-in local binary store of the user (scbi.binstore.stores):
 #  the drivers keep HOME, a run using it by mistake would fill it
@@ -54,7 +54,7 @@ def _remove_entry(json_path: Path) -> None:
 
 
 @pytest.fixture
-def t(request, tmp_path) -> Driver:
+def t(request, tmp_path) -> Iterator[Driver]:
     root = tmp_path / "tests"
     root.mkdir()
     make_root(root)

@@ -58,7 +58,8 @@ def _real(short, longs, args, unquoted):
     for group in longs:
         if group:
             cmd += ["-l", group]
-    proc = subprocess.run([*cmd, "--", *args], capture_output=True, text=True, env={"LANG": "C", "PATH": "/usr/bin:/bin"})
+    proc = subprocess.run([*cmd, "--", *args], capture_output=True, text=True,
+                          env={"LANG": "C", "PATH": "/usr/bin:/bin"})
     out = words(proc.stdout) if unquoted else shlex.split(proc.stdout)
     return out, proc.stderr.splitlines(), proc.returncode
 

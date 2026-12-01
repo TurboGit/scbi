@@ -123,7 +123,7 @@ def bre(pat: str) -> str:
 @dataclass
 class Command:
     kind: str  # s d a i c
-    address: object = None  # None, int, "$", compiled regex
+    address: int | str | re.Pattern[str] | None = None  # None, int, "$", compiled regex
     regex: object = None
     replacement: list = field(default_factory=list)  # str or int (group)
     count: int = 0  # the Nth match (0: the first, or all with g)
@@ -156,7 +156,7 @@ def _regex(text: str, delim: str, icase: bool):
     parts = text.split("\x00")
     conv = bre(parts[0]) + "".join(re.escape(p[:1]) + bre(p[1:]) for p in parts[1:])
     try:
-        return re.compile(conv, re.I if icase else 0)
+        return re.compile(conv, re.IGNORECASE if icase else 0)
     except re.error as e:
         raise SedError(f"invalid regex '{text.replace(chr(0), chr(92))}': {e}") from None
 
@@ -328,7 +328,7 @@ def run(cmds: list[Command], text: str) -> str:
                 if isinstance(a, int):
                     if no != a:
                         continue
-                elif a == "$":
+                elif isinstance(a, str):  # "$"
                     if no != last:
                         continue
                 elif not a.search(line):

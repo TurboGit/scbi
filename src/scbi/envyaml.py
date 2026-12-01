@@ -80,10 +80,14 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from scbi.envfile import env_file_name, find_env_file
+
+if TYPE_CHECKING:
+    from scbi.plugin.model import Function
 
 KEYS = ("inherit", "vars", "passthrough", "binary-stores", "binary-store-transports", "functions")
 #  the operations of a transport of the binary stores
@@ -113,12 +117,12 @@ class EnvFile:
     #  scheme -> {operation: Function, "options": str}
     transports: dict[str, dict[str, object]] = field(default_factory=dict)
     #  name -> (params, Function)
-    functions: dict[str, object] = field(default_factory=dict)
+    functions: dict[str, Function] = field(default_factory=dict)
     hooks: dict[str, Callable] = field(default_factory=dict)
     #  scheme -> {operation: callable, "options": str}
     transport_ops: dict[str, dict[str, object]] = field(default_factory=dict)
     #  the driver, given by bind() (contexts of the hooks)
-    driver: object = None
+    driver: Any = None
 
     def hook(self, name: str) -> Callable | None:
         return self.hooks.get(name)
@@ -356,6 +360,7 @@ def _runner(env: EnvFile, where: str, **kw):
     for k, v in kw.pop("ctx", {}).items():
         setattr(ctx, k, v)
     functions = {n: (f.params, f.ast) for n, f in env.functions.items()}
+    assert env.path is not None
     return Runner(ctx, f"{env.path.name}: {where}", functions=functions, **kw)
 
 

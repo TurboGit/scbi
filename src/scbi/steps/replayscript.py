@@ -486,7 +486,7 @@ class _Translator:
                 return " ".join(q(v) for v in self.r.variables[m.group(1)])
             if m and m.group(1) in self.lists:
                 return f'"${{{m.group(1)}[@]}}"'
-            m = re.fullmatch(r"\$\((.*)\)", text, re.S)
+            m = re.fullmatch(r"\$\((.*)\)", text, re.DOTALL)
             if m and _balanced(m.group(1)):
                 return self.substitution(m.group(1), quoted=False)
         out = []
@@ -689,7 +689,7 @@ class _Translator:
             if m and ((self.is_static_var(m.group(1)) and isinstance(self.r.variables.get(m.group(1)), list))
                       or m.group(1) in self.lists):
                 return False
-            m = re.fullmatch(r"\$\((.*)\)", text, re.S)
+            m = re.fullmatch(r"\$\((.*)\)", text, re.DOTALL)
             if m and _balanced(m.group(1)):
                 return False
         return True
@@ -990,7 +990,7 @@ class _Translator:
         functions: list[str] = []
         done: set[str] = set()
         while self.called - done:
-            fname = sorted(self.called - done)[0]
+            fname = min(self.called - done)
             done.add(fname)
             f = r.functions[fname]
             params = list(f.get("params") or ())
@@ -1068,9 +1068,9 @@ def _one_line(lines: list[str]) -> str:
         if out:
             prev = out.rstrip()
             last = prev.rsplit("; ", 1)[-1]
-            opening = (prev.endswith((" then", " do", " in", ";;", "{")) or last in ("then", "do", "else")
-                       or re.fullmatch(r"[A-Za-z_][\w-]*\(\)", last) is not None
-                       or prev.endswith((";", "&&", "||", "|")) or prev.endswith(" else"))
+            opening = (prev.endswith((" then", " do", " in", ";;", "{", ";", "&&", "||", "|", " else"))
+                       or last in ("then", "do", "else")
+                       or re.fullmatch(r"[A-Za-z_][\w-]*\(\)", last) is not None)
             out = prev + (" " if opening else "; ")
         out += s
     return out

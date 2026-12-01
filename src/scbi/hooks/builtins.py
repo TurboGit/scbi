@@ -256,7 +256,7 @@ def timestamp(ctx: HookContext, *args: str) -> str:
     format (the words joined with a space; a leading ``+`` is ignored, as
     for ``date +FORMAT``), default ``YYYY/MM/DD HH:MM:SS``."""
     fmt = " ".join(args)
-    fmt = fmt[1:] if fmt.startswith("+") else fmt
+    fmt = fmt.removeprefix("+")
     return time.strftime(fmt or TIMESTAMP_FORMAT, time.localtime())
 
 

@@ -25,7 +25,7 @@ class Subversion(Vcs):
 
     def checkout(self, r: VcsRun, url: str, options: str, name: str, dir: str,
                  *, fetch: bool = True) -> int:
-        url = url[:-1] if url.endswith("/") else url
+        url = url.removesuffix("/")
         repo = dir or url.rsplit("/", 1)[-1]
         os.makedirs(f"{r.bdir}/.vcs", exist_ok=True)
         if not r.cd(f"{r.bdir}/.vcs"):

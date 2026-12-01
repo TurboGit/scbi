@@ -56,7 +56,8 @@ class _Procs:
         with self.lock:
             if self.closed:
                 raise _Closed()
-            p = subprocess.Popen(args, **kw)
+            #  ty: the overload of Popen is not known with **kw (bytes, no text=)
+            p: subprocess.Popen[bytes] = subprocess.Popen(args, **kw)  # ty: ignore[invalid-assignment]
             self.running.add(p)
         try:
             out, _ = p.communicate(input_)

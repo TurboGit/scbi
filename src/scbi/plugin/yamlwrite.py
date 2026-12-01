@@ -228,7 +228,7 @@ def _literal(value: str, indent: int) -> list[str]:
     if value.startswith((" ", "\t", "\n")) or value.endswith("\n\n"):
         return []
     chomp = "" if value.endswith("\n") else "-"
-    lines = (value[:-1] if value.endswith("\n") else value).split("\n")
+    lines = (value.removesuffix("\n")).split("\n")
     if any(line != line.rstrip() for line in lines):
         return []
     pad = " " * indent

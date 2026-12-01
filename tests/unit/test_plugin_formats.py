@@ -18,7 +18,8 @@ def test_find_and_names(tmp_path):
     (tmp_path / "b.yaml").write_text("plugin: b\n")
     assert formats.find(tmp_path, "a") is None
     assert formats.find(tmp_path, "b") == tmp_path / "b.yaml"
-    assert formats.format_of("b.yaml").name == "yaml"
+    fmt = formats.format_of("b.yaml")
+    assert fmt is not None and fmt.name == "yaml"
     assert formats.format_of("a") is None and formats.format_of(".yaml") is None
     assert formats.module_name("dir/c-x.yaml") == "c-x"
     with pytest.raises(formats.PluginFormatError):

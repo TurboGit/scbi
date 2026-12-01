@@ -20,7 +20,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"))
 
-from scbi import fsync  # noqa: E402
+from scbi import fsync
 
 
 def make_tree(root: str, files: int) -> None:
@@ -35,8 +35,7 @@ def make_tree(root: str, files: int) -> None:
     chunk = os.urandom(1 << 20)
     for i in range(8):
         with open(os.path.join(big, f"b{i}.bin"), "wb") as f:
-            for _ in range(32):
-                f.write(chunk)
+            f.writelines(chunk for _ in range(32))
 
 
 def touch_some(root: str, every: int) -> None:
@@ -98,10 +97,10 @@ def main() -> int:
         r["nothing changed"] = best(lambda: run())
         r["1% changed"] = best(lambda: run(), lambda: touch_some(src, 100) if a.source is None else None)
         rel = os.path.relpath(src, dst)
-        r["link-dest (first)"] = best(lambda: run(f"--link-dest={rel}", link_dest=rel), clean)
+        r["link-dest (first)"] = best(lambda: run(f"--link-dest={rel}", link_dest=rel), clean)  # noqa: B023
         os.makedirs(os.path.join(dst, "extra", "x"), exist_ok=True)
         r["delete"] = best(lambda: run("--delete", delete=True),
-                           lambda: os.makedirs(os.path.join(dst, "extra", "x"), exist_ok=True))
+                           lambda: os.makedirs(os.path.join(dst, "extra", "x"), exist_ok=True))  # noqa: B023
         rows.append((label, r))
         clean()
 

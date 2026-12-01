@@ -2,8 +2,8 @@ import re
 from pathlib import Path
 
 import pytest
-
 from corpus import plan_files
+
 from scbi.bashcompat import read_fields, read_lines
 from scbi.plan import PlanError, PlanLoader, PlanState, check_barrier, merge_variant
 
@@ -83,7 +83,7 @@ def test_set_and_group(tmp_path):
 def test_barriers(tmp_path):
     text = "[ = deb,9 deb,11\n  a\n]\n[ /= deb,9\n  b\n]\n[ = mpi\n  c\n]\n"
     s = load(tmp_path, text, "p/mpi", discs=["deb", "11"])
-    assert set(k for k in s.modver) == {"a", "b", "c"}
+    assert set(s.modver) == {"a", "b", "c"}
     s = load(tmp_path, text, "p", discs=["deb", "9"])
     assert set(s.modver) == {"a"}
 

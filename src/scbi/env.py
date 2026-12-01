@@ -76,7 +76,7 @@ USER_DEFINE_VAR: Callable | None = None
 
 #  define-var of the Windows OS module (scripts.d/_os_windows) in effect:
 #  ';' separator, PATH values converted with ``cygpath -u``
-WINDOWS_DEFINE_VAR = False
+WINDOWS_DEFINE_VAR: bool = False
 
 
 def cygpath(path: str) -> str:
@@ -91,7 +91,7 @@ def cygpath(path: str) -> str:
 class _UserEnv:
     """The ``env`` given to the user's ``define_var``."""
 
-    def __init__(self, environment: "Environment"):
+    def __init__(self, environment: Environment):
         self._e = environment
 
     def apply(self, action: str, name: str, value: str = "") -> None:

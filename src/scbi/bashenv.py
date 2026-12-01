@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Set
 
 #  Variables owned by Bash itself, never imported from a Bash plug-in
 BASH_INTERNAL = re.compile(
@@ -25,12 +26,12 @@ class ShellVars:
     """Scalar variables (and which are exported) and arrays."""
 
     values: dict[str, str] = field(default_factory=dict)
-    exported: set[str] = field(default_factory=set)
+    exported: Set[str] = field(default_factory=set)
     #  Arrays: name -> (kind, content); kind "a" (indexed, keys are the
     #  indexes) or "A" (associative)
     arrays: dict[str, tuple[str, dict[str, str]]] = field(default_factory=dict)
 
-    def copy(self) -> "ShellVars":
+    def copy(self) -> ShellVars:
         return ShellVars(dict(self.values), set(self.exported),
                          {k: (kind, dict(c)) for k, (kind, c) in self.arrays.items()})
 

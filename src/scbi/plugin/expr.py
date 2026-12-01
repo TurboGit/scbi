@@ -112,7 +112,7 @@ _TOKEN = re.compile(
       | (?P<punct>[()])
       | (?P<word>[^\s()"'<>=!]+(?:[=!][^\s()"'<>=!]+)*)
     )""",
-    re.X,
+    re.VERBOSE,
 )
 
 
@@ -125,6 +125,7 @@ def _tokenize(text: str) -> list[tuple[str, str]]:
         if not m or m.end() == pos:
             raise ExprError(f"invalid condition near {text[pos:]!r}")
         kind = m.lastgroup
+        assert kind is not None  # each alternative is a named group
         value = m.group(kind)
         if kind == "str":
             value = value[1:-1].replace('\\"', '"') if value[0] == '"' else value[1:-1]
@@ -160,8 +161,9 @@ class _Parser:
 
     def parse(self):
         e = self.or_()
-        if self.peek() is not None:
-            raise ExprError(f"unexpected {self.peek()[1]!r} in condition {self.text!r}")
+        tok = self.peek()
+        if tok is not None:
+            raise ExprError(f"unexpected {tok[1]!r} in condition {self.text!r}")
         return e
 
     def or_(self):
@@ -207,7 +209,7 @@ class _Parser:
             _, discs = self.next()
             return On(tuple(d for d in discs.split(",") if d))
         if value in FUNCTIONS and self.accept("punct", "("):
-            kind2, arg = self.next()
+            _kind2, arg = self.next()
             if not self.accept("punct", ")"):
                 raise ExprError(f"missing ')' after {value}( in {self.text!r}")
             return Call(value, arg)

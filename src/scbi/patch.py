@@ -21,6 +21,7 @@ import os
 import re
 import stat
 from dataclasses import dataclass, field
+from pathlib import Path
 
 MAX_FUZZ = 2
 
@@ -178,6 +179,7 @@ def _context_hunk(lines, i, lineno0) -> tuple:
     if i >= len(lines):
         raise Malformed(lineno0 + i, lines[i - 1])
     m = _CTX_NEW.match(lines[i])
+    assert m is not None  # stopped on it
     n1 = int(m.group(1))
     n2 = int(m.group(2)) if m.group(2) else n1
     i += 1
@@ -267,8 +269,7 @@ def parse(data: bytes) -> list[FilePatch]:
             cur.old_name, cur.new_name = _name(line[4:]), _name(lines[i + 1][4:])
             cur.header = line + lines[i + 1]
             i += 2
-            while i < len(lines) and _UNIFIED.match(lines[i]):
-                m = _UNIFIED.match(lines[i])
+            while i < len(lines) and (m := _UNIFIED.match(lines[i])):
                 o1, o2 = int(m.group(1)), int(m.group(2)) if m.group(2) is not None else 1
                 n1, n2 = int(m.group(3)), int(m.group(4)) if m.group(4) is not None else 1
                 start = i
@@ -373,7 +374,7 @@ def _apply_hunks(lines: list, hunks: list, out: list) -> tuple[list, list, bool]
     for n, h in enumerate(hunks, 1):
         first_guess = max(h.old_start - 1, 0) + in_offset
         where, used = None, 0
-        for fuzz in range(0, MAX_FUZZ + 1):
+        for fuzz in range(MAX_FUZZ + 1):
             where = _locate(lines, h, first_guess, last_frozen, fuzz)
             if where is not None:
                 used = fuzz
@@ -481,7 +482,7 @@ def apply(data: bytes, cwd: str = ".", strip: int = 1) -> tuple[int, str, str]:
         spath = path(source)
         try:
             exists = os.path.isfile(spath)
-            content = open(spath, "rb").read() if exists else b""
+            content = Path(spath).read_bytes() if exists else b""
             st = os.stat(spath) if exists else None
         except OSError as e:
             out.append(f"can't open {source}: {e.strerror}\n")

@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +11,8 @@ from scbi.binstore import key, relocate
 
 
 class FakeDriver:
+    envfile = None
+
     def __init__(self, **values):
         self.values = values
 
@@ -24,7 +27,8 @@ def _env(bdir):
 
 def test_normalize_sandbox_and_home():
     roots = [("/home/a/sbx", "<bdir>"), ("/home/a", "<home>")]
-    assert key.normalize("/home/a/sbx/lib1/include:/home/a/.local/bin", roots) == "<bdir>/lib1/include:<home>/.local/bin"
+    assert key.normalize("/home/a/sbx/lib1/include:/home/a/.local/bin", roots) == \
+        "<bdir>/lib1/include:<home>/.local/bin"
     #  /home/a/sbx2 is not in the sandbox /home/a/sbx
     assert key.normalize("/home/a/sbx2/x", roots) == "<home>/sbx2/x"
 
@@ -82,9 +86,9 @@ def test_scan_and_relocate_shorter(tmp_path):
     mapping = [("/home/alice/sbx", "/b/s")]
     relocate.relocate(tree, files, mapping)
     assert relocate.remaining(tree, files, mapping) == []
-    assert open(os.path.join(tree, "lib/pkgconfig/x.pc")).read() == \
+    assert Path(tree, "lib/pkgconfig/x.pc").read_text() == \
         "prefix=/b/s/x/install\nother=/home/alice/sbx2/y\n"
-    data = open(os.path.join(tree, "lib/libx.so.1"), "rb").read()
+    data = Path(tree, "lib/libx.so.1").read_bytes()
     #  same size, the C string padded, the next string unchanged
     assert len(data) == len(b"\x7fELF\0/home/alice/sbx/x/install/lib\0end\0")
     assert data.startswith(b"\x7fELF\0/b/s/x/install/lib\0") and data.endswith(b"\0end\0")
@@ -224,7 +228,7 @@ def _exercise(store, tmp_path):
     store.put(str(src), "t/m/k.json")
     store.put(str(src), "t/m/k.json")  # replaced
     assert store.get("t/m/k.json", dest)
-    assert open(dest).read() == "{}\n"
+    assert Path(dest).read_text() == "{}\n"
     assert store.list("t/m") == ["k.json"]
     assert store.list("") == ["t"]
     assert store.list("nope") == []
@@ -282,7 +286,6 @@ def _envfile(tmp_path, text, name=".env.yaml"):
 def test_transports(tmp_path):
     from types import SimpleNamespace
 
-    from scbi import envyaml
     from scbi.bashenv import ShellVars
     from scbi.binstore import stores
     from scbi.plan import PlanState
@@ -327,7 +330,7 @@ binary-store-transports:
     assert not fstore.get("a/b.json", str(tmp_path / "x"))
     assert fstore.list("a") == ["b.json"]
     hstore = stores.make("https://h/s", "ro", d)
-    assert hstore.options == ["--cacert", f"{tmp_path}/ca.pem"]
+    assert isinstance(hstore, stores.HttpStore) and hstore.options == ["--cacert", f"{tmp_path}/ca.pem"]
     #  an unknown scheme without the unscoped functions
     assert stores.make("gs://b/s", "rw", d) is None
 

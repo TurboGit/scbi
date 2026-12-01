@@ -134,7 +134,7 @@ def _lock(base: Path, wait: bool):
     """The lock of the spool (an open file), None when it is held by
     another process (``wait``: blocks until it is free)."""
     base.mkdir(parents=True, exist_ok=True)
-    f = open(base / ".lock", "a")
+    f = open(base / ".lock", "a")  # noqa: SIM115
     try:
         fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
     except OSError:
@@ -162,7 +162,6 @@ def ensure_running(driver) -> None:
     if not _entries(spool_dir(driver), "new") or is_running(driver):
         return
     import scbi
-
     from scbi import parallel
 
     env = dict(driver.environ)

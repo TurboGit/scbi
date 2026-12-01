@@ -19,10 +19,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from scbi.plugin import formats
 from scbi.plugin.catalog import ALL_HOOKS
 from scbi.plugin.legacy import Call, PluginTrace, trace_plugin
-from scbi.plugin import formats
-from scbi.plugin.model import EnvOps, WithVariant, PluginDef, Commands, Values
+from scbi.plugin.model import Commands, EnvOps, PluginDef, Values, WithVariant
 
 ALL_HOOKS_RE = "|".join(ALL_HOOKS)
 
@@ -168,7 +168,7 @@ class Registry:
     #  (Commands, Values, EnvOps, Function) for plug-ins read from a
     #  definition format (scbi.plugin.formats)
     functions: dict[str, object] = field(default_factory=dict)
-    variables: dict[str, str] = field(default_factory=dict)
+    variables: dict[str, str | tuple[str, ...]] = field(default_factory=dict)
     loaded: dict[str, str] = field(default_factory=dict)  # SCBI_LOADED[module]
     inherits: dict[str, list[str]] = field(default_factory=dict)  # SCBI_LOADED[P.inh]
     traces: dict[str, PluginTrace] = field(default_factory=dict)
@@ -221,10 +221,9 @@ class Registry:
                 self.on_output(module, path)
             return True
         alias = self.module_alias.get(module)
-        if alias:
-            if self.plugin_file(alias) is not None:
-                self._inherit(False, ALL_HOOKS_RE, alias, module)
-                return True
+        if alias and self.plugin_file(alias) is not None:
+            self._inherit(False, ALL_HOOKS_RE, alias, module)
+            return True
         return False
 
     def _load_definition(self, module: str, path: Path) -> None:
@@ -344,7 +343,7 @@ class Registry:
             result += self.chain(parent, seen)
         return result
 
-    def plugin_variables(self, module: str) -> dict[str, str]:
+    def plugin_variables(self, module: str) -> dict[str, str | tuple[str, ...]]:
         """The variables (``vars``, as written) of the plug-in of
         ``module`` and of the plug-ins it inherits, the module's own ones
         overriding the inherited ones (all the loaded ones for a module
@@ -354,7 +353,7 @@ class Registry:
             if alias not in self.definitions:
                 return dict(self.variables)
             module = alias
-        result: dict[str, str] = {}
+        result: dict[str, str | tuple[str, ...]] = {}
         for d in reversed(self.chain(module)):
             result.update(d.variables)
         return result

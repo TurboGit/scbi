@@ -57,8 +57,8 @@ def test_inheritance_order(tmp_path):
                              "function child-build() { c2; }\n")
     r = Registry(tmp_path)
     assert r.load_module("child")
-    assert "c1" in r.functions["child-config"]
-    assert "c2" in r.functions["child-build"]
+    assert "c1" in str(r.functions["child-config"])
+    assert "c2" in str(r.functions["child-build"])
     assert r.functions["child-install"] == "child-install () \n{ \n    p\n}"
     assert r.inherits == {"child": ["parent"]}
     assert r.loaded == {"parent": "yes", "child": "yes"}

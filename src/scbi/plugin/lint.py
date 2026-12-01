@@ -14,14 +14,14 @@ from __future__ import annotations
 
 import difflib
 import re
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 
 import yaml
 
 from scbi.modref import cli_prefix, strip_host
 from scbi.plugin import catalog, yamlfmt
-from scbi.plugin.model import EnvOp, EnvOps, Guarded, Commands, LocalAssign, SourceEntry, Values
+from scbi.plugin.model import Commands, EnvOp, EnvOps, Guarded, LocalAssign, SourceEntry, Values
 
 ERROR = "error"
 WARNING = "warning"
@@ -47,19 +47,20 @@ CHOICES = {
 }
 
 #  Variables usual in a build environment, never reported
-STANDARD_VARS = frozenset("""
-PATH HOME PWD OLDPWD USER LOGNAME SHELL LANG LANGUAGE LC_ALL LC_CTYPE TMPDIR TERM
-HOSTNAME HOSTTYPE OSTYPE MACHTYPE UID EUID IFS RANDOM SECONDS LINENO FUNCNAME
-BASH BASH_SOURCE BASH_VERSION BASH_REMATCH PIPESTATUS REPLY OPTARG OPTIND
-CC CXX CPP FC LD AR AS NM RANLIB STRIP CFLAGS CXXFLAGS CPPFLAGS FFLAGS LDFLAGS LIBS
-MAKE MAKEFLAGS DESTDIR PKG_CONFIG PKG_CONFIG_PATH LD_LIBRARY_PATH LIBRARY_PATH
-C_INCLUDE_PATH CPLUS_INCLUDE_PATH CPATH PYTHONPATH PYTHONHOME PERL5LIB
-GPR_PROJECT_PATH ADA_PROJECT_PATH ADA_INCLUDE_PATH ADA_OBJECTS_PATH
-CMAKE_PREFIX_PATH ACLOCAL_PATH MANPATH INFOPATH XDG_DATA_DIRS JAVA_HOME
-""".split())
+STANDARD_VARS = frozenset([
+    "PATH", "HOME", "PWD", "OLDPWD", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "LC_ALL",
+    "LC_CTYPE", "TMPDIR", "TERM", "HOSTNAME", "HOSTTYPE", "OSTYPE", "MACHTYPE", "UID", "EUID",
+    "IFS", "RANDOM", "SECONDS", "LINENO", "FUNCNAME", "BASH", "BASH_SOURCE", "BASH_VERSION",
+    "BASH_REMATCH", "PIPESTATUS", "REPLY", "OPTARG", "OPTIND", "CC", "CXX", "CPP", "FC", "LD",
+    "AR", "AS", "NM", "RANLIB", "STRIP", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "FFLAGS", "LDFLAGS",
+    "LIBS", "MAKE", "MAKEFLAGS", "DESTDIR", "PKG_CONFIG", "PKG_CONFIG_PATH", "LD_LIBRARY_PATH",
+    "LIBRARY_PATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "CPATH", "PYTHONPATH", "PYTHONHOME",
+    "PERL5LIB", "GPR_PROJECT_PATH", "ADA_PROJECT_PATH", "ADA_INCLUDE_PATH", "ADA_OBJECTS_PATH",
+    "CMAKE_PREFIX_PATH", "ACLOCAL_PATH", "MANPATH", "INFOPATH", "XDG_DATA_DIRS", "JAVA_HOME",
+])
 
 #  Driver variables visible in the hooks (besides SCBI_*)
-DRIVER_VARS = frozenset("log module variant VERSION_OK VERSION_ERROR".split())
+DRIVER_VARS = frozenset(["log", "module", "variant", "VERSION_OK", "VERSION_ERROR"])
 
 _REF = re.compile(r"\$(?:\{[#!]?)?([A-Za-z_][A-Za-z0-9_]*)")
 _ASSIGN = re.compile(r"(?:^|[\s;&|(`])([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=")
@@ -193,7 +194,7 @@ class Linter:
         self.function_refs: set[str] = set()
         for f in (fpdef.functions.values() if fpdef is not None else ()):
             self.function_refs.update(referenced(f.script))
-        self.plugin_vars = set(str(k) for k in (data.get("vars") or {}))
+        self.plugin_vars = {str(k) for k in (data.get("vars") or {})}
         self.plugin_vars |= self._env_defined()
 
         names = catalog.step_names()
@@ -281,7 +282,7 @@ class Linter:
         own = False
         for key, body in tree.hooks.items():
             label = "source-tree" + (".cross" if key.cross else "") + (f".{key.qualifier}" if key.qualifier else "")
-            found = list(entries(body.items))
+            found = list(entries(body.items if isinstance(body, Values) else ()))
             #  the module itself: no from, or its name
             own = own or any(not e.from_ or e.from_ == self.name for e in found)
             for e in found:

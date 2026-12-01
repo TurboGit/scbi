@@ -40,7 +40,7 @@ ORPHAN_AGE = 86400.0
 
 def parse_size(text: str) -> int:
     """A size: a number, possibly followed by K, M, G or T."""
-    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([KMGT]?)i?B?\s*", text, re.I)
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([KMGT]?)i?B?\s*", text, re.IGNORECASE)
     if not m:
         raise ValueError(f"{text!r}: not a size (e.g. 500M, 20G)")
     return int(float(m.group(1)) * _UNITS[m.group(2).upper()])

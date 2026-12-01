@@ -20,9 +20,9 @@ USER_CO_DIRS = {"git": "SCBI_GIT_REPO", "svn": "SCBI_SVN_REPO", "subversion": "S
 
 
 def _hook_variant(function: str, module: str, hook: str) -> str:
-    v = function[len(module):] if function.startswith(module) else function
-    v = v[:-len(f"-{hook}")] if v.endswith(f"-{hook}") else v
-    v = v[1:] if v.startswith("-") else v
+    v = function.removeprefix(module)
+    v = v.removesuffix(f"-{hook}")
+    v = v.removeprefix("-")
     return v or "default"
 
 

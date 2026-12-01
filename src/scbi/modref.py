@@ -60,7 +60,7 @@ class ModuleRef:
         The Bash array is built with unquoted expansions, so empty or
         blank-containing fields are dropped or split.
         """
-        return " ".join([self.module, self.variant, self.kind, self.version]).split()
+        return f"{self.module} {self.variant} {self.kind} {self.version}".split()
 
 
 def parse_module_ref(modref: str) -> ModuleRef:

@@ -11,6 +11,7 @@ them.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Callable
 
 from scbi.bashcompat import words
 from scbi.env import ACTIONS, Environment
@@ -21,14 +22,16 @@ from scbi.plugin.model import EnvOps
 from scbi.plugin.resolve import variant_hooks
 from scbi.walker import Walker
 
+
 class _Recording(Environment):
     """``define-var`` replaced by a recorder: the actions are given to
     ``recorder`` and only the SET ones applied (a following hook sees the
     value)."""
 
-    recorder = None
+    recorder: Callable[[str, str, str], None] | None = None
 
     def define_var(self, action: str, var: str, value: str = "") -> None:
+        assert self.recorder is not None
         self.recorder(action, var, value)
         if ACTIONS.get(action) == "SET":
             self.export(var, value)

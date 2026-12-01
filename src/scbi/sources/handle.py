@@ -23,6 +23,7 @@ from scbi.sources.data import archive_data, archive_exists, display_ref, user_co
 from scbi.sources.run import Run, command_env
 from scbi.sources.vcs import registry
 
+
 def read_content(path: str) -> str:
     """``read-content VAR FILE``: first line (``read`` without -r)."""
     try:
@@ -157,9 +158,8 @@ class Sources:
         if not os.path.isdir(vcsdir):
             return buildid.string_md5(self.modref)
         vid = ""
-        if self.get("DO_UPDATE") == "no":
-            if self.get_branch() == 1:
-                vid = buildid.string_md5(self.epoch())
+        if self.get("DO_UPDATE") == "no" and self.get_branch() == 1:
+            vid = buildid.string_md5(self.epoch())
         impl = registry.detect(vcsdir)
         if impl is not None:
             with open(os.devnull, "w") as null:
@@ -195,9 +195,8 @@ class Sources:
 
         _rm_f("source-ref")
 
-        if kind == "BRANCH" and self.get("ARCHIVE_CACHE") == "yes":
-            if archive_exists(self.b, module, variant, ref):
-                kind = "VERSION"
+        if kind == "BRANCH" and self.get("ARCHIVE_CACHE") == "yes" and archive_exists(self.b, module, variant, ref):
+            kind = "VERSION"
 
         hassrc = "yes"
 
@@ -226,7 +225,7 @@ class Sources:
             if hassrc == "yes":
                 if (self.get("DO_UPDATE") == "yes" or not os.path.isdir("archive-src")
                         or not os.path.exists(f"archive{lnk}")):
-                    v = tar[0][len("default"):] if tar[0].startswith("default") else tar[0]
+                    v = tar[0].removeprefix("default")
                     self.ilog(module, "get", "sources", "from", "archive", *([f"[{v}]"] if v else []))
                     log = self.get("log")
 
@@ -304,7 +303,7 @@ class Sources:
                         else:
                             self.d.set("DO_UPDATE", "yes")
                     if self.get("DO_UPDATE") == "yes" or not os.path.isdir(f"../.vcs/{repo}"):
-                        v = vcs[0][len("default"):] if vcs[0].startswith("default") else vcs[0]
+                        v = vcs[0].removeprefix("default")
                         self.ilog(module, "get", "sources", "from", *words(name), *([f"[{v}]"] if v else []))
                         if self.get_vcs() != 0:
                             return 1

@@ -32,7 +32,7 @@ class FakeRun:
 
 def fetches(fetch: bool) -> list[tuple[str, ...]]:
     r = FakeRun()
-    assert Git().branch(r, "", "m", "main", "", fetch=fetch) == 0
+    assert Git().branch(r, "", "m", "main", "", fetch=fetch) == 0  # ty: ignore[invalid-argument-type] - a fake Run
     return [c for c in r.calls if c[:2] == ("git", "fetch")]
 
 
@@ -68,5 +68,5 @@ def test_checkout_without_fetch(tmp_path):
     for fetch, expected in ((True, [("git", "fetch", "origin", "--force", "--tags", "--recurse-submodules")]),
                             (False, [])):
         r = DirRun()
-        assert Git().checkout(r, "/r/repo.git", "", "m", "", fetch=fetch) == 0
+        assert Git().checkout(r, "/r/repo.git", "", "m", "", fetch=fetch) == 0  # ty: ignore[invalid-argument-type] - a fake Run
         assert [c for c in r.calls if c[:2] == ("git", "fetch")] == expected

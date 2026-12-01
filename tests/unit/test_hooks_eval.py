@@ -8,8 +8,8 @@ from functools import cache
 from pathlib import Path
 
 import pytest
-
 from corpus import plugin_files
+
 from scbi.bashenv import ShellVars
 from scbi.env import Environment
 from scbi.hooks import builtins
@@ -17,7 +17,6 @@ from scbi.hooks.context import HookContext
 from scbi.hooks.evaluate import apply_env, eval_values, set_plugin_vars
 from scbi.hooks.expand import ExpandError, check, expand
 from scbi.plan import PlanState
-from scbi.plugin import catalog
 from scbi.plugin.lift import lift
 from scbi.plugin.model import EnvOp, EnvOps, Guarded, LocalAssign, Values
 from scbi.plugin.registry import Registry
@@ -177,6 +176,7 @@ def test_local_assign_in_values_and_env(tmp_path):
         "[$E]",
     )]
     assert items[0] == LocalAssign("BT", "get-build-type CMAKE Release")
+    assert isinstance(items[0], LocalAssign) and isinstance(items[2], LocalAssign)
     assert items[0].text == "$(get-build-type CMAKE Release)" and items[2].text == "$PREFIX/lib"
     assert eval_values(Values(tuple(items)), c) == ["-DLLVM_ENABLE_ASSERTIONS=ON", "-L/p/lib", "[]"]
     #  a guard can use the variable

@@ -94,7 +94,7 @@ def _junction(real_target: str, link: str) -> None:
     an absolute path."""
     import _winapi  # type: ignore[import-not-found]  # Windows only
 
-    _winapi.CreateJunction(real_target, link)
+    _winapi.CreateJunction(real_target, link)  # ty: ignore[missing-attribute]
 
 
 def make_dir_link(target: str, real_target: str, link: str, platform: str | None = None) -> str:

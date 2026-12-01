@@ -1,19 +1,19 @@
 """scbi binary-store: the binary stores (scbi.binstore).
 
-    scbi binary-store --show-key [modules]   the binary keys of the modules
-                                             of the build and the stores
-                                             having them
-    scbi binary-store --list [--older-than=D] [modules]
-                                             the entries of the stores
-    scbi binary-store --explain <module>     why the entries of the stores
-                                             do not match the last build
-    scbi binary-store --gc [--max-size=S] [--older-than=D] [--dry-run]
-                                             remove the entries of the
-                                             writable stores not used for 30
-                                             days, the least recently used
-                                             beyond a size, the orphan files
-    scbi binary-store --rm <key>...          remove entries (a key prefix of
-                                             at least 8 characters)
+scbi binary-store --show-key [modules]   the binary keys of the modules
+of the build and the stores
+having them
+scbi binary-store --list [--older-than=D] [modules]
+the entries of the stores
+scbi binary-store --explain <module>     why the entries of the stores
+do not match the last build
+scbi binary-store --gc [--max-size=S] [--older-than=D] [--dry-run]
+remove the entries of the
+writable stores not used for 30
+days, the least recently used
+beyond a size, the orphan files
+scbi binary-store --rm <key>...          remove entries (a key prefix of
+at least 8 characters)
 """
 
 from __future__ import annotations
@@ -136,9 +136,7 @@ def list_entries(driver, opts: dict[str, str]) -> int:
     days since their last use (``-``: not recorded by the store);
     --older-than: only the entries not used for this time."""
     from scbi.bashcompat import words
-    from scbi.binstore import stores
-
-    from scbi.binstore import flow, gc
+    from scbi.binstore import flow, gc, stores
 
     try:
         older = gc.parse_age(opts["older-than"]) if opts.get("older-than") else None
@@ -152,7 +150,8 @@ def list_entries(driver, opts: dict[str, str]) -> int:
         print(f"{store.url} ({store.mode}):")
         names = [m.split("/", 1)[0].split(":", 1)[0] for m in modules] or store.list(target)
         for module in names:
-            for meta in sorted(_entries(driver, store, module), key=lambda m: (m.get("variant", ""), m.get("date", ""))):
+            for meta in sorted(_entries(driver, store, module),
+                               key=lambda m: (m.get("variant", ""), m.get("date", ""))):
                 #  the days since the last use, as --gc --older-than
                 used = store.last_used(flow.entry_path(target, module, f"{meta.get('key', '')}.json"))
                 #  --older-than: as --gc, the build date when the use is not known

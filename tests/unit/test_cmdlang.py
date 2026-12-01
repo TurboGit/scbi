@@ -4,7 +4,6 @@ import os
 import re
 import shutil
 import stat
-from pathlib import Path
 
 import pytest
 
@@ -53,7 +52,7 @@ echo
 Z = ${Y%% *}
 echo ${Z:-none} ${UNSET:-def}
 """
-    status, out, _ = run(tmp_path, text)
+    _status, out, _ = run(tmp_path, text)
     assert out == "[a][b][c][one two][a b c]\none def\n"
 
 
@@ -71,7 +70,7 @@ P = command-path printf
 echo $BT $OT $L $F $B
 printf '<%s>' $OPTS
 """
-    status, out, state = run(tmp_path, text, config_options=lambda: ["-DA=1", "-DB=2 3"])
+    _status, out, state = run(tmp_path, text, config_options=lambda: ["-DA=1", "-DB=2 3"])
     assert out == "Debug Release d1 x1 c.txt\n<-DA=1><-DB=2 3>"
     assert state.vars["P"].endswith("/printf")
     assert state.vars["V"] == "x1\nx2"
@@ -90,7 +89,7 @@ def test_module_dir(tmp_path):
 
 
 def test_inline_builtin_and_env_words(tmp_path):
-    status, out, _ = run(tmp_path, "echo -DCMAKE_BUILD_TYPE=$(get-build-type CMAKE Release)\n"
+    _status, out, _ = run(tmp_path, "echo -DCMAKE_BUILD_TYPE=$(get-build-type CMAKE Release)\n"
                                    "A=1 B=two env | grep -E '^(A|B)='\nexport C = 3\nprintenv C")
     assert out == "-DCMAKE_BUILD_TYPE=Debug\nA=1\nB=two\n3\n"
 
@@ -116,7 +115,7 @@ else:
     echo never
 ls
 """
-    status, out, state = run(tmp_path, text)
+    _status, out, state = run(tmp_path, text)
     assert out == "native\na.txt\nb.txt\nraw.txt\n"
     assert (tmp_path / "build" / "a.txt").read_text() == "name a\nprefix /p\nmore\n"
     assert (tmp_path / "build" / "raw.txt").read_text() == "$NOT_EXPANDED\n"
@@ -138,7 +137,7 @@ if status == 1:
 if empty($NOPE) and $TARGET == x86_64:
     echo empty
 """
-    status, out, _ = run(tmp_path, text)
+    _status, out, _ = run(tmp_path, text)
     assert out == "ok\nnotok\nstatus\nempty\n"
 
 
@@ -150,7 +149,7 @@ cat < f | wc -l > n
 ls nothere 2> err
 ls nothere 2>&1 > /dev/null | wc -l > n2
 """
-    status, out, _ = run(tmp_path, text)
+    _status, _out, _ = run(tmp_path, text)
     assert (tmp_path / "f").read_text() == "one\ntwo\n"
     assert (tmp_path / "n").read_text().strip() == "2"
     assert "nothere" in (tmp_path / "err").read_text()
@@ -160,7 +159,7 @@ ls nothere 2>&1 > /dev/null | wc -l > n2
 def test_globs(tmp_path):
     for f in ("a.c", "b.c", "c.h"):
         (tmp_path / f).write_text("")
-    status, out, _ = run(tmp_path, "echo *.c '*.c' x*.none")
+    _status, out, _ = run(tmp_path, "echo *.c '*.c' x*.none")
     assert out == "a.c b.c *.c x*.none\n"
 
 
@@ -227,7 +226,7 @@ printf '<%s>' $V $D
 check-versions 1.10 ">" 1.9 && echo gt
 check-versions 1.2 ">" 1.9 || echo le
 """
-    status, out, _ = run(tmp_path, text)
+    _status, out, _ = run(tmp_path, text)
     assert out == "<a><b>gt\nle\n"
 
 
@@ -453,8 +452,8 @@ def test_edit_file_only_in_the_sandbox(tmp_path):
     assert (sandbox / "setup").read_text() == "1.0\n"
     #  outside, the plug-ins directory in place, a destination outside:
     #  refused, the hook stops
-    for text in (f"edit-file s/o/x/ {tmp_path}/outside", f"edit-file s/V/x/ {plugins}/tmpl", "edit-file s/a/b/ f ../out",
-                 f"edit-file s/o/x/ {tmp_path}/outside copied"):
+    for text in (f"edit-file s/o/x/ {tmp_path}/outside", f"edit-file s/V/x/ {plugins}/tmpl",
+                 "edit-file s/a/b/ f ../out", f"edit-file s/o/x/ {tmp_path}/outside copied"):
         status, out, _ = run(sandbox, text + "\necho never", env=env)
         assert status == 1 and "not in the sandbox" in out and "never" not in out
     assert (tmp_path / "outside").read_text() == "o\n" and (plugins / "tmpl").read_text() == "__V__\n"

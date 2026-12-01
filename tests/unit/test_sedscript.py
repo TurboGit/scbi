@@ -24,8 +24,8 @@ SCRIPTS = [
     "s/set(OPENJPEG_VERSION_BUILD 3)/set(OPENJPEG_VERSION_BUILD 4)/",
     "s,unknown date,2024-01-01,g",
     r"s%CFLAGS\([[:space:]]*\)=\([[:space:]]*\)\(.*\)%CFLAGS\1=\2-fPIC \3%g",
-    r"s%CFLAGS\([[:space:]]*\)=\([[:space:]]*\)\(.*\)%CFLAGS\1=\2-fPIC \3%g;"
-    r"s%LDFLAGS\([[:space:]]*\)=\([[:space:]]*\)\(.*\)%LDFLAGS\1=\2 \3 -lpthread%g",
+    (r"s%CFLAGS\([[:space:]]*\)=\([[:space:]]*\)\(.*\)%CFLAGS\1=\2-fPIC \3%g;"
+     r"s%LDFLAGS\([[:space:]]*\)=\([[:space:]]*\)\(.*\)%LDFLAGS\1=\2 \3 -lpthread%g"),
     r"s/import gp, PlotItems, termdefs, Errors/import gp, PlotItems, termdefs\nimport Gnuplot.Errors as Errors/g",
     r's/\(.*"Clang".*\)COMPILER_VERSION VERSION_LESS [0-9][0-9]/\1COMPILER_VERSION VERSION_LESS 14/',
     "s|# compute_versions =|compute_versions = :x|",
@@ -66,7 +66,7 @@ def test_as_gnu_sed(script, final_nl):
 
 
 def test_examples():
-    run = lambda s, t: sedscript.run(sedscript.parse(s), t)  # noqa: E731
+    run = lambda s, t: sedscript.run(sedscript.parse(s), t)
     assert run("s/a/b/", "aa\na\n") == "ba\nb\n"
     assert run("s,x,y,g", "xx") == "yy"
     assert run(r"s/\(.\)\(.\)/\2\1/", "ab\n") == "ba\n"
