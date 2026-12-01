@@ -134,8 +134,9 @@ def find_delete_old(root: str, days: str, now: float | None = None) -> None:
         ndays = int(days)
     except ValueError:
         return
-    if now is None:
-        now = time.time()
+    #  two find processes: the second one starts after the first one's
+    #  deletions, which change the ctime of their directories
+    now1 = time.time() if now is None else now
 
     def entries():
         """(path, is a directory) depth first, ROOT last."""
@@ -152,15 +153,16 @@ def find_delete_old(root: str, days: str, now: float | None = None) -> None:
         if not fnmatch.fnmatchcase(os.path.basename(path), "*.log"):
             continue
         try:
-            if _old(os.lstat(path), now, ndays):
+            if _old(os.lstat(path), now1, ndays):
                 os.rmdir(path) if isdir else os.unlink(path)
         except OSError:
             pass
+    now2 = time.time() if now is None else now
     for path, isdir in entries():
         if not isdir:
             continue
         try:
-            if _old(os.lstat(path), now, ndays) and not os.listdir(path):
+            if _old(os.lstat(path), now2, ndays) and not os.listdir(path):
                 os.rmdir(path)
         except OSError:
             pass
