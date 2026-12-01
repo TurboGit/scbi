@@ -166,6 +166,14 @@ def test_not_available(tmp_path):
         script(make(tmp_path, "for M in $(all-modules):\n    echo $M"))
 
 
+@pytest.mark.parametrize("body", ['echo "${1}"', "echo ${#V}", "echo ${}", "touch ${1}*",
+                                  "write f.txt:\n    ${1}"])
+def test_unsupported_expansion(tmp_path, body):
+    #  refused as by the interpreter, not a crash of the translator
+    with pytest.raises(ScriptError, match="unsupported expansion"):
+        script(make(tmp_path, body))
+
+
 @pytest.mark.parametrize("inline", [False, True], ids=["script", "inline"])
 def test_read_from_the_module_sources(tmp_path, inline):
     #  $SCBI_BDIR/<module>/src a developer's checkout outside the sandbox:

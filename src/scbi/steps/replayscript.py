@@ -414,6 +414,15 @@ class ScriptError(Exception):
     """A construct which cannot be written as a script."""
 
 
+def _ref_name(ref: str) -> str:
+    """The name of the variable of ``$NAME`` / ``${NAME...}``; ``${1}``,
+    ``${#NAME}``... are refused (as by the interpreter)."""
+    m = re.match(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", ref)
+    if m is None:
+        raise ScriptError(f"unsupported expansion {ref}")
+    return m.group(1)
+
+
 def q(value: str) -> str:
     return shlex.quote(value)
 
@@ -507,7 +516,7 @@ class _Translator:
                 m = re.compile(r"\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*)").match(text, i)
                 if m:
                     ref = m.group(0)
-                    name = re.match(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", ref).group(1)
+                    name = _ref_name(ref)
                     if self.is_static_var(name):
                         value = self.static_value(ref)
                         out.append(re.sub(r'(["$`\\])', r"\\\1", value) if quoted else q(value) if value else "")
@@ -707,7 +716,7 @@ class _Translator:
                 continue
             m = re.compile(r"\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*)").match(text, i)
             if m:
-                name = re.match(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", m.group(0)).group(1)
+                name = _ref_name(m.group(0))
                 if not self.is_static_var(name) or cmdlang._GLOB.search(self.static_value(m.group(0))):
                     return True
                 i = m.end()
@@ -950,7 +959,7 @@ class _Translator:
                 i = j + 1
                 continue
             m = re.compile(r"\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*)").match(text, i)
-            if m and self.is_static_var(re.match(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", m.group(0)).group(1)):
+            if m and self.is_static_var(_ref_name(m.group(0))):
                 out.append(re.sub(r"([$`\\])", r"\\\1", self.static_value(m.group(0))))
                 i = m.end()
                 continue
