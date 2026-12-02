@@ -54,7 +54,7 @@ install: |-
   copy main $PREFIX/bin
 
 tests: |-
-  ./main
+  ./main || true
   if is-file(main):
       return 0
   else:

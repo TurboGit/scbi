@@ -12,5 +12,5 @@ xxxx/xx/xx xx:xx:xx : no sources (vcs or tar)
 xxxx/xx/xx xx:xx:xx : trigger: not yet built
 xxxx/xx/xx xx:xx:xx : pre-setup starting
 xxxx/xx/xx xx:xx:xx :   logfail is only meant to be used in cross mode
-xxxx/xx/xx xx:xx:xx : logfail (FAILED) pre-setup failed with error 1
+xxxx/xx/xx xx:xx:xx : logfail (FAILED) pre-setup failed with error 1 (xxxxxxxxxxxxxxxxxxxx)
 """)

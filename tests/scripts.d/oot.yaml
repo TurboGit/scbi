@@ -17,5 +17,5 @@ tests: |-
       echo OOT NOK
   else:
       echo OOT OK
-  ./main
+  ./main || true
   return 0

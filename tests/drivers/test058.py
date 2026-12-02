@@ -47,7 +47,7 @@ install
 2021/11/27 09:53:01 : no sources (vcs or tar)
 xxxx/xx/xx xx:xx:xx : trigger: forced
 2021/11/27 09:53:01 : conferr-config starting
-2021/11/27 09:53:01 : failsteps (FAILED) conferr-config failed with error 1
+2021/11/27 09:53:01 : failsteps (FAILED) conferr-config failed with error 1 (failsteps.yaml, line 7)
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) to reproduce:
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) <reproduce> <pwd>/.root/builds/failsteps/x86_64-linux-gnu-conferr/logs/conferr-config.cmd
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) use <debug> option for debug
@@ -64,7 +64,7 @@ xxxx/xx/xx xx:xx:xx : trigger: forced
 2021/11/27 09:53:52 : config [builderr] starting
 2021/11/27 09:53:52 : config [builderr] completed
 2021/11/27 09:53:52 : builderr-build starting
-2021/11/27 09:53:52 : failsteps (FAILED) builderr-build failed with error 1
+2021/11/27 09:53:52 : failsteps (FAILED) builderr-build failed with error 1 (failsteps.yaml, line 13)
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) to reproduce:
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) <reproduce> <pwd>/.root/builds/failsteps/x86_64-linux-gnu-builderr/logs/builderr-build.cmd
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) use <debug> option for debug
@@ -83,7 +83,7 @@ xxxx/xx/xx xx:xx:xx : trigger: forced
 2021/11/27 09:54:19 : build [installerr] starting
 2021/11/27 09:54:19 : build [installerr] completed
 2021/11/27 09:54:19 : installerr-install starting
-2021/11/27 09:54:19 : failsteps (FAILED) installerr-install failed with error 1
+2021/11/27 09:54:19 : failsteps (FAILED) installerr-install failed with error 1 (failsteps.yaml, line 19)
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) to reproduce:
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) <reproduce> <pwd>/.root/builds/failsteps/x86_64-linux-gnu-installerr/logs/installerr-install.cmd
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) use <debug> option for debug
@@ -101,7 +101,7 @@ xxxx/xx/xx xx:xx:xx : Using cached module plan (xxxxxxxxxxxxxxxxxxxx)
 xxxx/xx/xx xx:xx:xx : trigger: forced
 2021/11/27 09:55:05 : conferr-config starting
 config error
-2021/11/27 09:55:05 : failsteps (FAILED) conferr-config failed with error 1
+2021/11/27 09:55:05 : failsteps (FAILED) conferr-config failed with error 1 (failsteps.yaml, line 7)
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) to reproduce:
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) <reproduce> <pwd>/.root/builds/failsteps/x86_64-linux-gnu-conferr/logs/conferr-config.cmd
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) use <debug> option for debug
@@ -123,7 +123,7 @@ xxxx/xx/xx xx:xx:xx : trigger: forced
 2021/11/27 09:55:40 : build [installerr] completed
 2021/11/27 09:55:40 : installerr-install starting
 install error
-2021/11/27 09:55:40 : failsteps (FAILED) installerr-install failed with error 1
+2021/11/27 09:55:40 : failsteps (FAILED) installerr-install failed with error 1 (failsteps.yaml, line 19)
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) to reproduce:
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) <reproduce> <pwd>/.root/builds/failsteps/x86_64-linux-gnu-installerr/logs/installerr-install.cmd
 xxxx/xx/xx xx:xx:xx : failsteps (FAILED) use <debug> option for debug

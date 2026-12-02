@@ -38,8 +38,34 @@ def test_commands_and_status(tmp_path):
     status, out, _ = run(tmp_path, "echo hello $PREFIX\nprintf '%s-%s\\n' a b\nfalse")
     assert out == "hello /p\na-b\n"
     assert status == 1  # status of the last step
-    status, out, _ = run(tmp_path, "false && echo no\nfalse || echo yes\ntrue")
-    assert (status, out) == (0, "yes\n")
+    status, out, _ = run(tmp_path, "false || echo yes\ntrue && echo and")
+    assert (status, out) == (0, "yes\nand\n")
+
+
+def test_failing_step_stops_the_body(tmp_path):
+    #  two lines are as a && b
+    status, out, _ = run(tmp_path, "echo one\nsh -c 'exit 3'\necho never")
+    assert (status, out) == (3, "one\n")
+    status, out, _ = run(tmp_path, "false && echo no\necho never")
+    assert (status, out) == (1, "")
+    #  ignored failure
+    status, out, _ = run(tmp_path, "false || true\necho after")
+    assert (status, out) == (0, "after\n")
+    #  in a block: the whole body stops
+    status, out, _ = run(tmp_path, "for X in a b:\n    echo $X\n    false\necho never")
+    assert (status, out) == (1, "a\n")
+    status, out, _ = run(tmp_path, "if empty($NOPE):\n    false\n    echo never\necho never")
+    assert (status, out) == (1, "")
+    #  ok(...) consumes the status of its command
+    status, out, _ = run(tmp_path, 'if not ok("false"):\n    echo failed\necho after')
+    assert (status, out) == (0, "failed\nafter\n")
+    #  a plug-in function stops, then its caller
+    funcs = {"f": ((), parse("echo in\nfalse\necho never"))}
+    status, out, _ = run(tmp_path, "f\necho never", functions=funcs)
+    assert (status, out) == (1, "in\n")
+    #  output: the status of the command
+    status, out, _ = run(tmp_path, "X = output sh -c 'echo x; exit 2'\necho never")
+    assert (status, out) == (2, "")
 
 
 def test_variables_and_lists(tmp_path):
@@ -131,8 +157,8 @@ if ok("test -d /"):
     echo ok
 if not ok("false"):
     echo notok
-false
-if status == 1:
+false || true
+if status == 0:
     echo status
 if empty($NOPE) and $TARGET == x86_64:
     echo empty
@@ -146,7 +172,7 @@ def test_redirections_and_pipes(tmp_path):
 echo one > f
 echo two >> f
 cat < f | wc -l > n
-ls nothere 2> err
+ls nothere 2> err || true
 ls nothere 2>&1 > /dev/null | wc -l > n2
 """
     _status, _out, _ = run(tmp_path, text)
@@ -164,13 +190,17 @@ def test_globs(tmp_path):
 
 
 def test_return_and_plugin_functions(tmp_path):
-    funcs = {"greet": (("WHO",), parse("echo hi $WHO\nreturn 3"))}
-    status, out, _ = run(tmp_path, "greet bob\nS = status\necho $S\nreturn 5\necho never", functions=funcs)
-    assert (status, out) == (5, "hi bob\n3\n")
+    funcs = {"greet": (("WHO",), parse("echo hi $WHO\nreturn 3")),
+             "nice": (("WHO",), parse("echo hi $WHO\nreturn 0"))}
+    status, out, _ = run(tmp_path, "nice bob\nS = status\necho $S\nreturn 5\necho never", functions=funcs)
+    assert (status, out) == (5, "hi bob\n0\n")
+    #  a function returning non-zero stops the caller
+    status, out, _ = run(tmp_path, "greet bob\necho never", functions=funcs)
+    assert (status, out) == (3, "hi bob\n")
 
 
 def test_errors(tmp_path):
-    status, out, _ = run(tmp_path, "nothere-cmd a\n./nothere")
+    status, out, _ = run(tmp_path, "nothere-cmd a || true\n./nothere")
     assert status == 127
     assert out == ("m.yaml: config: line 10: nothere-cmd: command not found\n"
                    "m.yaml: config: line 11: ./nothere: No such file or directory\n")
@@ -519,8 +549,8 @@ def test_copy_errors(tmp_path, text, message):
     (tmp_path / "out").mkdir()
     status, out, _ = run(tmp_path, text, env={"SCBI_BDIR": str(tmp_path)})
     assert status == 1 and out == f"m.yaml: config: line 10: {message}\n"
-    #  not a refusal: the hook goes on (as with cp)
-    status, out, _ = run(tmp_path, f"{text}\necho after", env={"SCBI_BDIR": str(tmp_path)})
+    #  not a refusal: the failure can be ignored (as with cp)
+    status, out, _ = run(tmp_path, f"{text} || true\necho after", env={"SCBI_BDIR": str(tmp_path)})
     assert status == 0 and out.endswith("\nafter\n")
 
 

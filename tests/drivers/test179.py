@@ -21,8 +21,8 @@ def test(t):
     t.clean_diff("""\
 #!/bin/bash
 cd <pwd>/.root/builds/test2/x86_64-linux-gnu-default/src || exit 1
-mkdir -p <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/bin <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/include
-_scbi_copy main <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/bin
+mkdir -p <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/bin <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/include || exit $?
+_scbi_copy main <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/bin || exit $?
 _scbi_copy incl.h <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/include
 """)
 
@@ -31,7 +31,7 @@ _scbi_copy incl.h <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/incl
     #  copy runs through the helper _scbi_copy (sandbox check), defined in the line
     t.runs("./scbi replay --script:inline $TVDIR/logs/install.cmd | grep -o '_scbi_copy [a-z.]* [^;]*' | sed -e 's/^_scbi_copy //'")
     t.clean_diff("""\
-main <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/bin
+main <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/bin || exit $?
 incl.h <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/include )
 """)
 

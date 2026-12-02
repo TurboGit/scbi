@@ -39,8 +39,9 @@ Steps:
   ``true``, ``false``, ``export NAME``, ``unset NAME``, ``copy``,
   ``format-line FORMAT FILE...`` and the plug-in functions.
 
-The status of a body is the status of its last step (as Bash): a failing
-step does not stop it, unless chained with ``&&``.
+A step ending with a non-zero status stops the body, whose status is the
+status of that step (or of its last step): ``a`` then ``b`` on two lines is
+``a && b``. ``cmd || true`` ignores a failure, ``if ok("cmd"):`` tests one.
 """
 
 from __future__ import annotations
@@ -528,6 +529,14 @@ class _Return(Exception):
         self.status = status
 
 
+class _Stop(Exception):
+    """A step ended with a non-zero status: the body being run stops."""
+
+    def __init__(self, status: int, line: int):
+        self.status = status
+        self.line = line
+
+
 class _Fatal(Exception):
     """A refusal of a safe built-in (copy, delete, delete-tree outside the
     sandbox...): an error of the plug-in, the whole hook stops (not only
@@ -641,15 +650,24 @@ class Runner:
     #  nesting of run (plug-in functions, $(...), ok(...)): a refusal stops
     #  the outermost one
     _depth: int = field(default=0, init=False)
+    #  line of the step which stopped the outermost body (a failing step),
+    #  None when it was not stopped
+    stop_line: int | None = field(default=None, init=False)
 
     # ------------------------------------------------------------ entry
 
     def run(self, body: tuple, state: State) -> int:
         self._depth += 1
+        if self._depth == 1:
+            self.stop_line = None
         try:
             self.block(body, state)
         except _Return as r:
             state.status = r.status
+        except _Stop as s:
+            state.status = s.status
+            if self._depth == 1:
+                self.stop_line = s.line
         except _Fatal as f:
             if self._depth > 1:
                 raise
@@ -663,6 +681,8 @@ class Runner:
     def block(self, body: tuple, state: State) -> None:
         for step in body:
             self.step(step, state)
+            if state.status != 0:
+                raise _Stop(state.status, getattr(step, "line", self.line))
 
     def step(self, step, state: State) -> None:
         saved, self.line = self.line, getattr(step, "line", self.line)

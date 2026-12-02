@@ -80,7 +80,7 @@ End Building logmsg [default] (n/a)
 Building logmsg [default] (n/a)
 trigger: forced
 wrapup starting
-wrapup failed with error 1
+wrapup failed with error 1 (logmsg.yaml, line 15)
 """)
     t.sh("grep -c $'\\e' $REPORT > $TEST_OUTPUT")
     t.diff("0\n")

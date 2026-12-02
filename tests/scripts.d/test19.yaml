@@ -8,11 +8,11 @@ vcs:
 
 pre-setup:
   _: |-
-    mkdir $TARGET-default/src
+    mkdir -p $TARGET-default/src
     _S1 = output-words realpath --relative-to=$SCBI_BDIR $PWD
     echo "@@@ PRE-SETUP " $_S1
   alt: |-
-    mkdir $TARGET-alt/src
+    mkdir -p $TARGET-alt/src
     _S1 = output-words realpath --relative-to=$SCBI_BDIR $PWD
     echo "@@@ ALT/PRE-SETUP " $_S1
 

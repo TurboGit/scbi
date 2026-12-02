@@ -1239,7 +1239,9 @@ spaces, e.g. \code{cmake \$(config-options) ../src}.
 	\item[output-words <command line>] \emph{(commands)} The words of the
 	standard output of the command, as a list.
 	\item[status] \emph{(commands)} The exit status of the previous step
-	(\code{\$?} in a shell).
+	(\code{\$?} in a shell). A failing step stops the body
+	(\seeref{yaml-command-language}), so it is not 0 only after a step
+	whose failure does not stop it.
 \end{description}
 
 \item Text:
@@ -1343,7 +1345,8 @@ parentheses. The operands are:
 	standard output is discarded, its error output is shown unless
 	redirected (\code{2> /dev/null}).
 	\item[status] \emph{(commands)} The exit status of the previous step,
-	e.g. \code{status == 0}.
+	e.g. \code{status == 0}. As a failing step stops the body, a command
+	whose status is tested is better given to \code{ok(...)}.
 	\item[depends-kind(\$M), is-meta(\$M), is-aggregate(\$M), is-aggregated(\$M)]
 	\emph{(commands)} The status of a module of \code{all-modules}: the
 	kind of dependency (\code{default}, \code{build} or \code{tests}), a
@@ -1638,10 +1641,19 @@ first made a file of its own when it has several hard links (the source
 tree of the build is hard-linked to the sources of the modules): the
 sources of the modules are never changed by the hooks.
 
-\textbf{Status.} The status of a body is the status of its last step: a
-failing command does not stop the body, unless the next one is chained with
-\code{\&\&}. An error message gives the plug-in file, the hook and the
-line.
+\textbf{Status.} A step ending with a non-zero status stops the body (in a
+block of \code{if} or \code{for} too: the whole hook or plug-in function
+stops), and the body has the status of that step; otherwise it has the
+status of its last step. So steps on several lines are chained as with
+\code{\&\&}: \code{make a} then \code{make b} on two lines is
+\code{make a \&\& make b}. A plug-in function stopped this way fails the
+step calling it. A failure to ignore is written \code{<command> || true};
+a command whose status is tested is written in a condition,
+\code{if ok("<command>"):}. The failure of the step then gives the
+plug-in file and the line of the failing step, e.g.
+\code{build failed with error 2 (c-foo.yaml, line 12)} (a failing step in
+a plug-in function gives the line of the call). An error message gives the
+plug-in file, the hook and the line.
 
 \subsection{Hooks}
 \label{hooks}
@@ -3184,7 +3196,9 @@ the driver variables (\code{SCBI\_*}), the configuration options, the
 conditions on the build (\code{cross}, \code{variant}, \code{enabled()},
 \code{build-type()}...) and the functions with known arguments (such as
 \code{get-build-type}). File tests, \code{ok(...)}, command status and the
-variables set by the hook stay Bash. The variables of the user's terminal
+variables set by the hook stay Bash. A step which can fail is followed by
+\code{|| exit \$?} (\code{|| return \$?} in a plug-in function), so that a
+failing step stops the script as it stops the hook. The variables of the user's terminal
 (\code{HOME}, \code{USER}, \code{LOGNAME}, \code{SHELL}, \code{TERM},
 \code{LANG}, \code{DISPLAY}, \code{CDPATH}) and of the driver
 (\code{SCBI\_*}, \code{DO\_*}) are not exported by the script: the ones of
@@ -3716,7 +3730,7 @@ The version \code{dev} tells SCBI to use the sources of the user's checkout. Her
 make[2]: *** [CMakeFiles/hello.dir/build.make:76: CMakeFiles/hello.dir/hello/hello.cpp.o] Error 1
 make[1]: *** [CMakeFiles/Makefile2:87: CMakeFiles/hello.dir/all] Error 2
 make: *** [Makefile:136: all] Error 2
-2024/10/07 15:40:43 : h-handson-lib (FAILED) build failed with error 2
+2024/10/07 15:40:43 : h-handson-lib (FAILED) build failed with error 2 (h-handson-lib.yaml, line 14)
 2024/10/07 15:40:43 : h-handson-lib (FAILED) to reproduce:
 2024/10/07 15:40:43 : h-handson-lib (FAILED) scbi replay /<...>/h-handson-lib/<...>/logs/build.cmd
 2024/10/07 15:40:43 : h-handson-lib (FAILED) use --trace option for debug
@@ -3803,7 +3817,7 @@ The following command shows a build failure, fixed below in three different ways
 make[2]: *** [CMakeFiles/hello.dir/build.make:76 : CMakeFiles/hello.dir/hello/hello.cpp.o] Error 1
 make[1]: *** [CMakeFiles/Makefile2:87 : CMakeFiles/hello.dir/all] Error 2
 make: *** [Makefile:136 : all] Error 2
-2024/09/19 13:23:30 : h-handson-lib (FAILED) build failed with error 2
+2024/09/19 13:23:30 : h-handson-lib (FAILED) build failed with error 2 (h-handson-lib.yaml, line 14)
 2024/09/19 13:23:30 : h-handson-lib (FAILED) to reproduce:
 2024/09/19 13:23:30 : h-handson-lib (FAILED) scbi replay /<...>/h-handson-lib/<...>/logs/build.cmd
 2024/09/19 13:23:30 : h-handson-lib (FAILED) use --trace option for debug
@@ -4240,6 +4254,11 @@ mode; otherwise it is reported.
 The converted plug-in is written as \file{<name>.yaml} next to the Bash
 plug-in (or into the \ddash{}output-dir directory); with \ddash{}check
 nothing is written. The exit status is 1 if a plug-in cannot be converted.
+
+The Bash hooks ran without \code{set -e}: a failing command did not stop
+the hook. In the command language a failing step stops it (\seeref{yaml-command-language}):
+a command of a converted hook whose failure is expected must be followed by
+\code{|| true}, a test of \code{\$?} becomes \code{if ok("<command>"):}.
 
 A Bash environment file is converted with:
 

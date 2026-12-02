@@ -58,6 +58,8 @@ class Hook:
         self.hook = key.hook if key else fct[len(module) + 1:]
         self.plugin = owner or module
         self.params = dict(zip(catalog.spec(self.hook).params, args)) if key else {}
+        #  after run: the line of the failing step which stopped the hook
+        self.stop_line: int | None = None
 
     # ------------------------------------------------------------ context
 
@@ -153,9 +155,13 @@ class Hook:
     def environment(self) -> dict[str, str]:
         return hook_environment(self.sv.environ(), self.d.environ, self.d.envfile.passthrough)
 
-    def where(self) -> str:
+    def file_name(self) -> str:
+        """The name of the plug-in file of the hook."""
         path = self.d.registry.plugin_file(self.plugin)
-        return f"{path.name if path else self.plugin}: {self.hook}"
+        return path.name if path else self.plugin
+
+    def where(self) -> str:
+        return f"{self.file_name()}: {self.hook}"
 
     # ---------------------------------------------------------------- run
 
@@ -188,7 +194,9 @@ class Hook:
                         fatal=lambda m: self.d.log.elog_raw(self.module, m))
         state = State(variables, self.environment(), self.cwd, out,
                       out if err is None else err)
-        return runner.run(self.body.ast, state)
+        status = runner.run(self.body.ast, state)
+        self.stop_line = runner.stop_line
+        return status
 
     def write_replay(self, path: str) -> None:
         reg = self.d.registry

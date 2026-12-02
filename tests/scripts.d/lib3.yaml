@@ -34,5 +34,5 @@ install: |-
   copy lib1.h $PREFIX/include
 
 tests: |-
-  ./main
+  ./main || true
   return 0

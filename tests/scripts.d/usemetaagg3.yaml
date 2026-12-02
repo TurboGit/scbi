@@ -5,5 +5,5 @@ depends:
 
 tests: |-
   which mainlib
-  mainlib
+  mainlib || true
   return 0

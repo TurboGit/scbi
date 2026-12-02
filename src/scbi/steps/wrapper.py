@@ -177,7 +177,10 @@ class StepWrapper:
         if res != 0:
             if self.get("SCBI_DLOG") == "on-failure" and step != "tests":
                 self.tail(mlog)
-            b.elog(module, mstep, "failed", "with", "error", str(res))
+            #  stopped by a failing step: its line in the plug-in file
+            at = ([f"({hook.file_name()},", "line", f"{hook.stop_line})"]
+                  if hook.stop_line else [])
+            b.elog(module, mstep, "failed", "with", "error", str(res), *at)
             if _REPRODUCE.match(step):
                 b.elog(module, "to", "reproduce:")
                 b.elog(module, "scbi", "replay", clog)

@@ -50,7 +50,10 @@ BODIES = [
     "mkdir -p d/e\nif is-dir(d/e) and not is-file(d/e):\n    echo dir\nif exists(nope):\n    echo no",
     "E =\nif empty($E):\n    echo empty\nF = x\nif not empty($F):\n    echo full",
     'if ok("test -d /"):\n    echo ok\nif not ok("ls /nope 2> /dev/null"):\n    echo ko',
-    "false\nif status != 0:\n    echo failed",
+    "false || true\nif status == 0:\n    echo ignored",
+    "echo one\nfalse\necho never",
+    "for X in a b:\n    echo $X\n    false\necho never",
+    "if variant == default:\n    false\n    echo never\necho never",
     "false || echo or\ntrue && echo and",
     "for X in a b c:\n    echo item $X",
     "S = output echo hello world\necho [$S]\nW = output-words echo a b\nprintf '<%s>' $W\necho",
@@ -163,7 +166,9 @@ def test_functions_and_header(tmp_path):
 def test_values_written(tmp_path):
     r = make(tmp_path, "cmake -DP=$PREFIX $(config-options) -j$SCBI_JOBS ../src\nX = output date\necho $X")
     lines = script(r).splitlines()
-    assert f"cmake -DP={tmp_path}/inst -DA=1 '-DB=x y' -j4 ../src" in lines
+    #  a failing step stops the hook, the last one gives its status
+    assert f"cmake -DP={tmp_path}/inst -DA=1 '-DB=x y' -j4 ../src || exit $?" in lines
+    assert "X=$(date) || exit $?" in lines
     #  a variable of the hook, unquoted: a glob pattern, one word
     assert '_scbi_glob echo --scbi-g "$X"' in lines
     inline = script(r, inline=True)

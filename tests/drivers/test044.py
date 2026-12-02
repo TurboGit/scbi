@@ -34,7 +34,7 @@ xxxx/xx/xx xx:xx:xx : build starting
 cc    -c -o main.o main.c
 main.c:2:10: fatal error: lib1.h: No such file or directory
 compilation terminated.
-xxxx/xx/xx xx:xx:xx : mainmult (FAILED) build failed with error 2
+xxxx/xx/xx xx:xx:xx : mainmult (FAILED) build failed with error 2 (mainmult.yaml, line 20)
 xxxx/xx/xx xx:xx:xx : mainmult (FAILED) to reproduce:
 xxxx/xx/xx xx:xx:xx : mainmult (FAILED) <reproduce> <pwd>/.root/builds/mainmult/x86_64-linux-gnu-default/logs/build.cmd
 xxxx/xx/xx xx:xx:xx : mainmult (FAILED) use <debug> option for debug

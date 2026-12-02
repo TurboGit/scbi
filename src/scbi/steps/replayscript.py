@@ -946,14 +946,25 @@ class _Translator:
 
     # -------------------------------------------------------------- body
 
-    def body(self, steps: tuple, depth: int) -> list[str]:
+    def body(self, steps: tuple, depth: int, whole: bool = False) -> list[str]:
+        """The Bash lines of steps; whole: the body of the hook or of a
+        plug-in function."""
         ind = "    " * depth
         out: list[str] = []
-        for s in steps:
+        #  a step ending with a non-zero status stops the hook (or the
+        #  plug-in function), as in the interpreter; the status of the
+        #  last step of the whole body is its status anyway
+        guard = " || return $?" if self.in_function else " || exit $?"
+        for k, s in enumerate(steps):
+            stop = "" if whole and k == len(steps) - 1 else guard
             if isinstance(s, AndOr):
-                out.append(ind + self.and_or(s))
+                out.append(ind + self.and_or(s) + stop)
             elif isinstance(s, Assign):
-                out += self.assign(s, ind)
+                lines = self.assign(s, ind)
+                #  NAME=$(...): the status of the command
+                if lines and "$(" in lines[0] and "\n" not in lines[0]:
+                    lines[0] += stop
+                out += lines
             elif isinstance(s, If):
                 for k, (cond, body) in enumerate(s.branches):
                     c = self.condition(cond)
@@ -991,7 +1002,7 @@ class _Translator:
                     args = " ".join(q(ln) for ln in lines)
                 else:
                     args = " ".join('"' + self.heredoc_text(ln).replace('"', '\\"') + '"' for ln in lines)
-                out.append(f"{ind}printf '%s\\n' {args} {op} {self.word(s.path)}")
+                out.append(f"{ind}printf '%s\\n' {args} {op} {self.word(s.path)}{stop}")
             elif isinstance(s, Write):
                 op = ">>" if s.append else ">"
                 text = s.text if s.raw else self.heredoc_text(s.text)
@@ -1000,7 +1011,7 @@ class _Translator:
                     delim += "_"
                 quoted_delim = f"'{delim}'" if s.raw else delim
                 out.append(
-                    f"{ind}cat {op} {self.word(s.path)} <<{quoted_delim}"
+                    f"{ind}cat {op} {self.word(s.path)} <<{quoted_delim}{stop}"
                 )
                 out += text.rstrip("\n").split("\n") + [delim]
             else:
@@ -1049,7 +1060,7 @@ class _Translator:
 
     def script(self) -> str:
         r = self.r
-        body = self.body(cmdlang.parse(r.run, r.line), 0)
+        body = self.body(cmdlang.parse(r.run, r.line), 0, whole=True)
         functions: list[str] = []
         done: set[str] = set()
         while self.called - done:
@@ -1060,7 +1071,7 @@ class _Translator:
             saved, self.in_function = self.in_function, True
             saved_dynamic = set(self.dynamic)
             self.dynamic |= set(params)
-            fbody = self.body(cmdlang.parse(f.get("run") or "", int(f.get("line") or 1)), 1)
+            fbody = self.body(cmdlang.parse(f.get("run") or "", int(f.get("line") or 1)), 1, whole=True)
             self.dynamic, self.in_function = saved_dynamic, saved
             functions += [f"{fname}()", "{"]
             functions += [f"    local {p}=${k + 1}" for k, p in enumerate(params)]

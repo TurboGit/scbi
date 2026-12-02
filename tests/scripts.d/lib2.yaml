@@ -31,7 +31,7 @@ install: |-
   copy lib2.h $PREFIX/include
 
 tests: |-
-  ./main2
+  ./main2 || true
   if is-file(./main2):
       return 0
   else:
