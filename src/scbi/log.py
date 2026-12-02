@@ -186,6 +186,17 @@ class Logger:
         self._set_sep("0")
         return line
 
+    def block(self, module: str, lines: list[str]) -> None:
+        """Lines as given (no color codes, no printf escapes), to the
+        console without time-stamp (a summary: the stamps would all be the
+        same), unless quiet, and to the report log with it."""
+        ts = self._ts()
+        if not self.quiet:
+            self.stdout.write("".join(f"{line}\n" for line in lines))
+            self.stdout.flush()
+        self._append(module, "".join(f"{ts} : {line}\n" for line in lines))
+        self._set_sep("0")
+
     def dlog(self, module: str, *words: str) -> None:
         ts = self._ts()
         line = printf_format(f"{ts} :   {self.message(*words)}\n")

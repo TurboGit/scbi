@@ -404,27 +404,9 @@ class Scheduler:
 
     def summary(self) -> list[str]:
         """What the parallel build did, for the user."""
-        total = time.monotonic() - self.t0
-
-        def hms(sec: float) -> str:
-            sec = round(sec)
-            return f"{sec // 3600}:{sec // 60 % 60:02d}:{sec % 60:02d}"
-
-        def pct(sec: float) -> str:
-            #  %%: the messages of the driver are printf formats
-            return f"{100 * sec / total:.0f}%%" if total > 0 else "0%%"
-
-        counts = ", ".join(f"{n} {'module' if n == 1 else 'modules'} {pct(t)}"
-                           for n, t in sorted(self.running_time.items()) if n > 0 and t > 0)
-        lines = [f"parallel build finished in {hms(total)}, {len(self.order)} module(s)",
-                 f"  running: {counts or 'none'} of the time",
-                 (f"  a free place, the modules waiting for their dependencies: {hms(self.blocked_time)}"
-                  f" ({pct(self.blocked_time)})"),
-                 (f"  build and tests steps waiting for a build slot (SCBI_BUILD_SLOTS={self.slots}):"
-                  f" {hms(self.slot_wait)}")]
-        if self.timeline is not None:
-            lines.append(f"  timeline: {self.timeline_path}")
-        return lines
+        return summary_lines(time.monotonic() - self.t0, len(self.order), self.width, self.running_time,
+                             self.blocked_time, self.slot_wait, self.slots, self.timeline_path
+                             if self.timeline is not None else None, self.d.get("HOME"))
 
     def cleanup(self) -> None:
         #  interrupted: the blocks not printed yet
@@ -663,6 +645,46 @@ class Scheduler:
         return not self.failed
 
 
+#  the counts of modules running per row of the table of the summary:
+#  "  modules running" and 12 columns of 5 in 80 columns
+SUMMARY_COUNTS = 12
+
+
+def summary_lines(total: float, modules: int, width: int, running_time: dict[int, float],
+                  blocked: float, slot_wait: float, slots: int, timeline: str | None,
+                  home: str | None = None) -> list[str]:
+    """The summary of a parallel build, within 80 columns but the
+    timeline: TOTAL seconds, MODULES built WIDTH at a time, RUNNING_TIME
+    the seconds with N modules running, BLOCKED the seconds with a free
+    place and no module ready, SLOT_WAIT the seconds waiting for one of
+    the SLOTS build slots, TIMELINE the file of the timeline."""
+
+    def hms(sec: float) -> str:
+        sec = round(sec)
+        return f"{sec // 3600}:{sec // 60 % 60:02d}:{sec % 60:02d}"
+
+    def pct(sec: float) -> str:
+        return f"{100 * sec / total:.0f}%" if total > 0 else "0%"
+
+    lines = [f"parallel build: {modules} module{'s' if modules != 1 else ''} in {hms(total)},"
+             f" {width} at a time"]
+    if total > 0:
+        average = sum(n * t for n, t in running_time.items()) / total
+        lines.append(f"  on average {average:.1f} modules running")
+    for first in range(1, width + 1, SUMMARY_COUNTS):
+        counts = range(first, min(first + SUMMARY_COUNTS, width + 1))
+        lines.append("  modules running" + "".join(f"{n:>5}" for n in counts))
+        lines.append("  share of time  " + "".join(
+            f"{pct(running_time[n]) if running_time.get(n, 0) > 0 else '-':>5}" for n in counts))
+    lines.append(f"  free place, no module ready: {hms(blocked)} ({pct(blocked)})")
+    lines.append(f"  build and tests waiting for a build slot (SCBI_BUILD_SLOTS={slots}): {hms(slot_wait)}")
+    if timeline is not None:
+        if home and timeline.startswith(home.rstrip("/") + "/"):
+            timeline = "$HOME" + timeline[len(home.rstrip("/")):]
+        lines.append(f"  timeline: {timeline}")
+    return lines
+
+
 #  the steps in the status bar: one letter
 STEP_CODES = {"setup": "S", "config": "C", "build": "B", "install": "I", "tests": "T", "wrapup": "W"}
 
@@ -776,6 +798,5 @@ def run(driver, builder) -> tuple[bool, bool]:
         if failed:
             driver.log.ilog("build", f"parallel %rbuild failed%c for {' '.join(failed)}")
             driver.log.line_sep()
-    for line in scheduler.summary():
-        driver.log.ilog("build", line)
+    driver.log.block("build", scheduler.summary())
     return True, ok

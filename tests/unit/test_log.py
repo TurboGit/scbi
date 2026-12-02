@@ -181,3 +181,17 @@ def test_report_plain_and_raw(tmp_path):
     quiet, qout, _ = make(tmp_path, quiet=True)
     quiet.ilog_raw("m", "  q")
     assert qout.getvalue() == "" and report.read_text().endswith(" :   q\n")
+
+
+def test_block(tmp_path):
+    #  a summary: no time-stamp on the console, as given (100% not a
+    #  printf format), the time-stamps in the report log
+    log, out, _ = make(tmp_path)
+    log.block("m", ["summary: 100%", "  %B detail"])
+    assert out.getvalue() == "summary: 100%\n  %B detail\n"
+    report = (tmp_path / "logs" / "today" / "tgt-m-report.log").read_text()
+    assert TS.sub("TS", report) == "TS : summary: 100%\nTS :   %B detail\n"
+    quiet, qout, _ = make(tmp_path, quiet=True)
+    quiet.block("m", ["q"])
+    assert qout.getvalue() == ""
+    assert (tmp_path / "logs" / "today" / "tgt-m-report.log").read_text().endswith(" : q\n")
