@@ -91,6 +91,7 @@ os@-lapack-dev                      liblapack-dev
 os@-lapacke-dev                     liblapacke-dev
 os@-lcms2-dev                       liblcms2-dev
 os@-lensfun-dev                     liblensfun-dev
+os@-libcap-dev                      libcap-dev
 os@-libtool                         libtool
 os@-llvm-10                         llvm-10
 os@-llvm-11                         llvm-11
@@ -103,6 +104,7 @@ os@-lua5.4-dev                      liblua5.4-dev
 os@-make                            make
 os@-makeinfo                        texinfo
 os@-meshio-tools                    meshio-tools
+os@-meson                           meson
 os@-metis-dev                       libmetis-dev
 os@-mpc-dev                         libmpc-dev
 os@-mpfr-dev                        libmpfr-dev
@@ -143,6 +145,7 @@ os@-osmesa6-dev
 os@-osmgpsmap-1.0-dev               libosmgpsmap-1.0-dev
 os@-pcre2-dev                       libpcre2-dev
 os@-pcre3-dev                       libpcre3-dev
+os@-pkg-config                      pkgconf
 os@-png-dev                         libpng-dev
 os@-po4a                            po4a
 os@-pod-parser-perl                 libpod-parser-perl

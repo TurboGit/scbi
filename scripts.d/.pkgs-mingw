@@ -91,6 +91,7 @@ os@-lapack-dev                      mingw-w64-ucrt-x86_64-lapack
 os@-lapacke-dev                     mingw-w64-ucrt-x86_64-lapacke
 os@-lcms2-dev                       mingw-w64-ucrt-x86_64-lcms2
 os@-lensfun-dev                     mingw-w64-ucrt-x86_64-lensfun
+os@-libcap-dev
 os@-libtool                         mingw-w64-ucrt-x86_64-libtool
 os@-llvm-10
 os@-llvm-11
@@ -103,6 +104,7 @@ os@-lua5.4-dev                      mingw-w64-ucrt-x86_64-lua54
 os@-make                            make
 os@-makeinfo                        mingw-w64-ucrt-x86_64-texinfo
 os@-meshio-tools                    mingw-w64-ucrt-x86_64-python-meshio
+os@-meson                           mingw-w64-ucrt-x86_64-meson
 os@-metis-dev                       mingw-w64-ucrt-x86_64-metis
 os@-mpc-dev                         mingw-w64-ucrt-x86_64-mpc
 os@-mpfr-dev                        mingw-w64-ucrt-x86_64-mpfr
@@ -143,6 +145,7 @@ os@-osmesa6-dev
 os@-osmgpsmap-1.0-dev
 os@-pcre2-dev                       mingw-w64-ucrt-x86_64-pcre2
 os@-pcre3-dev                       mingw-w64-ucrt-x86_64-pcre
+os@-pkg-config                      mingw-w64-ucrt-x86_64-pkgconf
 os@-png-dev                         mingw-w64-ucrt-x86_64-libpng
 os@-po4a                            po4a
 os@-pod-parser-perl
