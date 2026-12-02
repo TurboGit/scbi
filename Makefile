@@ -132,7 +132,7 @@ PKGS    := $(filter-out scripts.d/.pkgs-deb, $(ALLPKGS))
 sort-pkgs:
 	for pkgs in $(ALLPKGS); do \
 		head -2 $$pkgs > tmp; \
-		tail +3 $$pkgs | sort >> tmp; \
+		tail +3 $$pkgs | LC_ALL=C sort >> tmp; \
 		mv tmp $$pkgs; \
 	done
 
