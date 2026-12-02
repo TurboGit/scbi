@@ -104,12 +104,17 @@ xxxx/xx/xx xx:xx:xx : End Building cfb [default] (n/a)
     t.runs('cat .root/builds/install/bin/onlya')
     t.diff("a\n")
 
-    #  two modules of an aggregate meta-module installing the same file
+    #  two modules of an aggregate meta-module installing the same file,
+    #  reported only when their contents differ
+    t.sh("echo '  echo same > $PREFIX/bin/common' >> scripts.d/cfa.yaml")
+    t.sh("echo '  echo same > $PREFIX/bin/common' >> scripts.d/cfb.yaml")
     t.runs('./scbi cfagg')
 
     t.grep(*t.words('"warning: aggregate conflict, cfb overwrites cfa (1 file): bin/tool"'))
     t.runs('cat .root/builds/cfagg/x86_64-linux-gnu-default/install/bin/tool')
     t.diff("b\n")
+    t.runs('cat .root/builds/cfagg/x86_64-linux-gnu-default/install/bin/common')
+    t.diff("same\n")
 
     t.nruns('./scbi --check-deps:error -f cfagg')
 

@@ -16,12 +16,14 @@ file, not when it is rebuilt afterwards.
 
 The modules of an aggregate meta-module are checked the same way when
 their installations are copied into the one of the meta-module (its
-directory is emptied first): two of them installing the same file is
-reported (``Aggregate``), the manifests only are read.
+directory is emptied first): two of them installing the same file with
+different contents is reported (``Aggregate``); an identical file (a
+license file, an ``__init__.py``) is not.
 """
 
 from __future__ import annotations
 
+import filecmp
 import glob
 import os
 import stat
@@ -126,17 +128,33 @@ def installed_files(tvdir: str) -> list[str]:
     return out
 
 
+def same_file(a: str, b: str) -> bool:
+    """Whether ``a`` and ``b`` have the same contents (symbolic links: the
+    same target); False when one cannot be read."""
+    try:
+        la, lb = os.path.islink(a), os.path.islink(b)
+        if la or lb:
+            return la and lb and os.readlink(a) == os.readlink(b)
+        return filecmp.cmp(a, b, shallow=False)
+    except OSError:
+        return False
+
+
 class Aggregate:
     """The files of the modules copied into an aggregate meta-module, to
-    find two modules installing the same file (the last copied wins)."""
+    find two modules installing the same file with different contents
+    (the last copied wins)."""
 
     def __init__(self) -> None:
-        self.owner: dict[str, str] = {}
+        #  file -> (module, its copy in the installation of the module)
+        self.owner: dict[str, tuple[str, str]] = {}
         #  (module, module already there) -> files
         self.conflicts: dict[tuple[str, str], list[str]] = {}
 
     def add(self, module: str, tvdir: str) -> None:
+        root = os.path.join(tvdir, "install")
         for rel in installed_files(tvdir):
-            other = self.owner.setdefault(rel, module)
-            if other != module:
+            path = os.path.join(root, rel)
+            other, opath = self.owner.setdefault(rel, (module, path))
+            if other != module and not same_file(opath, path):
                 self.conflicts.setdefault((module, other), []).append(rel)

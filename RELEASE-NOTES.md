@@ -284,7 +284,8 @@ command language.
   before the copy (`warning: install conflict with c-bar (1 file):
   lib/libz.so`), a note when no module of the sandbox installs it (a file
   left or installed by hand); two modules of an aggregate meta-module
-  installing the same file are reported too. With `--check-deps:error`
+  installing the same file with different contents are reported too (an
+  identical file, a license or an `__init__.py`, is not). With `--check-deps:error`
   a conflict with another module is an error and the copy is not done.
   The cost is a `stat` per file installed.
 - **Aggregation**: the dependencies of the modules aggregated by a direct
