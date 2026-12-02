@@ -274,6 +274,11 @@ command language.
   combine; the
   new `isolate` hook (paths, `network`, `none`) and `SCBI_ISOLATE_PATHS`
   give what a build needs outside the sandbox.
+- **Reinstall**: the files of the previous installation of a module
+  (its manifest) are removed from the global install directory before
+  it is installed again: a file the module no longer installs is no
+  longer left there (also wrong in the Bash driver). A `prefix` hook
+  `none` (any case) skips the clean-up as it skips the global install.
 - **Aggregation**: the dependencies of the modules aggregated by a direct
   aggregate meta-module are not aggregated; a `build-depends` on a
   meta-module never uses the aggregated mode.

@@ -363,10 +363,12 @@ class Generic:
         """``module-clean-install``: removes the files of the manifest from
         the final installation directory (never fails)."""
         idir = self.install_dir(mprefix, target)
-        if idir == "NONE":
+        if idir.upper() == "NONE":
             return 0
         sudo = [] if os.access(idir, os.W_OK) else ["sudo"]
-        manifest = f"{mprefix}/../manifest"
+        #  next to the install directory, removed before the install step
+        #  ($MPREFIX/../manifest in Bash, never found then)
+        manifest = os.path.join(os.path.dirname(os.path.normpath(mprefix)), "manifest")
         if not os.path.isfile(manifest):
             return 0
         with open(manifest, errors="surrogateescape") as f:
