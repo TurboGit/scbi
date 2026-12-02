@@ -39,7 +39,7 @@ def fetches(fetch: bool) -> list[tuple[str, ...]]:
 def test_branch_fetches_the_tags_of_origin_only_when_asked():
     #  not after the checkout of an existing clone (git fetch --force
     #  --tags), nor without --update
-    assert fetches(True) == [("git", "fetch", "origin", "--tags")]
+    assert fetches(True) == [("git", "fetch", "origin", "--tags", "--no-recurse-submodules")]
     assert fetches(False) == []
 
 
@@ -65,7 +65,7 @@ def test_checkout_without_fetch(tmp_path):
         def isfile(self, path):
             return False
 
-    for fetch, expected in ((True, [("git", "fetch", "origin", "--force", "--tags", "--recurse-submodules")]),
+    for fetch, expected in ((True, [("git", "fetch", "origin", "--force", "--tags", "--no-recurse-submodules")]),
                             (False, [])):
         r = DirRun()
         assert Git().checkout(r, "/r/repo.git", "", "m", "", fetch=fetch) == 0  # ty: ignore[invalid-argument-type] - a fake Run

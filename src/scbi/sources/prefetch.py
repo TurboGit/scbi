@@ -34,8 +34,7 @@ from scbi.sources.archive.fetch import _download, check_tool
 from scbi.sources.data import archive_data, archive_exists, vcs_data
 from scbi.sources.run import Run, command_env
 from scbi.sources.vcs import registry
-from scbi.sources.vcs.base import option_list
-from scbi.sources.vcs.git import _basename, set_submodule_url
+from scbi.sources.vcs.git import _basename
 
 DEFAULT_JOBS = 4
 
@@ -225,7 +224,6 @@ class Prefetcher:
     def _git_job(self, env: dict[str, str], url: str, options: str, path: str, log_path: str) -> Result:
         """Git.checkout without the link of the module: the clone, or the
         update of the existing clone (fetch); the tags of a new clone too."""
-        recursive = "no-recursive" not in option_list(options)
         with open(log_path, "w") as log:
             #  the messages of the commands to the log of the job (as Run.to_log)
             logger = dataclasses.replace(self.d.log, stdout=log, stderr=log)
@@ -234,24 +232,16 @@ class Prefetcher:
             r.cwd = os.path.dirname(path)
             if not os.path.isdir(path):
                 rc = r.run("git", "clone", url, os.path.basename(path))
-                if rc == 0:
-                    r.cwd = path
-                    if os.path.isfile(os.path.join(path, ".gitmodules")):
-                        set_submodule_url(r, options)
-                        r.run("git", "submodule", "init")
-                        rc = r.run("git", "submodule", "update", *(["--recursive"] if recursive else []))
+                r.cwd = path
             else:
                 r.cwd = path
                 if not os.path.isdir(os.path.join(path, ".git")):
                     return Result(False, url, log_path)
                 r.run("git", "remote", "set-url", "origin", url)
                 rc = 0
-                if os.path.isfile(os.path.join(path, ".gitmodules")):
-                    set_submodule_url(r, options)
-                    rc = r.run("git", "submodule", "update", *(["--recursive"] if recursive else []))
+            #  no submodule work: done by Git.branch for the reference to build
             if rc == 0:
-                rc = r.run("git", "fetch", "origin", "--force", "--tags",
-                           *(["--recurse-submodules"] if recursive else []))
+                rc = r.run("git", "fetch", "origin", "--force", "--tags", "--no-recurse-submodules")
         return Result(rc == 0, url, log_path)
 
     def _archive_job(self, env: dict[str, str], tarcp: str, options: str, tarurl: str, tarsrc: str,

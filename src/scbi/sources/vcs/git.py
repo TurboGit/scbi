@@ -101,25 +101,19 @@ class Git(Vcs):
     def checkout(self, r: VcsRun, url: str, options: str, name: str, dir: str,
                  *, fetch: bool = True) -> int:
         repo = dir or _basename(url, ".git")
-        lopts = option_list(options)
         #  HAS_LFS is set to "true" but tested against "yes" in Bash: the
         #  lfs fetch is never done
-        recursive = "no-recursive" not in lopts
-        gopts1 = ["--recursive"] if recursive else []
-        gopts2 = ["--recurse-submodules"] if recursive else []
-
+        #  the submodules are not touched here: only the ones of the
+        #  reference to build are checked out, by branch (a broken
+        #  submodule commit on another branch, the default one included,
+        #  must not stop the update)
         os.makedirs(f"{r.bdir}/.vcs", exist_ok=True)
         if not r.cd(f"{r.bdir}/.vcs"):
             return 1
         if not r.isdir(repo):
             res = r.run("git", "clone", *words(url), *words(repo))
-            if res == 0:
-                if not r.cd(repo):
-                    res = 1
-                elif r.isfile(".gitmodules"):
-                    set_submodule_url(r, options)
-                    r.run("git", "submodule", "init")
-                    res = r.run("git", "submodule", "update", *gopts1)
+            if res == 0 and not r.cd(repo):
+                res = 1
         else:
             r.cd(repo)
             if not r.isdir(".git"):
@@ -128,11 +122,8 @@ class Git(Vcs):
             #  the URL is set in case the repository has been relocated
             r.run("git", "remote", "set-url", "origin", *words(url))
             res = 0
-            if r.isfile(".gitmodules"):
-                set_submodule_url(r, options)
-                res = r.run("git", "submodule", "update", *gopts1)
-            if res == 0 and fetch:
-                res = r.run("git", "fetch", "origin", "--force", "--tags", *gopts2)
+            if fetch:
+                res = r.run("git", "fetch", "origin", "--force", "--tags", "--no-recurse-submodules")
         if res != 0:
             return res
         if not r.cd(f"{r.bdir}/{name}"):
@@ -144,7 +135,7 @@ class Git(Vcs):
         r.cd(f"{r.bdir}/{module}/vcs")
         r.run("git", "checkout", "--force", "master")
         if fetch:
-            r.run("git", "fetch", "origin", "--tags")
+            r.run("git", "fetch", "origin", "--tags", "--no-recurse-submodules")
 
         if branch == "NONE":
             _, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")

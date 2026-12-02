@@ -108,9 +108,12 @@ class Sources:
             return 1
         if kind == "DEV":
             return 0
-        with open(self.get("log"), "a") as log:
+        log_path = self.get("log")
+        with open(log_path, "a") as log:
             if impl.branch(self.run(log, proxy), options, self.module, ref, dir, fetch=fetch) != 0:
-                ilog(f"error: cannot switch to branch {ref}")
+                ilog("error: cannot switch to the default branch" if ref == "NONE"
+                     else f"error: cannot switch to branch {ref}")
+                ilog(f"error: see {log_path}")
                 return 1
         return 0
 
