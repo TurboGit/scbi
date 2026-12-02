@@ -395,7 +395,8 @@ class Driver:
             elif a.startswith("--target="):
                 c["SCBI_TARGET"] = a.split("=", 1)[1]
                 c["SCBI_TARGET_SPECIFIED"] = "yes"
-            elif a.startswith("--plan"):
+            elif a == "--plan" or a.startswith("--plan="):
+                #  not --plan-diff= (scbi show)
                 c["SCBI_PLAN"] = a.split("=", 1)[1] if "=" in a else a
             elif a == "--stat:full":
                 c["DO_STAT"] = "full"

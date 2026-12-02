@@ -23,7 +23,7 @@ _SCBI_INI_ARGS="--help --json"
 
 _SCBI_SHL_ARGS="${_SCBI_COMMON} --env= -e --build-dir= --mode:use --mode:build --mode:tests --run --stat --stat:"
 
-_SCBI_SHO_ARGS="${_SCBI_COMMON} --env= -e --depends: --rdepends --rdepends: --externals --externals:only --no-version --filter: --build-plan --build-plan:history --module-ref --module-ref:version --module-ref:variant --module-ref:full --resolved --freeze --json --sbom --archive-sha256 --stat --stat:"
+_SCBI_SHO_ARGS="${_SCBI_COMMON} --env= -e --depends: --rdepends --rdepends: --externals --externals:only --no-version --filter: --build-plan --build-plan:history --module-ref --module-ref:version --module-ref:variant --module-ref:full --resolved --plan-diff= --freeze --json --sbom --archive-sha256 --stat --stat:"
 
 _SCBI_STR_ARGS="${_SCBI_COMMON} --env= -e --list-keys -l --list --list:full -d --delete"
 
@@ -325,6 +325,10 @@ _scbi()
             ;;
         --plan=*)
             _scbicomp "$(_scbi_plan)" "" "${cur##--plan=}"
+            return 0
+            ;;
+        --plan-diff=*)
+            _scbicomp "$(_scbi_plan; printf %s$'\n' "none ")" "" "${cur##--plan-diff=}"
             return 0
             ;;
         --env=*)

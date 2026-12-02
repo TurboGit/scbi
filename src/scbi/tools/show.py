@@ -4,7 +4,7 @@ scbi-show).
 Ported: --build-plan[:history][=regex], --module-ref[:version|:variant|
 :full], --depends[:direct|:full], --externals[:only], --filter:*,
 --no-version, --rdepends[:direct|:full|:plugins], usage; --resolved
-(scbi.tools.resolved).
+(scbi.tools.resolved), --plan-diff (scbi.tools.plandiff).
 """
 
 from __future__ import annotations
@@ -35,6 +35,8 @@ SCBI-SHOW {version}
       | --no-version       do not display modules/externals version
       | --filter:n         filter depends/external for dev or runtime
       | --build-plan:n     list current plan
+      | --plan-diff=<plan> differences between the builds of the current
+                           plan and of <plan>
       | --module-ref:n     display variant/version of specific module
       | --resolved         display the plug-in resolved for the module
       | --freeze           build plan pinned to the sources last built
@@ -52,7 +54,7 @@ def main(driver, args: list[str]) -> int | None:
                            "build-plan:history::,externals,externals:only,no-version",
                            "filter:all,filter:dev,filter:runtime,module-ref",
                            "module-ref:version,module-ref:variant,module-ref:full,resolved",
-                           "freeze,json,sbom,archive-sha256"])
+                           "freeze,json,sbom,archive-sha256,plan-diff:"])
     if errors:
         sys.stdout.write(error_text(errors))
         print('try "scbi show --help" for more information.')
@@ -62,6 +64,7 @@ def main(driver, args: list[str]) -> int | None:
     rdeps_full, rdeps_plugins = False, False
     do_plan, plan_filter, do_mod_ver, do_resolved = "no", "", "no", False
     do_output = ""
+    plan_diff = ""
     i = 0
     while i < len(opts):
         a = opts[i]
@@ -90,6 +93,9 @@ def main(driver, args: list[str]) -> int | None:
                 plan_filter = nxt
         elif a == "--resolved":
             do_resolved = True
+        elif a == "--plan-diff":
+            plan_diff = nxt
+            i += 1
         elif a in ("--freeze", "--json", "--sbom", "--archive-sha256"):
             do_output = a[2:]
         elif a in ("--module-ref", "--module-ref:version", "--module-ref:variant", "--module-ref:full"):
@@ -104,6 +110,12 @@ def main(driver, args: list[str]) -> int | None:
 
     if do_ext != "no" and do_deps == "no":
         do_deps = "yes"
+
+    if plan_diff:
+        from scbi.tools import plandiff
+
+        driver.set("DO_QUIET", "yes")
+        return plandiff.diff(driver, plan_diff)
 
     if do_output:
         from scbi.build import Builder

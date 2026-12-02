@@ -3283,6 +3283,19 @@ The following options are supported:
 
 	\cmd{scbi \ddash{}target=x86\_64-w64-mingw32 show \ddash{}resolved c-gmp}
 
+	\item[\ddash{}plan-diff=<plan>] \index{build plan!compare}Compares the build of the current build plan (\ddash{}plan, or the one of the environment) with the build of \code{<plan>} (\code{none}: no build plan, the default references of the plug-ins). The build of a plan is the modules given (or, without any, the modules of the plan) and their dependencies, as for \ddash{}json: a variant may change the dependencies of a module. The references are the ones of the plan and of the command line, the \code{auto} variants resolved for the current OS and target (so the result holds for this OS only). Only the differences are listed, after a header naming the two plans: the modules with another variant or version (\code{default} for the default reference), then the modules in the first build only (\code{-}) and in the second one only (\code{+}), with their reference; the OS packages are listed as \code{os:<package>}. The versions are compared as written in the plans: two plans giving the same branch are the same, even if the branch has moved. The exit status is 0 when the builds are the same, 1 when they differ, 2 on an error. For example, the changes since a plan was frozen (see \ddash{}freeze below):
+
+	\cmd{scbi \ddash{}plan=ver-2026-11 show \ddash{}plan-diff=ver}
+
+\begin{lstlisting}
+--- plan ver-2026-11
++++ plan ver
+  c-gmp   :#6.2.1  -> :#6.3.0
+  c-mpfr  /native  -> :#4.2.1
+- os:libmpfr-dev
++ c-isl:#0.26
+\end{lstlisting}
+
 	\item[\ddash{}freeze] \index{freeze}\index{build plan!frozen}Writes a build plan (\seeref{build-plan}) where the reference of each module of the build (the modules given, or all the modules of the build plan without any, and their dependencies) is pinned to the sources of its last build in the sandbox, as recorded in its \file{source-ref} file (\seeref{sandbox}): a Git module to the commit built, an archive to its version. The variants are the ones of the build, the \code{auto} variants resolved (\code{native} or not, so the plan is for the same OS). The references which cannot be pinned are kept as they are, with a comment saying why: Mercurial and Subversion modules (their references are branches or tags), the user's checkouts (\code{dev}), the modules not built yet or last built from another reference. The \code{skip} entries and the aliases of the build plan are kept, the OS packages are listed in comments with their version. Each module is preceded by a comment giving the reference it was built from. The number of modules not pinned is reported on the standard error.
 
 	Build, then freeze the plan into a local build plan:

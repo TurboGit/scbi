@@ -358,6 +358,13 @@ command language.
 - `scbi show --freeze`: the build plan of the last build with every
   reference pinned (Git commits, archive versions), to rebuild the same
   sources later; the references not pinned are commented.
+- `scbi show --plan-diff=<plan>`: the differences between the build of
+  the current build plan and the one of another plan (`none`: no plan),
+  the modules given or the ones of each plan with their dependencies, the
+  `auto` variants resolved for the current OS: the modules with another
+  variant or version, and the ones in one build only (OS packages
+  included). The status is 1 when the builds differ, e.g. `scbi
+  --plan=ver-2026-11 show --plan-diff=ver` after a freeze.
 - `scbi show --rdepends[:direct|:full]`: the modules of the build plan
   (and of their dependencies) depending on the given modules, directly or
   through other modules, with the kinds of dependency (`c-foo:1.2 (build,
