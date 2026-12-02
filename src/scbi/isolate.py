@@ -73,7 +73,7 @@ def _under(path: str, root: str) -> bool:
 
 def bwrap(driver) -> str | None:
     """The bwrap program when it can be used (user namespaces, read-only
-    overlays: bwrap >= 0.8), None otherwise."""
+    overlays: bwrap >= 0.11), None otherwise."""
     exe = driver.which("bwrap")
     if exe is None:
         return None
@@ -189,7 +189,7 @@ def setup(builder, formodule: str, modref: str, module: str, variant: str, tvdir
     d = builder.d
     exe = bwrap(d)
     if exe is None:
-        builder.ilog(module, *words("warning: bwrap not usable (user and network namespaces, bwrap >= 0.8),"
+        builder.ilog(module, *words("warning: bwrap not usable (user and network namespaces, bwrap >= 0.11),"
                                     " --check-deps:isolate without isolation"))
         return None
     if not opts.isolated:

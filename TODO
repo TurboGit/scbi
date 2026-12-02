@@ -85,7 +85,7 @@ Nix, Bazel...). Most valuable first.
      (ccache, $HOME tool configs, c-diouzhtu's $HOME/opt/gwiad...) or
      disabling isolation; dev variants not isolated (note).
      Cost: Linux only, unprivileged user namespaces (Ubuntu AppArmor
-     profile, Docker CI needs privileges), bwrap >= 0.8 for overlays;
+     profile, Docker CI needs privileges), bwrap >= 0.11 for overlays;
      a few ms per command; a first sweep of scripts.d for exceptions.
      Fallback with a warning when bwrap is not usable (as strace).
      Not covered: undeclared os@ packages (all of /usr visible); phase
