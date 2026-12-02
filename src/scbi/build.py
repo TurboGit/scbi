@@ -416,6 +416,8 @@ class Builder:
             from scbi import fsync
 
             with lock, open(log, "a") as f:
+                if self.install_conflicts(module, tvdir, idir):
+                    raise Exit(1)
                 if sudo:
                     rc = subprocess.run([*sudo, *fsync.command(f"{tvdir}/install/.", f"{idir}/.", force=True)],
                                         stdout=f, stderr=f).returncode
@@ -423,6 +425,37 @@ class Builder:
                     rc = fsync.sync(f"{tvdir}/install/.", f"{idir}/.", force=True, out=f.write)
             return rc == 0, idir
         return True, idir
+
+    def install_conflicts(self, module: str, tvdir: str, idir: str) -> bool:
+        """The files of the module already installed in IDIR by other
+        modules (a warning, an error with --check-deps:error), or by no
+        module of the sandbox (a note); True on error."""
+        from scbi import conflicts, depcheck
+
+        owners, unowned = conflicts.install_conflicts(self.d, module, tvdir, idir)
+        error = "error" in depcheck.modes(self.d)
+        log = self.elog if error else self.ilog
+        for other in sorted(owners):
+            files = owners[other]
+            log(module, *words(f"{'error' if error else 'warning'}: install conflict with {other}"
+                               f" ({len(files)} file{'s' if len(files) > 1 else ''}):"), depcheck.shown(files))
+        if unowned:
+            self.ilog(module, *words(f"note: overwrites files installed by no module of the sandbox"
+                                     f" ({len(unowned)}):"), depcheck.shown(unowned))
+        return bool(owners) and error
+
+    def aggregate_conflicts(self, meta: str, agg) -> bool:
+        """Two modules of an aggregate meta-module installing the same
+        file: a warning, an error with --check-deps:error; True on error."""
+        from scbi import depcheck
+
+        error = "error" in depcheck.modes(self.d)
+        log = self.elog if error else self.ilog
+        for (module, other), files in sorted(agg.conflicts.items()):
+            log(meta, *words(f"{'error' if error else 'warning'}: aggregate conflict, {module} overwrites"
+                             f" {other} ({len(files)} file{'s' if len(files) > 1 else ''}):"),
+                depcheck.shown(sorted(files)))
+        return bool(agg.conflicts) and error
 
     # ------------------------------------------------------------- module
 
@@ -681,10 +714,13 @@ class Builder:
             mods = d.runner().variant_values(
                 meta, variant, "modules", [self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), variant],
                 d.plan, self.modules_list)
+            from scbi.conflicts import Aggregate
+
+            agg = Aggregate()
             for m in words("\n".join(mods)):
                 self.handle_module(meta, m, "default", agg_mode)
                 info = (d.plan.module_ref(m, meta) + [""] * 4)[:4]
-                mvariant, mref = info[1], info[3]
+                mname, mvariant, mref = info[0], info[1], info[3]
                 self.record_dref(m, mvariant, drefs)
                 if mref == "skip":
                     continue
@@ -692,10 +728,13 @@ class Builder:
                     idir = self.target_dir(m, mvariant, "install")
                     if agg_mode != "no" and os.path.isdir(idir):
                         if agg_mode == "recursive":
-                            self.sync_recursive(meta, variant, m, tvmdir, mdir)
+                            self.sync_recursive(meta, variant, m, tvmdir, mdir, agg)
                         else:
+                            agg.add(mname, self.target_dir(m, mvariant))
                             self.sync_dir(meta, variant, idir, f"{tvmdir}/.")
                     _append_file(Path(bdir, m, "source-ref"), Path(mdir, "source-ref"))
+            if self.aggregate_conflicts(meta, agg):
+                return 1
             do_agg_prefix = True
 
         is_utd = "no"
@@ -958,7 +997,8 @@ class Builder:
         sys.stdout.flush()
         return generic_steps.Generic(self, "@root", module, variant, "").sync_dir(src, dst)
 
-    def sync_recursive(self, meta: str, variant: str, module: str, tvmdir: str, mdir: str) -> None:
+    def sync_recursive(self, meta: str, variant: str, module: str, tvmdir: str, mdir: str,
+                       agg=None) -> None:
         """``do-sync`` of a recursive aggregate: the installation of
         ``module`` and of its dependencies copied into the meta-module."""
         bdir = self.get("SCBI_BDIR")
@@ -970,6 +1010,8 @@ class Builder:
                 return
             idir = self.target_dir(smodule, svariant, "install")
             if os.path.isdir(idir):
+                if agg is not None:
+                    agg.add(smodule, self.target_dir(smodule, svariant))
                 self.sync_dir(meta, variant, idir, f"{tvmdir}/.")
             _append_file(Path(bdir, smodule, "source-ref"), Path(mdir, "source-ref"))
 

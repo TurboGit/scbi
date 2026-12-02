@@ -33,6 +33,7 @@ xxxx/xx/xx xx:xx:xx : build completed
 xxxx/xx/xx xx:xx:xx : install starting
 xxxx/xx/xx xx:xx:xx : install completed
 xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
+xxxx/xx/xx xx:xx:xx : warning: install conflict with dyn-dep1 (3 files): bin/main, include/lib1.h, lib/liblib1.so
 xxxx/xx/xx xx:xx:xx : End Building dyn-dep2 [default] (master)
 
 xxxx/xx/xx xx:xx:xx : Building dyn-dependency [dyndep2] (n/a)

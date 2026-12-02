@@ -38,6 +38,7 @@ xxxx/xx/xx xx:xx:xx : setup completed
 xxxx/xx/xx xx:xx:xx : wrapup starting
 xxxx/xx/xx xx:xx:xx : wrapup completed
 xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
+xxxx/xx/xx xx:xx:xx : note: overwrites files installed by no module of the sandbox (1): supermod
 xxxx/xx/xx xx:xx:xx : End Building iset-supermod [default] (n/a)
 """)
 

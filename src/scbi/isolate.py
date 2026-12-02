@@ -102,20 +102,11 @@ def global_installs(driver) -> dict[str, tuple[str, str]]:
     """module -> (install tree in the sandbox, global install directory)
     of the modules of the sandbox installed globally (``install-<target>-id``
     of the module: its variant and its global install directory)."""
+    from scbi.conflicts import install_ids
+
     bdir, target = driver.get("SCBI_BDIR"), driver.get("SCBI_TARGET")
     out: dict[str, tuple[str, str]] = {}
-    try:
-        modules = sorted(os.listdir(bdir))
-    except OSError:
-        return out
-    for module in modules:
-        try:
-            with open(os.path.join(bdir, module, f"install-{target}-id"), errors="surrogateescape") as f:
-                variant, idir = (f.read().splitlines() + ["", ""])[:2]
-        except OSError:
-            continue
-        if not idir or idir.upper() == "NONE":
-            continue
+    for module, (variant, idir) in install_ids(driver).items():
         tree = os.path.join(bdir, module, f"{target}-{variant}", "install")
         if os.path.isdir(tree):
             out[module] = (_real(tree), _real(idir))

@@ -279,6 +279,14 @@ command language.
   it is installed again: a file the module no longer installs is no
   longer left there (also wrong in the Bash driver). A `prefix` hook
   `none` (any case) skips the clean-up as it skips the global install.
+- **Install conflicts**: a file of a module already in its global install
+  directory, installed by another module of the sandbox, is reported
+  before the copy (`warning: install conflict with c-bar (1 file):
+  lib/libz.so`), a note when no module of the sandbox installs it (a file
+  left or installed by hand); two modules of an aggregate meta-module
+  installing the same file are reported too. With `--check-deps:error`
+  a conflict with another module is an error and the copy is not done.
+  The cost is a `stat` per file installed.
 - **Aggregation**: the dependencies of the modules aggregated by a direct
   aggregate meta-module are not aggregated; a `build-depends` on a
   meta-module never uses the aggregated mode.

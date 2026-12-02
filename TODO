@@ -98,8 +98,8 @@ Nix, Bazel...). Most valuable first.
 
 Smaller items:
 
-- Install conflicts: warn when two modules install the same file in the
-  global prefix (the manifests are there).
+- [DONE] Install conflicts: warn when two modules install the same file in the
+  global prefix (the manifests are there), or in an aggregate meta-module.
 - [DONE] Machine-readable graph and SBOM: scbi show --json with name, version,
   revision, URL, license per module (audits, VSCode extension);
   scbi show --sbom (CycloneDX), license hook.

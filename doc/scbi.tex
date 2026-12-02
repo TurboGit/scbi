@@ -836,6 +836,8 @@ The following options are supported:
 
 	This is a heuristic: only the files installed by modules of the sandbox are taken into account. Without \code{isolate} it never changes the build.
 
+	With \code{error}, the install conflicts (\seeref{global-install}) and the conflicts in the aggregate meta-modules (\seeref{aggregate}), reported as warnings otherwise, are errors too.
+
 	The modes combine: \ddash{}check-deps:isolate \ddash{}check-deps:trace isolates the build and traces it. The ini key \code{check-deps} (\code{yes}, \code{error}, \code{trace}, \code{isolate}, several separated by commas) sets it too.
 
 	\index{isolation}\label{check-deps-isolate}With \code{isolate}, the commands of the \code{config}, \code{build}, \code{install} and \code{tests} steps (their \code{pre-} and \code{post-} hooks included) run with \code{bwrap} (bubblewrap) in a namespace holding only the declared dependencies: an undeclared dependency is not there, whatever the evidence. The file system is the one of the machine, read-only, except:
@@ -2057,6 +2059,8 @@ build-runtime: make -C gcc -j$SCBI_JOBS gnatlib
 
 	\item[prefix {[}<variant>{]}] \index{hook!prefix}The global install directory of the module: \code{NONE} skips the global installation (the module is only installed in its sandbox). Without this hook the module is installed in \code{\$SCBI\_PREFIX}.
 	\label{global-install}
+
+	\index{install conflict}Before the copy into the global install directory, the files of the previous installation of the module (its \file{manifest}) are removed from it, then a file of the module already there (with another size or time-stamp) is reported: \code{warning: install conflict with c-bar (1 file): lib/libz.so} when another module of the sandbox installs it (one of the two overwrites the other, and the removal of the previous installation of one removes the file of the other), a note when no module of the sandbox installs it (a file left or installed by hand). With \ddash{}check-deps:error a conflict with another module is an error and the copy is not done. It costs a \code{stat} per file installed; the manifests of the other modules are read only when a file is found. The conflict is seen when the module first installs the file: once it is installed, its removal before the next installation removes the file of the other module too. Installing another variant of the module is not a conflict.
 	\begin{description}[font=\textit,style=standard]
 		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
 		\item[return] \tabto{2cm} string
@@ -2190,7 +2194,7 @@ A module defining the \code{modules} hook (possibly with variants) is a meta-mod
 			\item[return] \tabto{2cm} \code{\textbf{version} | variant | both | no}
 		\end{description}
 
-	\item[aggregate {[}<variant>{]}] \index{hook!aggregate}\label{aggregate}With \code{direct} or \code{recursive} the meta-module is an aggregate meta-module: the installations of its modules are copied into the meta-module, and the environment of these modules points to it. This groups the artifacts of several modules in a single place. With \code{direct} only the modules of the \code{modules} hook are aggregated, with \code{recursive} their dependencies too. Default is \code{no}.
+	\item[aggregate {[}<variant>{]}] \index{hook!aggregate}\label{aggregate}With \code{direct} or \code{recursive} the meta-module is an aggregate meta-module: the installations of its modules are copied into the meta-module, and the environment of these modules points to it. This groups the artifacts of several modules in a single place. With \code{direct} only the modules of the \code{modules} hook are aggregated, with \code{recursive} their dependencies too. Default is \code{no}. Two modules copied into the meta-module installing the same file (the last copied wins) are reported: \code{warning: aggregate conflict, c-foo overwrites c-bar (1 file): bin/tool}, an error failing the meta-module with \ddash{}check-deps:error.
 	\begin{description}[font=\textit,style=standard]
 	\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET [\$VARIANT]}
 	\item[return] \tabto{2cm} \code{direct | recursive | \textbf{no}}

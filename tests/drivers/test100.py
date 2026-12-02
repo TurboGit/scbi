@@ -112,6 +112,7 @@ xxxx/xx/xx xx:xx:xx : build completed
 xxxx/xx/xx xx:xx:xx : install starting
 xxxx/xx/xx xx:xx:xx : install completed
 xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
+xxxx/xx/xx xx:xx:xx : warning: install conflict with test2 (1 file): bin/main
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (master)
 """)
 

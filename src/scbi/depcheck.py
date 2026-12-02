@@ -655,6 +655,10 @@ def _shown(files: list[str]) -> str:
     return ", ".join(files[:_SHOWN]) + (f" (+{len(files) - _SHOWN} more)" if len(files) > _SHOWN else "")
 
 
+#  the first files of a list (the reports of the install conflicts too)
+shown = _shown
+
+
 def _report(builder, module: str, undeclared: dict[str, list[str]], stale: list[str], error: bool,
             os_undeclared: dict[str, list[str]] | None = None) -> int:
     """The undeclared dependencies, modules and OS packages (an error with
