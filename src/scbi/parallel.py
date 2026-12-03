@@ -66,6 +66,9 @@ NEEDED_BY_ENV = "SCBI_NEEDED_BY"
 #  the depends kind and the aggregate mode of the module of a worker, as a
 #  sequential build gives them (the final step)
 KIND_ENV = "SCBI_DEPENDS_KIND"
+#  the meta-modules aggregating the module of a worker, the innermost
+#  first (Registry.agg_scope)
+AGG_METAS_ENV = "SCBI_AGGREGATED_IN"
 
 
 def worker_kind(driver) -> tuple[str, str]:
@@ -73,6 +76,14 @@ def worker_kind(driver) -> tuple[str, str]:
     value = driver.environ.get(KIND_ENV, "") if is_worker(driver) else ""
     kind, _, agg = value.partition(" ")
     return kind or "default", agg or "no"
+
+
+def worker_agg_metas(driver) -> tuple[str, ...]:
+    """The meta-modules aggregating the module of a worker, the innermost
+    first."""
+    if not is_worker(driver):
+        return ()
+    return tuple(driver.environ.get(AGG_METAS_ENV, "").split())
 #  a status line of a worker (not part of its output)
 STATUS_MARK = "\x1escbi-status "
 
@@ -177,6 +188,8 @@ class Job:
     #  as in a sequential build (the final step of the module)
     depends_kind: str = "default"
     is_aggregated: str = "no"
+    #  the meta-modules aggregating it, the innermost first
+    agg_metas: tuple[str, ...] = ()
     deps: set[str] = field(default_factory=set)
     resources: set[str] = field(default_factory=set)
     state: str = "waiting"  # waiting, running, done, failed, cancelled
@@ -206,10 +219,12 @@ def build_graph(driver, builder) -> list[Job]:
     #  the modules being visited (Builder.modules_list)
     stack: list[str] = []
 
-    def visit(formodule: str, modref: str, kind_of_dep: str = "default", is_aggregated: str = "no") -> str | None:
+    def visit(formodule: str, modref: str, kind_of_dep: str = "default", is_aggregated: str = "no",
+              metas: tuple[str, ...] = ()) -> str | None:
         """``kind_of_dep``, ``is_aggregated``: as given to handle_module by a
         sequential build (the depends kind, the aggregate mode of the
-        meta-module aggregating it), for the worker (final step)."""
+        meta-module aggregating it), for the worker (final step);
+        ``metas``: the meta-modules aggregating it (Builder.agg_metas)."""
         info = plan.module_ref(modref, formodule)
         if len(info) > 4:
             raise Unsupported(f"{info[0]}: {' '.join(info[4:])}")
@@ -226,13 +241,16 @@ def build_graph(driver, builder) -> list[Job]:
         if parent != "@root" and builder.is_hook_true(module, variant, "only-explicit-build", "FALSE"):
             return None
         active.add(key)
+        if is_aggregated in ("", "no"):
+            metas = ()
+        reg.agg_scope[module] = metas
         fkey = f"{parent}={module}"
         if plan.modver.get(fkey):
             wref = format_ref(module, variant, kind, ref.removeprefix("keep:"))
         else:
             wref = module
         job = Job(key, module, variant, wref, needed_by=list(stack), depends_kind=kind_of_dep,
-                  is_aggregated=is_aggregated)
+                  is_aggregated=is_aggregated, agg_metas=metas)
         stack.append(module if variant == "default" else f"{module}/{variant}")
         job.resources.add(f"module:{module}")
         repo = _repo(builder, module, variant)
@@ -257,8 +275,9 @@ def build_graph(driver, builder) -> list[Job]:
                                                   plan, builder.modules_list)
             from scbi.bashcompat import words
 
+            sub = (module,) + metas if agg_mode not in ("", "no") else ()
             for m in words("\n".join(mods)):
-                deps.add(visit(module, m, "default", agg_mode) or "")
+                deps.add(visit(module, m, "default", agg_mode, sub) or "")
         else:
             #  handle_all_depends: in a direct aggregate, the dependencies of
             #  its modules are not aggregated
@@ -268,7 +287,7 @@ def build_graph(driver, builder) -> list[Job]:
                 hooks.append(("tests-depends", "tests"))
             for hook, dkind in hooks:
                 for dmodule in builder.get_all_depends(module, variant, hook):
-                    deps.add(visit(modref, dmodule, dkind, dep_agg) or "")
+                    deps.add(visit(modref, dmodule, dkind, dep_agg, metas) or "")
         stack.pop()
         deps.discard("")
         deps.discard(key)
@@ -440,7 +459,8 @@ class Scheduler:
         env.update({"SCBI_NESTED": "yes", WORKER_ENV: "yes", STATE_ENV: self.state, SLOTS_ENV: self.fifo,
                     "SCBI_RUN_ID": self.d.get("SCBI_RUN_ID"), "PYTHONUNBUFFERED": "1",
                     NEEDED_BY_ENV: " ".join(job.needed_by),
-                    KIND_ENV: f"{job.depends_kind} {job.is_aggregated}"})
+                    KIND_ENV: f"{job.depends_kind} {job.is_aggregated}",
+                    AGG_METAS_ENV: " ".join(job.agg_metas)})
         #  the purge@ and force@ modules of the run
         env.pop("SCBI_PURGE_MODULES", None)
         env.pop("SCBI_FORCE_MODULES", None)

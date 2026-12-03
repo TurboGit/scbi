@@ -88,6 +88,15 @@ with the Bash driver of the `master` branch. The reference manual
 - **Plug-in variables** (`vars`) are expanded in the context of each hook
   (e.g. `DEBUG: $(is-enabled debug ON OFF)`) and available in all the
   hooks, value and environment hooks included; the inherited ones too.
+- **Scope of the functions and variables**: a name used in a hook of a
+  module is looked for in its plug-in (and the ones it inherits), then in
+  the meta-modules aggregating it (the innermost first; `direct`: its
+  modules, `recursive`: their dependencies too), then in the environment
+  file, whose functions can be called from the plug-in hooks. Two
+  plug-ins can define a function of the same name (the Bash driver used
+  the last one loaded for all the modules). The functions and variables
+  of the aggregating meta-modules are part of the build id of the
+  modules using them.
 - `build-<target>` hooks: the build step used with
   `--build-target=<target>`.
 - An item of `config-options` expanding to nothing is dropped.

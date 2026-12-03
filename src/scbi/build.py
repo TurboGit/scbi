@@ -89,6 +89,10 @@ class Builder:
         from scbi import parallel
 
         self.worker = parallel.is_worker(driver)
+        #  the meta-modules aggregating the modules being handled, the
+        #  innermost first (Registry.agg_scope); for a worker, the ones
+        #  aggregating its module
+        self.agg_metas: tuple[str, ...] = parallel.worker_agg_metas(driver)
 
     # ------------------------------------------------------------ helpers
 
@@ -480,6 +484,8 @@ class Builder:
         self.handled.add(key)
         with open(self.get("SCBI_HANDLED"), "a") as f:
             f.write(key + "\n")
+        #  the second scope of the functions and variables of its hooks
+        d.registry.agg_scope[module] = self.agg_metas if is_aggregated not in ("", "no") else ()
 
         if ref == "skip":
             self.ilog(module, "%BModule", f"%t{module}%c", "marked to be skipped")
@@ -717,8 +723,14 @@ class Builder:
             from scbi.conflicts import Aggregate
 
             agg = Aggregate()
+            saved_metas = self.agg_metas
+            metas = (meta,) + reg.agg_scope.get(meta, ()) if agg_mode not in ("", "no") else ()
             for m in words("\n".join(mods)):
-                self.handle_module(meta, m, "default", agg_mode)
+                self.agg_metas = metas
+                try:
+                    self.handle_module(meta, m, "default", agg_mode)
+                finally:
+                    self.agg_metas = saved_metas
                 info = (d.plan.module_ref(m, meta) + [""] * 4)[:4]
                 mname, mvariant, mref = info[0], info[1], info[3]
                 self.record_dref(m, mvariant, drefs)

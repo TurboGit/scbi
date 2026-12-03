@@ -80,12 +80,27 @@ class Hook:
             ctx.cwd = Path(self.cwd)
         return dict(set_plugin_vars(ctx, self.d.registry.plugin_variables(self.module)))
 
+    def scoped_functions(self) -> dict[str, object]:
+        """The definitions (Function, Commands) callable by name from the
+        hook, the lowest priority first: the functions of the environment
+        file, the command hooks of the loaded plug-ins (e.g. inherited
+        with --name) and the functions copied by an inheritance, then the
+        functions of the meta-modules aggregating the module and of its
+        plug-in (Registry.plugin_functions)."""
+        reg = self.d.registry
+        table: dict[str, object] = dict(self.d.envfile.functions)
+        for name, obj in reg.functions.items():
+            if isinstance(obj, Commands) or (isinstance(obj, Function) and name in reg.copied):
+                table[name] = obj
+        table.update(reg.plugin_functions(self.module))
+        return table
+
     def functions(self) -> dict[str, tuple[tuple[str, ...], tuple]]:
-        """The functions callable by name: the plug-in functions and the
-        command hooks (e.g. inherited with --name)."""
+        """The functions callable by name (scoped_functions): name ->
+        (parameters, body)."""
         reg = self.d.registry
         funcs = {}
-        for name, obj in reg.functions.items():
+        for name, obj in self.scoped_functions().items():
             if isinstance(obj, Function):
                 funcs[name] = (obj.params, obj.ast)
             elif isinstance(obj, Commands):
@@ -201,7 +216,7 @@ class Hook:
     def write_replay(self, path: str) -> None:
         reg = self.d.registry
         functions = {}
-        for name, obj in reg.functions.items():
+        for name, obj in self.scoped_functions().items():
             if isinstance(obj, Function):
                 functions[name] = {"params": list(obj.params), "run": obj.script, "line": obj.line}
             elif isinstance(obj, Commands) and name != self.fct and not obj.is_nop():

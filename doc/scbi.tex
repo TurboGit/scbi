@@ -800,7 +800,7 @@ The following options are supported:
 
 	\label{force-prefix}\index{force prefix}To rebuild some modules only, give them on the command line with the \code{force@} prefix: \code{scbi \ddash{}deps force@c-gmp c-mpfr} rebuilds \code{c-gmp} (all its variants handled, or the one given: \code{force@c-gmp/shared}), \code{c-mpfr} is built only when it is not up to date. The module is rebuilt also when it is reached as a dependency of another module of the command line. A module rebuilt keeps its build id when nothing changed: the modules depending on it are not rebuilt. As with \ddash{}force, a \code{force@} module is not looked up in the binary stores.
 
-	\index{build id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies, and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}, \code{tests-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits. The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
+	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies, and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}, \code{tests-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits (or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
 
 	\item[-p | \ddash{}purge{[:only]}] Removes the build directory of the module, then builds it unless \code{only} is given. With \ddash{}deps all the modules handled (the dependencies too) are purged.
 
@@ -962,7 +962,9 @@ are hook names (including \code{pre-<step>} and \code{post-<step>}):
 	hook runs, in the context of the hook and in order: a value may use
 	the previous variables, the hook parameters or the built-ins, e.g.
 	\code{DEBUG: \$(is-enabled debug ON OFF)}. A local variable or a hook
-	parameter of the same name hides a variable of the plug-in.
+	parameter of the same name hides a variable of the plug-in. The
+	modules aggregated by a meta-module see its variables too
+	(\seeref{yaml-scope}).
 
 	A value can be a list: a list variable, a word per item in the
 	command hooks, its items separated by blanks in the values and the
@@ -989,13 +991,63 @@ install: |-
 	other modules or OS packages (e.g. a \code{native} variant using the OS
 	libraries, \seeref{native variant}):
 	\code{\{native: \{packages: [...], env: [...]\}\}}.
-	\item[functions] Functions callable from the command hooks (or used
-	as custom hooks with \code{inherit}), written in the command language:
+	\item[functions] Functions callable from the command hooks of the
+	plug-in, of the plug-ins inheriting it and of the modules aggregated
+	by the meta-module (\seeref{yaml-scope}), or used as custom hooks with
+	\code{inherit}, written in the command language:
 	\code{\{name: \{params: [A, B], run: <commands>\}\}}.
 \end{description}
 
 All scalars are strings: \code{yes}, \code{no}, \code{true} or
 \code{1.10} are never converted to booleans or numbers.
+
+\subsubsection{Scope of the variables and functions}
+\label{yaml-scope}
+\index{YAML plug-in!scope of the variables and functions}
+
+The plug-ins of a build are all loaded, but a hook of a module sees only
+the variables (\code{vars}) and the functions (\code{functions}) of
+some of them. A name is looked for:
+\begin{enumerate}
+	\item in the plug-in of the module, then in the plug-ins it inherits
+	(\seeref{inheritance});
+	\item when the module is aggregated in a meta-module (\code{aggregate}
+	hook, \seeref{aggregate}), in this meta-module (and the plug-ins it
+	inherits). With \code{direct} these are the modules of its
+	\code{modules} hook, with \code{recursive} their dependencies too. In
+	nested aggregate meta-modules the innermost one comes first. The
+	modules of a meta-module which does not aggregate them, and the
+	dependencies of the modules of a \code{direct} aggregate, do not see
+	it;
+	\item in the environment file (\seeref{env-files}): its
+	\code{functions}, and its variables as any other variable of the
+	environment.
+\end{enumerate}
+
+So two plug-ins can define functions or variables of the same name,
+each module using its own ones; a meta-module can give defaults to the
+modules it aggregates, which can override them. A function calling
+another one uses the scope of the module whose hook is running. The
+command hooks of the loaded plug-ins can be called by their name
+(\code{<module>-<hook>}) from any hook.
+
+The variables and functions of the meta-modules aggregating a module are
+part of its build id (\seeref{build-id}): changing the ones the module
+uses rebuilds it, those it overrides do not.
+
+\begin{lstlisting}[language={yaml}]
+# meta.yaml
+modules: [lib1, lib2]
+aggregate: direct
+vars:
+  OPTS: --enable-shared
+functions:
+  check:
+    run: make check
+\end{lstlisting}
+
+The hooks of \code{lib1} and \code{lib2} can use \code{\$OPTS} and
+call \code{check}, unless their plug-in defines its own ones.
 
 \subsubsection{Hooks and variants}
 
@@ -1606,7 +1658,8 @@ wrapup: |-
 	action, in the function \code{define-var} of an environment file only
 	(\seeref{define-var-override}).
 	\item[<function> <args>] A function of the plug-in (\code{functions:}),
-	its parameters set to the arguments.
+	of a meta-module aggregating the module or of the environment file
+	(\seeref{yaml-scope}), its parameters set to the arguments.
 \end{description}
 
 \textbf{Blocks.} \index{YAML plug-in!blocks of commands}
@@ -2905,7 +2958,10 @@ The file is read once when the driver starts. All its keys are optional:
 	schemes this file does not define.
 	\item[functions] Functions in the command language
 	(\seeref{yaml-command-language}), as in the plug-ins (\code{params},
-	\code{run}). Some of them are hooks of the driver:
+	\code{run}). They can be called from the command hooks of all the
+	plug-ins, unless the plug-in of the module or a meta-module aggregating
+	it defines a function of the same name (\seeref{yaml-scope}). Some of
+	them are hooks of the driver:
 	\begin{description}
 		\item[define-var] (\code{ACTION}, \code{NAME}, \code{VALUE}) run for
 		each environment action of the plug-ins instead of the default

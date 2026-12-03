@@ -22,7 +22,7 @@ from pathlib import Path
 from scbi.plugin import formats
 from scbi.plugin.catalog import ALL_HOOKS
 from scbi.plugin.legacy import Call, PluginTrace, trace_plugin
-from scbi.plugin.model import Commands, EnvOps, PluginDef, Values, WithVariant
+from scbi.plugin.model import Commands, EnvOps, Function, PluginDef, Values, WithVariant
 
 ALL_HOOKS_RE = "|".join(ALL_HOOKS)
 
@@ -183,6 +183,14 @@ class Registry:
     #  False: the legacy Bash plug-ins are not read (the driver); a module
     #  with a Bash plug-in only is an error (LegacyPluginError)
     read_legacy: bool = True
+    #  module -> the meta-modules aggregating it (directly, or through a
+    #  recursive aggregate), the innermost first: the second scope of the
+    #  functions and variables of its hooks (plugin_functions); set by the
+    #  builder when the module is handled
+    agg_scope: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #  the functions of a definition format copied under another name by
+    #  an inheritance (custom-hooks): callable by this name from any hook
+    copied: set[str] = field(default_factory=set)
 
     # --------------------------------------------------------------- loading
 
@@ -312,6 +320,8 @@ class Registry:
                 #  Only copy if new function does not exists
                 if new not in self.functions:
                     self.functions[new] = copy_function(self.functions[hook], new)
+                    if isinstance(self.functions[new], Function):
+                        self.copied.add(new)
 
     # ------------------------------------------------------------- queries
 
@@ -343,19 +353,52 @@ class Registry:
             result += self.chain(parent, seen)
         return result
 
-    def plugin_variables(self, module: str) -> dict[str, str | tuple[str, ...]]:
-        """The variables (``vars``, as written) of the plug-in of
-        ``module`` and of the plug-ins it inherits, the module's own ones
-        overriding the inherited ones (all the loaded ones for a module
-        without a plug-in definition)."""
+    def _own_chain(self, module: str) -> list[PluginDef] | None:
+        """``chain`` of the module (or of its alias), None when it has no
+        plug-in definition."""
         if module not in self.definitions:
-            alias = self.module_alias.get(module, "")
-            if alias not in self.definitions:
-                return dict(self.variables)
-            module = alias
+            module = self.module_alias.get(module, "")
+            if module not in self.definitions:
+                return None
+        return self.chain(module)
+
+    def layers(self, module: str) -> list[PluginDef] | None:
+        """The definitions giving the functions and variables of the hooks
+        of ``module``, the lowest priority first: the meta-modules
+        aggregating it (the outermost first), then its plug-in; each one
+        after the plug-ins it inherits. None when the module has no
+        plug-in definition."""
+        own = self._own_chain(module)
+        if own is None:
+            return None
+        result: list[PluginDef] = []
+        for meta in reversed(self.agg_scope.get(module, ())):
+            #  not loaded by a worker of a parallel build (its module only)
+            self.load_module(meta)
+            result += reversed(self._own_chain(meta) or [])
+        return result + list(reversed(own))
+
+    def plugin_variables(self, module: str) -> dict[str, str | tuple[str, ...]]:
+        """The variables (``vars``, as written) of the hooks of ``module``:
+        the ones of its plug-in and of the plug-ins it inherits, then of
+        the meta-modules aggregating it (layers), the first scope
+        overriding the others (all the loaded ones for a module without a
+        plug-in definition)."""
+        layers = self.layers(module)
+        if layers is None:
+            return dict(self.variables)
         result: dict[str, str | tuple[str, ...]] = {}
-        for d in reversed(self.chain(module)):
+        for d in layers:
             result.update(d.variables)
+        return result
+
+    def plugin_functions(self, module: str) -> dict[str, Function]:
+        """The functions (``functions``) callable by name from the hooks of
+        ``module``, scoped as plugin_variables (the ones of the environment
+        file are the last scope, added by the caller)."""
+        result: dict[str, Function] = {}
+        for d in self.layers(module) or []:
+            result.update(d.functions)
         return result
 
     def variant_members(self, module: str, variant: str) -> tuple[str, ...]:

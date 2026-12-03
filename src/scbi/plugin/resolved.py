@@ -9,8 +9,9 @@ cumulative hook the items of all the selected ones in order (the bodies
 of a cumulative command hook, ``run``, one after the other). In the value
 and environment lists the ``if`` guards are evaluated for the module (an
 item whose guard cannot be evaluated here is kept with it); the bodies of
-the command hooks, the functions (of the plug-in and of the ones it
-inherits) and the variables are kept as written. The result is a plug-in
+the command hooks, the functions and the variables (of the plug-in, of the
+ones it inherits and of the meta-modules aggregating the module in the
+build, Registry.plugin_functions) are kept as written. The result is a plug-in
 definition without variants.
 
 Used by ``scbi show --resolved`` (scbi.tools.resolved) and for the build
@@ -132,7 +133,9 @@ def resolve_module(driver, module: str, variant: str, kind: str, ref: str) -> Pl
         raise ResolveError(f"{module}: plug-in not found")
     variant = variant or "default"
     pdef = PluginDef(name=module)
-    for d in reversed(registry.chain(module)):
+    #  the variables and functions of its hooks: the ones of the plug-ins it
+    #  inherits and of the meta-modules aggregating it in this build too
+    for d in (registry.layers(module) or []) if module in registry.definitions else []:
         pdef.variables.update(d.variables)
         pdef.functions.update(d.functions)
     for hook in _hook_names(registry, module):
