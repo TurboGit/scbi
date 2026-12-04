@@ -96,12 +96,16 @@ xxxx/xx/xx xx:xx:xx : End Building pa [default] (n/a)
     t.sh('tail -1 $TEST_OUTPUT > x; mv x $TEST_OUTPUT')
     t.grep('parallel build: needs --deps, the build was sequential')
 
-    # a meta-module: its modules first, then its wrapup; then nothing to
-    # rebuild sequentially
+    # a meta-module: its setup, its modules, then its wrapup (as in a
+    # sequential build); then nothing to rebuild sequentially
     t.sh('printf "plugin: pall\\nmodules: [pa, pd]\\n" > scripts.d/pall.yaml')
     t.sh('sed -i "/post-build/d" scripts.d/pb.yaml')
-    t.runs('./scbi --parallel -d pall')
-    t.grep('Metamodule pall \\[default\\] wrapup')
+    t.runs('./scbi --parallel -d pall > pall.out')
+    t.runs('grep -E "Metamodule pall|Building" pall.out | sed -E "s/^[0-9/]+ [0-9:]+ : //" | sed -n "1p;\\$p"')
+    t.clean_diff("""\
+Metamodule pall [default] setup
+Metamodule pall [default] wrapup
+""")
     t.runs('./scbi -d pall')
     t.ngrep('trigger:')
 

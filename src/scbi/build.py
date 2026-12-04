@@ -685,29 +685,38 @@ class Builder:
                 meta, variant, "aggregate", [self.get("SCBI_PREFIX"), self.get("TARGET"), variant],
                 d.plan, self.modules_list) or ""
 
-        if self.get("DEPS") == "yes":
+        #  a parallel build: the setup of the meta-module (before its
+        #  modules) and its wrapup (after them) are two workers
+        from scbi import parallel
+
+        phase = parallel.worker_meta_phase(d)
+
+        if self.get("DEPS") == "yes" and phase != "setup":
             #  The build dependencies of the meta-module are not in its
             #  modules: never aggregated
             for dmodule in self.get_all_depends(meta, variant, "build-depends"):
                 if self.handle_depends(meta, dmodule, "build", "no") != 0:
                     return 1
 
-        self.progress_next(meta, variant)
-        start = time.monotonic()
-        d.log.line_sep()
-        self.ilog(meta, "%BMetamodule", f"%t{meta}%c", f"[%g{vdisp}%c]", "setup")
-        if formodule != "@root" or self.worker:
-            self.needed_by(formodule, log)
-
         def internal_wrapper(fct: str) -> int:
             if not fct:
                 return 0
             return step_wrapper.StepWrapper(self, meta, variant).internal(f"{bdir}/install", fct)
 
-        if internal_wrapper(fct_setup) != 0:
-            return 1
-        self.ilog(meta, "End", "metamodule", meta, f"[{vdisp}]", "setup")
-        d.log.line_sep()
+        start = time.monotonic()
+        if not self.worker or phase == "setup":
+            self.progress_next(meta, variant)
+            d.log.line_sep()
+            self.ilog(meta, "%BMetamodule", f"%t{meta}%c", f"[%g{vdisp}%c]", "setup")
+            if formodule != "@root" or self.worker:
+                self.needed_by(formodule, log)
+
+            if internal_wrapper(fct_setup) != 0:
+                return 1
+            self.ilog(meta, "End", "metamodule", meta, f"[{vdisp}]", "setup")
+            d.log.line_sep()
+            if phase == "setup":
+                return 0
 
         do_agg_prefix = False
         tvmdir = ""

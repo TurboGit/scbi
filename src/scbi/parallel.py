@@ -14,6 +14,10 @@ the main run and the module as its only module, in the worker mode
 - it only builds its module: the dependencies and the modules of a
   meta-module are done, it only records their build ids
   (build-deps-<variant>, as a sequential build does);
+- a meta-module is two jobs: its setup (SCBI_META_PHASE=setup), before
+  its modules (and their dependencies), and its wrapup, after them, so
+  that its setup is done and displayed before its modules, as in a
+  sequential build;
 - its build and tests steps wait for a build slot (SCBI_BUILD_SLOTS, 1 by
   default: one heavy step at a time); two testsuites never run at the
   same time; the global installs and the host builds are serialized;
@@ -69,6 +73,9 @@ KIND_ENV = "SCBI_DEPENDS_KIND"
 #  the meta-modules aggregating the module of a worker, the innermost
 #  first (Registry.agg_scope)
 AGG_METAS_ENV = "SCBI_AGGREGATED_IN"
+#  the phase of the meta-module of a worker: setup (its setup only, before
+#  its modules) or empty (its wrapup, after its modules)
+META_PHASE_ENV = "SCBI_META_PHASE"
 
 
 def worker_kind(driver) -> tuple[str, str]:
@@ -84,6 +91,13 @@ def worker_agg_metas(driver) -> tuple[str, ...]:
     if not is_worker(driver):
         return ()
     return tuple(driver.environ.get(AGG_METAS_ENV, "").split())
+
+
+def worker_meta_phase(driver) -> str:
+    """The phase of the meta-module of a worker: setup or empty."""
+    return driver.environ.get(META_PHASE_ENV, "") if is_worker(driver) else ""
+
+
 #  a status line of a worker (not part of its output)
 STATUS_MARK = "\x1escbi-status "
 
@@ -193,6 +207,14 @@ class Job:
     deps: set[str] = field(default_factory=set)
     resources: set[str] = field(default_factory=set)
     state: str = "waiting"  # waiting, running, done, failed, cancelled
+    #  setup: the setup of a meta-module (before its modules, not counted
+    #  as a module)
+    phase: str = ""
+
+
+def modules_of(jobs: list[Job]) -> list[Job]:
+    """The jobs building a module (not the setup of a meta-module)."""
+    return [j for j in jobs if j.phase != "setup"]
 
 
 def _repo(builder, module: str, variant: str) -> str:
@@ -218,6 +240,9 @@ def build_graph(driver, builder) -> list[Job]:
     order: list[str] = []
     #  the modules being visited (Builder.modules_list)
     stack: list[str] = []
+    #  the setup jobs of the meta-modules being visited, the innermost
+    #  last: the jobs of their modules come after them
+    setups: list[str] = []
 
     def visit(formodule: str, modref: str, kind_of_dep: str = "default", is_aggregated: str = "no",
               metas: tuple[str, ...] = ()) -> str | None:
@@ -271,13 +296,27 @@ def build_graph(driver, builder) -> list[Job]:
                     builder.modules_list) or ""
             for dmodule in builder.get_all_depends(module, variant, "build-depends"):
                 deps.add(visit(module, dmodule, "build", "no") or "")
+            #  its setup: before its modules, as in a sequential build
+            skey = f"{key}@setup"
+            setup = Job(skey, module, variant, wref, needed_by=list(stack[:-1]), depends_kind=kind_of_dep,
+                        is_aggregated=is_aggregated, agg_metas=metas, phase="setup",
+                        resources={f"module:{module}"})
+            setup.deps = (deps | ({setups[-1]} if setups else set())) - {""}
+            jobs[skey] = setup
+            setup.order = len(order)
+            order.append(skey)
+            deps.add(skey)
             mods = driver.runner().variant_values(module, variant, "modules", [prefix, target, variant],
                                                   plan, builder.modules_list)
             from scbi.bashcompat import words
 
             sub = (module,) + metas if agg_mode not in ("", "no") else ()
-            for m in words("\n".join(mods)):
-                deps.add(visit(module, m, "default", agg_mode, sub) or "")
+            setups.append(skey)
+            try:
+                for m in words("\n".join(mods)):
+                    deps.add(visit(module, m, "default", agg_mode, sub) or "")
+            finally:
+                setups.pop()
         else:
             #  handle_all_depends: in a direct aggregate, the dependencies of
             #  its modules are not aggregated
@@ -289,6 +328,9 @@ def build_graph(driver, builder) -> list[Job]:
                 for dmodule in builder.get_all_depends(module, variant, hook):
                     deps.add(visit(modref, dmodule, dkind, dep_agg, metas) or "")
         stack.pop()
+        if setups:
+            #  a job of the modules of a meta-module: after its setup
+            deps.add(setups[-1])
         deps.discard("")
         deps.discard(key)
         job.deps = deps
@@ -388,7 +430,8 @@ class Scheduler:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             self.timeline = open(path, "w")  # noqa: SIM115
             self.timeline_path = path
-            self.timeline.write(f"# run {d.get('SCBI_RUN_ID')}: {len(self.order)} module(s), {self.width} at a time,"
+            self.timeline.write(f"# run {d.get('SCBI_RUN_ID')}: {len(modules_of(self.order))} module(s),"
+                                f" {self.width} at a time,"
                                 f" {self.slots} build slot(s)\n")
         except OSError:
             self.timeline = None
@@ -423,7 +466,7 @@ class Scheduler:
 
     def summary(self) -> list[str]:
         """What the parallel build did, for the user."""
-        return summary_lines(time.monotonic() - self.t0, len(self.order), self.width, self.running_time,
+        return summary_lines(time.monotonic() - self.t0, len(modules_of(self.order)), self.width, self.running_time,
                              self.blocked_time, self.slot_wait, self.slots, self.timeline_path
                              if self.timeline is not None else None, self.d.get("HOME"))
 
@@ -460,7 +503,7 @@ class Scheduler:
                     "SCBI_RUN_ID": self.d.get("SCBI_RUN_ID"), "PYTHONUNBUFFERED": "1",
                     NEEDED_BY_ENV: " ".join(job.needed_by),
                     KIND_ENV: f"{job.depends_kind} {job.is_aggregated}",
-                    AGG_METAS_ENV: " ".join(job.agg_metas)})
+                    AGG_METAS_ENV: " ".join(job.agg_metas), META_PHASE_ENV: job.phase})
         #  the purge@ and force@ modules of the run
         env.pop("SCBI_PURGE_MODULES", None)
         env.pop("SCBI_FORCE_MODULES", None)
@@ -482,7 +525,11 @@ class Scheduler:
         progress = getattr(self.d, "progress", None)
         #  the progress lines of the testsuite: one per module started (the
         #  status bar shows the modules running, show())
-        if progress is not None and type(getattr(progress, "status", None)).__name__ == "Lines":
+        #  a meta-module: at its setup only (as progress_next in a sequential
+        #  build)
+        meta_wrapup = f"{job.key}@setup" in self.jobs
+        if (progress is not None and type(getattr(progress, "status", None)).__name__ == "Lines"
+                and not meta_wrapup):
             progress.next(name)
         self.event(w, "start")
         self.pick_live()
@@ -624,9 +671,10 @@ class Scheduler:
         #  not with the progress lines of the testsuite (one per module)
         if st is None or type(st).__name__ == "Lines":
             return
-        done = sum(1 for j in self.order if j.state in ("done", "failed"))
+        modules = modules_of(self.order)
+        done = sum(1 for j in modules if j.state in ("done", "failed"))
         items = [(w.job.module, w.step) for w in self.running.values()]
-        prefix = f"[{done}/{len(self.order)}] "
+        prefix = f"[{done}/{len(modules)}] "
         if not isinstance(st, StatusBar):
             #  the line mode: no room limit, no spinner
             st.set(fit_status(prefix, items, 0))
@@ -807,7 +855,7 @@ def run(driver, builder) -> tuple[bool, bool]:
         slots = int(driver.get("SCBI_BUILD_SLOTS") or "1")
     except ValueError:
         slots = 1
-    driver.log.ilog("build", f"parallel build: {len(jobs)} module(s), {k} at a time, "
+    driver.log.ilog("build", f"parallel build: {len(modules_of(jobs))} module(s), {k} at a time, "
                              f"{slots} build slot(s)")
     driver.log.line_sep()
     scheduler = Scheduler(driver, jobs, k, slots)
