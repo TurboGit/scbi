@@ -3,7 +3,6 @@ plugin: c-exiv2
 with-variants:
   native:
     packages:
-      - os@-exiv2:[v]
       - os@-exiv2-dev:[v]
 
 vcs:
