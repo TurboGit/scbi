@@ -1,0 +1,15 @@
+plugin: logmsg
+
+vars:
+  STEPS: three
+
+config: echo config
+
+wrapup: |-
+  log 1 working on step 1
+  log 1 working on step 2
+  log 2 working on step 2.1
+  log 2 working on step 2.2
+  log 1 50% done
+  log 1 $STEPS steps done for $VARIANT ($(uppercase $VARIANT))
+  echo plain

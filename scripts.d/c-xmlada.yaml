@@ -1,0 +1,48 @@
+plugin: c-xmlada
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/xmlada
+
+build-depends:
+  - c-sandbox
+  - p-gnat
+
+env:
+  - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
+  - add-to-var LD_LIBRARY_PATH $PREFIX/lib
+
+out-of-tree: false
+
+config-options:
+  common:
+    - --prefix=$PREFIX
+    - --enable-build=$(get-build-type CONFIGURE Production)
+
+config:
+  _: ./configure $(config-options)
+  cross:
+    _: ./configure $(config-options) --target=$TARGET
+
+build: make PROCESSORS=$SCBI_JOBS -j2
+
+install: make install
+
+version: |-
+  write prj.gpr:
+      with "xmlada";
+      project prj is
+      end prj;
+  write main.adb:
+      with dom.core;
+      procedure main is
+         n : dom.core.node;
+      begin
+         null;
+      end main;
+  if ok("gprbuild -p -q $(if cross then --target=$TARGET) prj.gpr -cargs -gnatwA 2> /dev/null"):
+      echo $VERSION_OK
+  else:
+      echo $VERSION_ERROR

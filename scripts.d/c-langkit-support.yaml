@@ -1,0 +1,57 @@
+plugin: c-langkit-support
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/langkit
+
+depends:
+  - c-gnatcoll-core
+  - c-gnatcoll-bindings
+  - c-adasat
+  - c-prettier-ada
+
+build-depends:
+  - c-sandbox
+  - p-gnat
+  - host@c-gprbuild
+  - c-e3
+
+env:
+  - add-to-var PATH $PREFIX/local/bin
+  - add-to-var PYTHONPATH $(last-modified-directory $PREFIX/lib/python*/site-packages)
+  - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
+  - add-to-var LD_LIBRARY_PATH $PREFIX/lib
+
+build-env:
+  - add-to-var PYTHONPATH $(module-dir c-langkit-support build)
+
+out-of-tree: false
+
+pre-build: pip3 install . --prefix=$PREFIX
+
+build:
+  _: python3 manage.py build-langkit-support --library-types=static,static-pic,relocatable
+  cross:
+    _: python3 manage.py build-langkit-support --library-types=static,static-pic,relocatable --gargs=--target=$TARGET
+
+install:
+  _: python3 manage.py install-langkit-support --library-types=static,static-pic,relocatable $PREFIX
+  cross:
+    #  install-langkit-support has no --gargs to give the target to
+    #  gprinstall: its commands, static first (default library type)
+    _: |-
+      GOPTS = -p -f --target=$TARGET -XBUILD_MODE=dev --prefix=$PREFIX
+      GOPTS += --build-var=LIBRARY_TYPE --build-var=LANGKIT_SUPPORT_LIBRARY_TYPE
+      GOPTS += --sources-subdir=include/langkit_support
+      for kind in static static-pic relocatable:
+          gprinstall $GOPTS -P langkit/support/langkit_support.gpr -XLIBRARY_TYPE=$kind --build-name=$kind || return 1
+      true
+
+prefix: NONE
+
+#  --check-deps:isolate: pip downloads the build backend and the
+#  dependencies
+isolate:
+  - network

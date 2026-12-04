@@ -1,0 +1,43 @@
+plugin: c-libadalang-tools
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/libadalang-tools
+
+depends:
+  - c-libadalang
+  - c-templates-parser
+  - c-vss-text
+
+build-depends:
+  _:
+    - p-gnat
+    - host@c-gprbuild
+  cross:
+    _:
+      - c-sandbox
+      - p-gnat
+      - host@c-gprbuild
+
+env:
+  - LALT = $SCBI_BDIR/c-libadalang-tools
+  - add-to-var GPR_PROJECT_PATH $LALT/$TARGET-$VARIANT/build/src
+  - add-to-var LD_LIBRARY_PATH $PREFIX/lib
+
+build-env:
+  - export LIBRARY_TYPE static
+
+out-of-tree: false
+
+build:
+  _: make BUILD_MODE=prod bin
+  cross:
+    #  the Makefile calls gprbuild without a target: the GPRBUILD variable
+    #  gives it the target
+    _: make BUILD_MODE=prod "GPRBUILD=gprbuild --target=$TARGET -v -k -p -j$SCBI_JOBS" bin
+
+install: |-
+  make install-bin-strip ALL_LIBRARY_TYPES="static" DESTDIR=$PREFIX
+  make install-lib ALL_LIBRARY_TYPES="static" DESTDIR=$PREFIX

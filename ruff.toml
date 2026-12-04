@@ -1,0 +1,64 @@
+# Exclude a variety of commonly ignored directories.
+exclude = [
+    ".git",
+    ".tox",
+    ".vscode",
+    "build",
+]
+
+indent-width = 4
+#  long lines are common in the driver (messages, command lines): 120
+#  keeps the E501 check meaningful without rewrapping hundreds of lines
+line-length = 120
+
+[lint]
+# # Enable Pyflakes (`F`) and a subset of the pycodestyle (`E`)  codes by default.
+# # Unlike Flake8, Ruff doesn't enable pycodestyle warnings (`W`) or
+# # McCabe complexity (`C901`) by default.
+# select = ["E4", "E7", "E9", "F"]
+
+ignore = [
+    "D203",   # Ignoring `one-blank-line-before-class`
+    "D213",   # Ignoring `multi-line-summary-second-line`
+    "UP006",  # Ignoring `non-pep585-annotation`
+    "UP035",  # Ignoring `deprecated-import
+    # UP017 suggests `datetime.UTC`, which only exists on Python 3.11+. The package
+    # supports 3.9+, so we keep `datetime.timezone.utc` and ignore this suggestion.
+    "UP017",
+    "D401",   # Ignoring imperative mode
+    # Docstrings: only the non-obvious functions and modules have one, and
+    # they are written as text with the closing quotes on the last line.
+    "D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107",
+    "D205",   # Ignoring `missing-blank-line-after-summary`
+    "D209",   # Ignoring `new-line-after-last-paragraph`
+    "D400", "D415",  # the summary may span several lines
+    "D403",   # a summary may start with a command name (find, tar...)
+    "D301",   # backslashes in docstrings are escaped to be shown (no r""")
+    # The return code of subprocess.run is checked explicitly.
+    "PLW1510",
+    # Errors deliberately discarded (as `2>/dev/null` in the former driver).
+    "S110", "S112",
+]
+
+# Allow fix for all enabled rules (when `--fix`) is provided.
+fixable = ["ALL"]
+unfixable = []
+
+# Add the `line-too-long` rule to the enforced rule set. By default, Ruff omits rules that
+# overlap with the use of a formatter, like Black, but we can override this behavior by
+# explicitly adding the rule.
+extend-select = [
+    "E501",
+    "UP",  # pyupgrade
+    "D",   # pydocstyle
+]
+
+[lint.per-file-ignores]
+# Lines of verbatim texts: expected outputs of the drivers, Bash of the
+# replay scripts.
+"tests/drivers/*.py" = ["E501"]
+"src/scbi/steps/replayscript.py" = ["E501"]
+
+[format]
+quote-style = "double"
+indent-style = "space"

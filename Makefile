@@ -1,8 +1,13 @@
 ######################################################################
 #
-#  Install tools and plug-ins:
+#  Install the driver (Python: needs python3 and python3-yaml) and the
+#  plug-ins:
 #
 #     $ make
+#
+#  Check the plug-ins:
+#
+#     $ make lint
 #
 #  Synchronize the OS packages for supported platforms:
 #
@@ -21,16 +26,22 @@
 #     $ make doc
 #
 
-.SILENT: test sort-pkgs sync-os-deps
+.SILENT: test sort-pkgs sync-os-deps lint
+
+.PHONY: unit test vscode vscode-smoke
 
 SHELL=/bin/bash
 
 SCRDIR=$(HOME)/.config/scbi
 INSTALL_DIR=$(HOME)/.local/bin
+LIB_DIR=$(HOME)/.local/lib/scbi
+
+#  The tools of the former Bash driver, removed from old installations
+BASH_TOOLS=scbi-lint scbi-format scbi-store scbi-source-archive scbi-show scbi-shell
 
 #  Get SHA-1 of last commit in core SCBI
-CORE_SHA1=$(shell git log -1 --format="%h" -- scbi scbi-* scripts.d/[0-9]* \
-	scripts.d/_os_* bash_completion.d/*)
+CORE_SHA1=$(shell git log -1 --format="%h" -- src/scbi pyproject.toml scripts.d/.pkgs-* \
+	bash_completion.d/*)
 CORE_VER=$(shell git describe $(CORE_SHA1))
 
 PLG_SHA1=$(shell git log -1 --format="%h" -- scripts.d/c-* scripts.d/patches)
@@ -39,22 +50,23 @@ PLG_VER=$(shell git describe $(PLG_SHA1))
 install: all
 
 all: clean.install
-	mkdir -p $(INSTALL_DIR) $(HOME)/.bash_completion.d/
-	cat scbi | sed "s/@VERSION@/$(CORE_VER)/" > $(INSTALL_DIR)/scbi
-	cp scbi-lint $(INSTALL_DIR)/scbi-lint
-	cp scbi-format $(INSTALL_DIR)/scbi-format
-	cp scbi-store $(INSTALL_DIR)/scbi-store
-	cp scbi-source-archive $(INSTALL_DIR)/scbi-source-archive
-	cp scbi-show $(INSTALL_DIR)/scbi-show
-	cp scbi-shell $(INSTALL_DIR)/scbi-shell
+	python3 -c "import yaml" 2> /dev/null || \
+		{ echo "PyYAML is needed: apt install python3-yaml (or pip install PyYAML)"; exit 1; }
+	mkdir -p $(INSTALL_DIR) $(LIB_DIR) $(HOME)/.bash_completion.d/
+	#  The Python driver: a copy of the package (version stamped) and a
+	#  wrapper running it
+	rm -fr $(LIB_DIR)/scbi
+	cp -r src/scbi $(LIB_DIR)/scbi
+	find $(LIB_DIR)/scbi -name __pycache__ -prune -exec rm -fr {} +
+	sed -i "s/@VERSION@/$(CORE_VER)/" $(LIB_DIR)/scbi/driver.py
+	printf '%s\n' '#!/bin/bash' \
+		'SCBI_ARGV0="$$0" PYTHONPATH=$(LIB_DIR)$${PYTHONPATH:+:$$PYTHONPATH} exec python3 -m scbi "$$@"' \
+		> $(INSTALL_DIR)/scbi
 	chmod u+x $(INSTALL_DIR)/scbi
-	chmod u+x $(INSTALL_DIR)/scbi-lint
-	chmod u+x $(INSTALL_DIR)/scbi-store
-	chmod u+x $(INSTALL_DIR)/scbi-show
-	chmod u+x $(INSTALL_DIR)/scbi-shell
-	#  Remove old installation if any
+	#  Remove old installation if any (the Bash driver tools)
 	rm -f $(HOME)/bin/scbi
 	rm -f $(HOME)/bin/scbi-lint
+	for t in $(BASH_TOOLS); do rm -f $(INSTALL_DIR)/$$t; done
 	mkdir -p $(SCRDIR)
 	rm -f $(SCRDIR)/*~ $(SCRDIR)/.*~ scripts.d/*~ scripts.d/.*~
 	cp -r scripts.d/* scripts.d/.[a-z]* $(SCRDIR)
@@ -74,18 +86,43 @@ clean.install:
 	fi
 	rm -f $(HOME)/.bash_completion.d/scbi
 
+#  The Python used by lint and the tests (make test PYTHON=python3.9)
+PYTHON ?= python3
+
 lint:
-	./scbi lint --error scripts.d/c-*
+	PYTHONPATH=src $(PYTHON) -m scbi lint --error scripts.d/c-*.yaml
 	echo No problem detected
 
+#  Unit tests of the driver
+PYTEST=$(PYTHON) -m pytest
+
+#  Regression testsuite (tests/drivers/testNNN.py, see tests/harness.py),
+#  in parallel when pytest-xdist is installed; T="test001 test092" runs
+#  some drivers. JUnit XML report in tests/junit.xml.
+XDIST := $(shell $(PYTHON) -c 'import xdist' 2>/dev/null && echo "-n auto")
+DRIVERS = $(if $(T),$(foreach d,$(T),tests/drivers/$(d).py),tests/drivers)
+
 test:
-	make -C tests test
+	$(PYTEST) -q -p no:cacheprovider $(XDIST) --junitxml=tests/junit.xml $(DRIVERS)
 
 test-clean:
-	make -C tests clean
+	rm -f tests/junit.xml
+
+unit:
+	$(PYTEST) -q tests/unit
 
 doc: force
 	make CORE_VER=$(CORE_VER) -C doc
+
+#  The VSCode extension (editors/vscode, needs Node.js): its tests, then
+#  the package scbi-<version>.vsix; vscode-smoke loads it in VSCode
+#  (the code command, xvfb-run without a display)
+vscode:
+	cd editors/vscode && npm ci --no-audit --no-fund && npm test && npm run package
+
+vscode-smoke:
+	cd editors/vscode && npx tsc -p . && \
+	  $(if $(DISPLAY),,xvfb-run -a) node out/test/smoke/run.js
 
 #  All .pkgs files but debian one
 ALLPKGS := $(wildcard scripts.d/.pkgs-*)
@@ -95,7 +132,7 @@ PKGS    := $(filter-out scripts.d/.pkgs-deb, $(ALLPKGS))
 sort-pkgs:
 	for pkgs in $(ALLPKGS); do \
 		head -2 $$pkgs > tmp; \
-		tail +3 $$pkgs | sort >> tmp; \
+		tail +3 $$pkgs | LC_ALL=C sort >> tmp; \
 		mv tmp $$pkgs; \
 	done
 

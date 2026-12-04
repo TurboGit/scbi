@@ -1,0 +1,24 @@
+plugin: usemetaagg
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: ${TESTREPOS}/mainlib.bundle
+
+depends:
+  - metaagg
+
+out-of-tree: false
+
+build: |-
+  delete *.o
+  make
+
+install: |-
+  mkdir -p $PREFIX/bin
+  copy mainlib $PREFIX/bin
+
+tests: |-
+  ./mainlib || true
+  return 0

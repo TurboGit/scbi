@@ -1,0 +1,16 @@
+plugin: mspace
+
+config-options:
+  common:
+    - one
+    - two
+  opta:
+    - -DLIB=-L/usr/lib -lmpi_cxx -lmpi
+  optb:
+    - -DLIB=-lz1 -lz2 -lz3
+
+config:
+  opta: |-
+    #  one option per line, prefixed by a letter: A, B, C...
+    printf '%s\n' $(config-options) | awk '{printf "%c %s\n", 64 + NR, $0}'
+  optb: printf '%s\n' $(config-options) | awk '{printf "%c %s\n", 64 + NR, $0}'

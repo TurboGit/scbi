@@ -1,0 +1,46 @@
+plugin: c-gnatcoll-core
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/gnatcoll-core.git
+
+depends:
+  - c-libgpr
+  - c-xmlada
+
+build-depends:
+  _:
+    - p-gnat
+    - host@c-gprbuild
+  cross:
+    _:
+      - c-sandbox
+      - p-gnat
+      - host@c-gprbuild
+
+env:
+  - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
+  - add-to-var LD_LIBRARY_PATH $PREFIX/lib
+
+out-of-tree: false
+
+config-options:
+  common:
+    - prefix=$PREFIX
+    - PROCESSORS=$SCBI_JOBS
+    - INTEGRATED=yes
+    - TARGET=$TARGET
+    - NORMALIZED_TARGET=$TARGET
+  _:
+    - GNATCOLL_MMAP=yes
+    - GNATCOLL_OS=unix
+  cross:
+    _:
+      - GNATCOLL_MMAP=no
+      - GNATCOLL_OS=windows
+
+build: make $(config-options)
+
+install: make NORMALIZED_TARGET=$TARGET prefix=$PREFIX install

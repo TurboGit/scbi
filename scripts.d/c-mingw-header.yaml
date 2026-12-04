@@ -1,0 +1,30 @@
+plugin: c-mingw-header
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/mingw-w64/mingw-w64
+
+depends:
+  - c-binutils
+
+env:
+  - add-to-var C_INCLUDE_PATH $PREFIX/include
+
+setup: |-
+  if $TARGET =~ "^(?:.*mingw.*)$":
+      true
+  else:
+      echo $TARGET not supported for mingw.
+      false
+
+out-of-tree: true
+
+config: ../src/mingw-w64-headers/configure --prefix=$PREFIX
+
+build: make -j$SCBI_JOBS
+
+install: make install
+
+prefix: $SCBI_PREFIX/$TARGET

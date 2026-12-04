@@ -1,0 +1,33 @@
+plugin: c-bubblewrap
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/containers/bubblewrap.git
+
+depends:
+  - os@-libcap-dev
+
+build-depends:
+  - os@-gcc
+  - os@-meson
+  - os@-ninja
+  - os@-pkg-config
+
+env:
+  - prepend-to-var PATH $PREFIX/bin
+
+config-options:
+  - --prefix=$PREFIX
+  - -Dman=disabled
+  - -Dselinux=disabled
+  - -Dbash_completion=disabled
+  - -Dzsh_completion=disabled
+  - -Dtests=false
+
+config: meson setup $(config-options) . ../src
+
+build: meson compile -C .
+
+install: meson install -C .

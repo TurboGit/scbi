@@ -1,0 +1,11 @@
+plugin: parent
+
+inherit:
+  - from: grandparent
+
+config-options:
+  - p:$(get-version)
+
+config: |-
+  OPTIONS =
+  echo OPTIONS: $(config-options)

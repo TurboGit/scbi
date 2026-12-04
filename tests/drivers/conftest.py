@@ -1,0 +1,99 @@
+"""pytest plumbing of the regression drivers (testNNN.py): the fixture
+``t`` (tests/harness.py) gives each driver its own test root; the checks
+which failed are reported when the driver ends."""
+
+import json
+import os
+import shutil
+import sys
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from harness import Driver, make_root
+
+#  the built-in local binary store of the user (scbi.binstore.stores):
+#  the drivers keep HOME, a run using it by mistake would fill it
+USER_STORE = Path(os.environ.get("HOME", "/nonexistent")) / ".cache" / "scbi" / "binaries"
+
+
+def _leaked_entries(since: float, roots: tuple[str, ...]) -> list[Path]:
+    """The JSON of the entries of the user's local store written since
+    ``since`` by a build of a test root (their origin sandbox in it); the
+    builds of the user, concurrent, are not touched."""
+    out = []
+    if not USER_STORE.is_dir():
+        return out
+    for path in USER_STORE.glob("*/*/*.json"):
+        try:
+            if path.stat().st_mtime < since:
+                continue
+            origin = json.loads(path.read_text()).get("origin", {})
+        except (OSError, ValueError):
+            continue
+        if any(str(v).startswith(roots) for v in origin.values()):
+            out.append(path)
+    return out
+
+
+def _remove_entry(json_path: Path) -> None:
+    key = json_path.name[:-len(".json")]
+    module_dir = json_path.parent
+    json_path.unlink(missing_ok=True)
+    for f in module_dir.glob(f"{key}.*"):
+        f.unlink(missing_ok=True)
+    for d in (module_dir, module_dir.parent):
+        try:
+            d.rmdir()
+        except OSError:
+            break
+
+
+@pytest.fixture
+def t(request, tmp_path) -> Iterator[Driver]:
+    root = tmp_path / "tests"
+    root.mkdir()
+    make_root(root)
+    start = time.time() - 1
+    yield Driver(root, str(request.path))
+    #  a driver must not write to the user's local binary store: the
+    #  entries removed, the driver failed
+    leaked = _leaked_entries(start, (str(tmp_path), os.path.realpath(tmp_path)))
+    for path in leaked:
+        _remove_entry(path)
+    if leaked:
+        pytest.fail(f"entries written to the user's binary store {USER_STORE} (removed): "
+                    + ", ".join(f"{p.parent.name}/{p.name[:16]}" for p in leaked), pytrace=False)
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers", "requires(*tools): skip the driver if an external tool (hg, svn...) is not installed"
+    )
+
+
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        for marker in item.iter_markers(name="requires"):
+            missing = [tool for tool in marker.args if shutil.which(tool) is None]
+            if missing:
+                item.add_marker(pytest.mark.skip(reason="not installed: " + ", ".join(missing)))
+
+
+#@pytest.hookimpl(wrapper=True)
+@pytest.hookimpl(hookwrapper=True)
+def pytest_pyfunc_call(pyfuncitem):
+    result = yield
+    driver = pyfuncitem.funcargs.get("t")
+    counts = os.environ.get("SCBI_TEST_COUNTS")
+    if counts and isinstance(driver, Driver):
+        #  the number of checks of each driver (to compare two runs)
+        with open(counts, "a") as f:
+            f.write(f"{Path(driver.test_file).stem} {driver.checks}\n")
+    if isinstance(driver, Driver) and driver.failures:
+        pytest.fail(driver.report(), pytrace=False)
+    return result

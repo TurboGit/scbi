@@ -12,12 +12,12 @@ version: force
 
 #  %.pdf: %.tex $(DIF) $(BIB)
 
-$(PDF): $(TEX) $(DIF) $(BIB) version
-	-latex $(TEX)
-	-bibtex $(NAM)
-	-makeindex $(NAM)
-	-latex $(TEX)
-	pdflatex $(TEX)
+$(PDF): $(TEX) $(DIF) $(BIB) version scbi-logo.pdf
+	latexmk -pdf -interaction=nonstopmode $(TEX)
+
+#  The logo (the SVG is the source) for the title page
+scbi-logo.pdf: scbi-logo.svg
+	inkscape --export-type=pdf --export-filename=$@ $<
 
 clean:
-	rm -f *.bbl *.blg *.log *.out *.toc *.aux $(PDF)
+	latexmk -C

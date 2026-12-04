@@ -1,0 +1,17 @@
+plugin: dephook2
+
+depends:
+  _:
+    - depA
+  varb:
+    - depB
+
+config-options:
+  common:
+    - -DOnlyCommon
+  vara:
+    - -DA=yes
+
+config: |-
+  OPTIONS =
+  echo call $(config-options)

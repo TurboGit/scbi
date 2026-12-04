@@ -1,13 +1,14 @@
 @alias p-gnat use c-sandbox
 @alias p-gnatmem use c-sandbox
 # On GNU/Linux we use the iconv from libc
-@on linux use c-libiconv:skip
+@on linux,native use c-libiconv:skip
 p-gdb:gdb-head
 # Use 21 as this is the version compatible with c-llvm-bindings
 c-libclang:llvmorg-21.1.8
 c-gpr2:main
 c-readline:#6.2
 c-gnatcov/c
+c-gtkada:main
 
 @for c-darktable use c-libavif/auto:v0.10.1
 c-darktable/all
@@ -16,6 +17,4 @@ c-libiconv:#1.18
 c-gmp:#6.2.1
 c-cmake/auto:v3.18.4
 c-exiv2/auto:v0.27.5
-# ICC on JP2 broken up to 2.5.3, we need at least 2.5.4
-# c-libopenjpeg/auto:v2.5.4
-c-libopenjpeg:master
+c-libopenjpeg/auto:2.5.4

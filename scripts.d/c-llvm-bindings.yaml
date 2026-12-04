@@ -1,0 +1,32 @@
+plugin: c-llvm-bindings
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/llvm-bindings
+
+depends:
+  - c-libclang
+
+build-depends:
+  - p-gnat
+  - host@c-gprbuild
+
+env:
+  - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
+
+out-of-tree: false
+
+config-options:
+  - prefix=$PREFIX
+  - PROCESSORS=$SCBI_JOBS
+  - ENABLE_SHARED=no
+
+config: cd clang-bindings && make $(config-options) setup
+
+build: cd clang-bindings && make
+
+install: cd clang-bindings && make install
+
+prefix: NONE

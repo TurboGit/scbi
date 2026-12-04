@@ -1,0 +1,9 @@
+plugin: inhnat
+
+inherit:
+  - from: lib1
+
+with-variants:
+  native:
+    packages:
+      - os@-cmake

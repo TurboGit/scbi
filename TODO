@@ -1,0 +1,113 @@
+SCBI — TODO
+===========
+
+Features worth adding, compared with other build systems (Spack, Yocto,
+Nix, Bazel...). Most valuable first.
+
+1. [DONE] Parallel build of independent modules (--parallel)
+   The modules are built one after the other; only the downloads of
+   --update:prefetch run in the background. A scheduler over the
+   dependency graph would build independent modules at the same time,
+   sharing SCBI_JOBS between them (per-module sandboxes and logs already
+   exist). Biggest wall-clock gain on wide build plans.
+   - [DONE] step 0, measurement: wall and CPU time of each step
+     (<target>-steps.log), summary of the last run in --stat:full.
+   - [DONE] phase 1: modules built by driver subprocesses, one build
+     slot for the build and tests steps (plus a tests lock), the output
+     of a module printed as one block when it ends.
+   - [DONE] aggregate meta-modules in parallel (their modules first).
+   - phase 2: --keep-going; meta-modules with a plan hook;
+     skip the worker of a module already up to date (start-up cost).
+   - phase 3: several build slots sharing a GNU make jobserver (needs a
+     plug-in convention instead of make -j$SCBI_JOBS, ninja >= 1.13).
+
+2. [DONE] Archive integrity pinned in the plug-in (archive-sha256)
+   The archive hook checks a SHA-1 downloaded from the same server as the
+   archive (or nothing). Add an optional sha256 (per version) in the
+   archive hook, fail on mismatch, lint warning when missing.
+
+3. [DONE] Freeze a build plan (lock file)
+   Plans mostly reference branches, so the same plan builds different
+   sources over time. Write a plan where every module reference is
+   pinned to what was actually built (Git SHA-1, archive version,
+   variant), to rebuild exactly what shipped or bisect a whole stack
+   (scbi show --freeze).
+
+4. Binary cache keyed by build id
+   - [DONE] phase 1: binary key (build id, keys of the dependencies,
+     normalized environment, OS), relocation (text, links, padded C
+     strings), file stores (local, NFS) replacing SCBI_CACHE_DIR,
+     scbi binary-store --show-key.
+   - [DONE] phase 2: http(s) stores, transports of the environment file
+     (binary-store-get/put/list, binary-key), binary-stores key,
+     --binary-store=<url>|:pull|:no, ini key, --explain, --list.
+   - [DONE] patchelf for longer RPATHs (patchelf 0.18 leaves no trace of
+     the old one; checked after relocation anyway).
+   - [DONE] phase 3: --gc (--max-size, --older-than, least recently used
+     first), --rm, SCBI_BINARY_STORE_MAX_SIZE, signatures
+     (binary-store-sign/verify), binary-store-delete.
+   - aggregate meta-modules: not stored (their wrapup only copies the
+     installations of their modules, which are in the store).
+   The build id is a content hash: look up a binary archive by build id
+   (local directory, shared URL) and install it instead of building.
+   Shares builds between machines and CI, makes purge/plan switching
+   cheap.
+
+5. Hermetic builds
+   Hooks see the global $PREFIX and the whole system: a missing depends
+   goes unnoticed until another machine or build order.
+   - [DONE phases 1 to 3; phase 3 on Debian and Ubuntu only] strong:
+     --check-deps:isolate, the commands of the steps (config,
+     build, install, tests) run in a bwrap namespace holding only the
+     OS (/usr, /etc... read-only), the install dirs of the dependency
+     closure (read-only, same paths), the module's own src/build/
+     install/logs and a private /tmp; no $HOME, /usr/local, /opt, other
+     sandbox modules. The global prefix is a read-only overlay of the
+     closure's install dirs (c-sandbox PATH, $SCBI_PREFIX/$TARGET of
+     cross builds, c-gnatcov). The global install, binary store and
+     final step stay outside (sudo); the global install is kept.
+     Catches what --check-deps cannot: files no module owns (stale
+     global prefix, ~/.local, /usr/local), uses leaving no depfile/ELF
+     trace (dlopen, data, .pc/CMake files, tools), writes outside the
+     sandbox, build-time downloads (--unshare-net, phase 2), any build
+     system; makes the binary store key trustworthy. Optional features
+     autodetected from undeclared modules silently disappear (as on a
+     clean machine): reproducible, but not reported.
+     Diagnosis: with trace (strace inside bwrap, without -z), an ENOENT
+     on a path hidden by isolation and owned by module X is reported as
+     "needs X"; both wrap commands through cmdlang.EXEC_WRAPPER.
+     Per module, as --check-deps: the modules built in the run (-f to
+     check an up-to-date one), the dependencies only installed in the
+     sandbox (not necessarily built isolated); a leak of a dependency
+     (.pc/RPATH to a module outside the closure) shows up as a failure
+     of the module: report the file it came through.
+     Exceptions: a plug-in hook / env file key binding extra paths
+     (ccache, $HOME tool configs, c-diouzhtu's $HOME/opt/gwiad...) or
+     disabling isolation; dev variants not isolated (note).
+     Cost: Linux only, unprivileged user namespaces (Ubuntu AppArmor
+     profile, Docker CI needs privileges), bwrap >= 0.11 for overlays;
+     a few ms per command; a first sweep of scripts.d for exceptions.
+     Fallback with a warning when bwrap is not usable (as strace).
+     Not covered: undeclared os@ packages (all of /usr visible); phase
+     3: with trace, map the /usr files used to packages (dpkg -S) and
+     report the ones missing from the os@ dependencies.
+   - [DONE] lighter: warn when a module uses files (headers, libraries)
+     of a module it does not declare as a dependency (--check-deps);
+     unused dependencies (notes), Python imports, --check-deps:trace
+     (strace: files opened, programs run).
+
+Smaller items:
+
+- [DONE] Install conflicts: warn when two modules install the same file in the
+  global prefix (the manifests are there), or in an aggregate meta-module.
+- [DONE] Machine-readable graph and SBOM: scbi show --json with name, version,
+  revision, URL, license per module (audits, VSCode extension);
+  scbi show --sbom (CycloneDX), license hook.
+- scbi outdated: list the upstream tags newer than the plan's versions.
+- [DONE] Add built-in timestamp with optional format, otherwise it is
+  "YYYY/MM/DD HH:MM:SS".
+- [DONE] Add variable SCBI_VERSION (already there, check if usable in
+  plug-ins), SCBI_MAJOR_VERSION, SCBI_MINOR_VERSION with the full
+  version or the major and minor part only.
+- [DONE] Ensure that "mkdir -p" is replaced with "mkdir" in all plug-ins as
+  -p is the default for the build-in.

@@ -1,0 +1,12 @@
+plugin: mauto
+
+with-variants:
+  native:
+    packages:
+      - gcc:4.3.1
+
+config: echo mauto-config
+
+build: echo mauto-config
+
+install: echo mauto-config

@@ -3,41 +3,40 @@
 _SCBI_COMMON="-h --help -v --version --plugins="
 
 _SCBI_ARGS="${_SCBI_COMMON} -t -S --no-setup -W --no-wrapup -I
---no-install -u --update -s --setup -c --config -b --build -i
+--no-install -u --update --update:prefetch -s --setup -c --config -b --build -i
 --install -r --tests -v -q --quiet -l --no-log -p --purge -P
 --purge:only -d --deps -a --create-archive -h --help -j --jobs=
 --target= --ini= --env= -e --tests:only --plan= -n --no-patch
 --archive --deps:warning --dry-run -w --wrapup --force --enable-
---safe --build-dir --version --clean-install --log:yes
---log:no --log:on-failure --stat --stat: --prefix=
+--safe --check-deps --check-deps:error --check-deps:trace --check-deps:isolate --parallel --parallel= --binary-store --binary-store:pull --binary-store:no --build-dir --build-target= --version --clean-install --log:yes
+--log:no --log:on-failure --stat --stat: --progress --progress: --prefix=
 --color:dark --color:light --color:no --clear-cache"
 
 _SCBI_ARC_ARGS="${_SCBI_COMMON} -e --env= --plan=
 -c --clean-version -l --lower-case --sha1 --sha256 --md5"
 
-_SCBI_LNT_ARGS="${_SCBI_COMMON} --error  --stat --stat:"
+_SCBI_LNT_ARGS="${_SCBI_COMMON} --error --json --stdin  --stat --stat:"
 
-_SCBI_FMT_ARGS="${_SCBI_COMMON} --format  --stat --stat:"
+_SCBI_FMT_ARGS="${_SCBI_COMMON} --replace --stdin  --stat --stat:"
 
-_SCBI_SHL_ARGS="${_SCBI_COMMON} --env= -e --build-dir= --mode:use --mode:sandbox --mode:dev --mode:tests --run --stat --stat:"
+_SCBI_INI_ARGS="--help --json"
 
-_SCBI_SHO_ARGS="${_SCBI_COMMON} --env= -e --depends: --rdepends --externals --externals:only --no-version --filter: --build-plan --build-plan:history --module-ref --module-ref:version --module-ref:variant --module-ref:full --stat --stat:"
+_SCBI_SHL_ARGS="${_SCBI_COMMON} --env= -e --build-dir= --mode:use --mode:build --mode:tests --run --stat --stat:"
+
+_SCBI_SHO_ARGS="${_SCBI_COMMON} --env= -e --depends: --rdepends --rdepends: --externals --externals:only --no-version --filter: --build-plan --build-plan:history --module-ref --module-ref:version --module-ref:variant --module-ref:full --resolved --plan-diff= --freeze --json --sbom --archive-sha256 --stat --stat:"
 
 _SCBI_STR_ARGS="${_SCBI_COMMON} --env= -e --list-keys -l --list --list:full -d --delete"
+
+_SCBI_BST_ARGS="${_SCBI_COMMON} --env= -e --build-dir= --plan= --show-key --list --explain --gc --rm --max-size= --older-than= --dry-run --pending --push --retry-failed --binary-store --binary-store:pull --binary-store:no"
 
 _SCBI_HOOKS="((pre|post)-)?(cross-)?(archive|vcs|build-depends|depends|out-of-tree|build-env|env|config|build|install|prefix|tests|tests-depends|config-options|modules|version|only-explicit-build|patches)"
 
 _SCBI_MODE=std
 
-_gnat_ini()
+_scbi_ini()
 {
-    local ROOT r b
-    local IFS=$'\n'
-
-    if [[ -f $HOME/.scbi ]]; then
-        egrep '^\[.*\]' $HOME/.scbi |
-            sed 's/\[//;s/\]//'
-    fi
+    #  the sections of the ini files, as listed by scbi ini (name first)
+    scbi ini 2>/dev/null | awk '{ print $1 }'
 }
 
 _gnat_targets()
@@ -124,12 +123,15 @@ _scbi_env()
 {
     local IFS=$'\n'
 
-    for r in $(ls $HOME/.config/scbi/.env-* 2>/dev/null); do
-        printf %s$'\n' "${r#$HOME/.config/scbi/.env-} "
+    #  the environment files (.env-<name>.yaml)
+    for r in $(ls $HOME/.config/scbi/.env-*.yaml 2>/dev/null); do
+        r=${r#$HOME/.config/scbi/.env-}
+        printf %s$'\n' "${r%.yaml} "
     done
 
-    for r in $(ls $PWD/.env-* 2>/dev/null); do
-        printf %s$'\n' "${r#$PWD/.env-} "
+    for r in $(ls $PWD/.env-*.yaml 2>/dev/null); do
+        r=${r#$PWD/.env-}
+        printf %s$'\n' "${r%.yaml} "
     done
 }
 
@@ -150,8 +152,11 @@ _scbi_feature()
 {
     local IFS=$'\n'
 
-    for r in $(grep -s '$(is-enabled' $HOME/.config/scbi/* |
-                   sed 's/.*is-enabled \([a-zA-Z\-\_]*\).*/--enable-\1/g');
+    #  $(is-enabled F ...) values and enabled(F) guards of the plug-ins
+    for r in $( (grep -sho 'is-enabled [a-zA-Z_-]*' $HOME/.config/scbi/*.yaml |
+                     sed 's/is-enabled /--enable-/';
+                 grep -sho 'enabled([a-zA-Z_-]*)' $HOME/.config/scbi/*.yaml |
+                     sed 's/enabled(\(.*\))/--enable-\1/') | sort -u);
     do
         printf %s$'\n' "$r "
     done
@@ -177,11 +182,14 @@ _scbi_variants()
     # Remove current variants from the completing list
     [[ -z $cur ]] && cur="@noname@" || cur="${cur//./|}"
 
-    for v in $(grep "function $mod-*" ~/.config/scbi/$mod | \
-                   sed "s/function $mod-//g;s/()//g" | \
-                   sed -r "s/${_SCBI_HOOKS}//g" | \
-                   tr '-' '\n' | sort | uniq | \
-                   grep -v common | grep -v -E "$cur");
+    #  the qualifiers of the hooks of the YAML plug-in (keys indented by
+    #  two spaces), except the reserved ones and the plug-in variables
+    for v in $(awk '/^[^ #-]/ { top = $1 }
+                    /^  [A-Za-z0-9_.+@-]+:/ && top !~ /^(vars|functions|plugin|inherit|vcs|archive):/ {
+                        k = $1; sub(":.*", "", k); print k }' \
+                   ~/.config/scbi/$mod.yaml 2>/dev/null | \
+                   grep -v -E "^(_|common|cross|default)$" | sort -u | \
+                   grep -v -E "$cur");
     do
         printf %s$'\n' $v
     done
@@ -275,6 +283,9 @@ _scbi()
             format)
                 _SCBI_MODE=fmt
                 ;;
+            ini)
+                _SCBI_MODE=ini
+                ;;
             show)
                 _SCBI_MODE=sho
                 ;;
@@ -284,12 +295,28 @@ _scbi()
             store)
                 _SCBI_MODE=str
                 ;;
+            binary-store)
+                _SCBI_MODE=bst
+                ;;
+            replay)
+                _SCBI_MODE=rpl
+                ;;
         esac
     done
 
+    #  scbi replay: the replay files (<step>.cmd)
+    if [[ ${_SCBI_MODE} == rpl ]]; then
+        if [[ $cur == -* ]]; then
+            COMPREPLY=( $(compgen -W "--trace --script --script:inline --help" -- "$cur") )
+        else
+            COMPREPLY=( $(compgen -f -X '!*.cmd' -- "$cur") $(compgen -d -- "$cur") )
+        fi
+        return 0
+    fi
+
     case "$cur" in
         --ini=*)
-            _scbicomp "$(_gnat_ini)" "" "${cur##--ini=}"
+            _scbicomp "$(_scbi_ini)" "" "${cur##--ini=}"
             return 0
             ;;
         --target=*)
@@ -298,6 +325,10 @@ _scbi()
             ;;
         --plan=*)
             _scbicomp "$(_scbi_plan)" "" "${cur##--plan=}"
+            return 0
+            ;;
+        --plan-diff=*)
+            _scbicomp "$(_scbi_plan; printf %s$'\n' "none ")" "" "${cur##--plan-diff=}"
             return 0
             ;;
         --env=*)
@@ -310,6 +341,10 @@ _scbi()
             ;;
         --depends:*)
             _scbicomp "$(_scbi_list_depends)" "" "${cur##--depends:}"
+            return 0
+            ;;
+        --rdepends:*)
+            _scbicomp "$(_scbi_list_depends; echo plugins)" "" "${cur##--rdepends:}"
             return 0
             ;;
         --filter:*)
@@ -328,6 +363,10 @@ _scbi()
             _scbicomp "$(_scbi_stat)" "" "${cur##--stat:}"
             return 0
             ;;
+        --progress:*)
+            _scbicomp "bar line no" "" "${cur##--progress:}"
+            return 0
+            ;;
         --mode:*)
             _scbicomp "$(_scbi_shell)" "" "${cur##--mode:}"
             return 0
@@ -336,9 +375,26 @@ _scbi()
             _scbicomp "$(_scbi_list)" "" "${cur##--list:}"
             return 0
             ;;
+        purge@*/*|force@*/*)
+            #  the prefixes (purge@, force@, both) kept
+            local prefix
+            prefix=$(sed -E 's/^(((purge|force)@)+).*/\1/' <<< "$cur")
+            local pcur=${cur#"$prefix"}
+            local mod=${pcur%/*}
+            if [[ -f $HOME/.config/scbi/$mod.yaml ]]; then
+                _scbicomp "$(_scbi_variants "$mod" "")" "$prefix$mod/" "${pcur##*/}"
+            fi
+            return 0
+            ;;
+        purge@*|force@*)
+            local prefix
+            prefix=$(sed -E 's/^(((purge|force)@)+).*/\1/' <<< "$cur")
+            _scbicomp "$(cd $HOME/.config/scbi; ls [a-z]*.yaml | sed 's/\.yaml$//')" "$prefix" "${cur#"$prefix"}"
+            return 0
+            ;;
         */*)
             local mod=${cur%/*}
-            if [[ -f $HOME/.config/scbi/$mod ]]; then
+            if [[ -f $HOME/.config/scbi/$mod.yaml ]]; then
                 local curdef=${cur##*/}
                 local curv=""
                 local ccurv=""
@@ -358,8 +414,12 @@ _scbi()
                 _scbicomp "$_SCBI_LNT_ARGS"
             elif [[ ${_SCBI_MODE} == fmt ]]; then
                 _scbicomp "$_SCBI_FMT_ARGS"
+            elif [[ ${_SCBI_MODE} == ini ]]; then
+                _scbicomp "$_SCBI_INI_ARGS"
             elif [[ ${_SCBI_MODE} == str ]]; then
                 _scbicomp "$_SCBI_STR_ARGS"
+            elif [[ ${_SCBI_MODE} == bst ]]; then
+                _scbicomp "$_SCBI_BST_ARGS"
             elif [[ ${_SCBI_MODE} == shl ]]; then
                 _scbicomp "$_SCBI_SHL_ARGS"
             elif [[ ${_SCBI_MODE} == sho ]]; then
@@ -375,7 +435,7 @@ _scbi()
                     return 0
                     ;;
                 *)
-                    _scbicomp "$(cd $HOME/.config/scbi; ls [a-z]*) source-archive lint format shell show store"
+                    _scbicomp "$(cd $HOME/.config/scbi; ls [a-z]*.yaml | sed 's/\.yaml$//') source-archive lint format schema ini shell show store binary-store replay"
                     ;;
             esac
     esac

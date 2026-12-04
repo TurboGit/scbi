@@ -1,0 +1,9 @@
+plugin: c-aws
+
+modules:
+  - c-aws-lib
+  - c-aws-tools
+
+aggregate: direct
+
+prefix: NONE
