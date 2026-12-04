@@ -17,7 +17,8 @@ def test_cli_help(repo_root):
         [sys.executable, "-m", "scbi", "--help"],
         cwd=repo_root,
         env={"PYTHONPATH": str(repo_root / "src"), "PATH": os.environ["PATH"],
-             "SCBI_ARGV0": "scbi", "HOME": str(repo_root), "SCBI_TESTSUITE": "yes"},
+             "SCBI_ARGV0": "scbi", "HOME": str(repo_root), "SCBI_TESTSUITE": "yes",
+                 "SCBI_PLUGINS": str(repo_root / "scripts.d")},
         capture_output=True,
         text=True,
     )

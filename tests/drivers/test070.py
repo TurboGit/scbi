@@ -38,8 +38,6 @@ thisisit:#12
     t.runs('./scbi --plan=ondeps --deps ondeps')
 
     t.clean_diff("""\
-xxxx/xx/xx xx:xx:xx : Using cached module plan (xxxxxxxxxxxxxxxxxxxx)
-
 xxxx/xx/xx xx:xx:xx : Dependency liblua5.2-dev marked to be skipped
 
 xxxx/xx/xx xx:xx:xx : Dependency os@-mylualib marked to be skipped

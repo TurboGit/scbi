@@ -56,6 +56,12 @@ def get_pkg_name(driver, pkg: str) -> str:
     return pkg
 
 
+def unknown_alias(driver, pkg: str) -> bool:
+    """An ``os@-`` alias missing from SCBI_ALIAS (not one with an empty
+    value: no package needed on this distribution)."""
+    return pkg[:4] == "os@-" and pkg.removesuffix(":[v]") not in array(driver, "SCBI_ALIAS")
+
+
 def get_pkg_version(driver, pkg: str) -> str:
     """Port of ``get-pkg-version``."""
     return " ".join(words(array(driver, "SCBI_PKGS").get(get_pkg_name(driver, pkg), "")))

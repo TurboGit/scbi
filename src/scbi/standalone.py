@@ -143,7 +143,7 @@ class Standalone:
                 "export PATH=$PWD/bin:$PATH\n"
                 f'SCBI_MODULES="{mods}"\n'
                 '[[ -n $1 ]] && SCBI_MODULES="$*"\n'
-                "./bin/scbi --env=std --deps $SCBI_MODULES\n")
+                "./bin/scbi --plugins=$PWD/scripts.d --env=std --deps $SCBI_MODULES\n")
             os.chmod(dest / "build", os.stat(dest / "build").st_mode | 0o100)
         except Exit:
             pass

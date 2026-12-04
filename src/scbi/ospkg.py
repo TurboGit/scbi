@@ -16,7 +16,7 @@ import subprocess
 
 from scbi.bashcompat import words
 from scbi.vercmp import check_versions, get_version_number
-from scbi.walker import array, get_pkg_name
+from scbi.walker import array, get_pkg_name, unknown_alias
 
 VERSION_OK = 0
 VERSION_NOK = 1
@@ -147,6 +147,9 @@ class OsPackages:
         """Port of ``check-pkg-status``: 4 fields per package (status,
         required version, OS version, package name)."""
         pkg, version = self._name_ver(arg)
+        if unknown_alias(self.d, pkg):
+            #  no alias for the distribution: an unknown dependency
+            return [str(PKG_NOT_FOUND), *words(version or "0"), "0", pkg]
         result: list[str] = []
         for distname in words(get_pkg_name(self.d, pkg)):
             res = self.check_os(distname, version or "0")

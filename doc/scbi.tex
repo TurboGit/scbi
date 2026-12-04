@@ -226,7 +226,7 @@ A module is described by an SCBI plug-in (one plug-in per file). It can be refer
 
 		\item[native] \index{variant!native}The variant using the packages of the distribution. This name is mandatory for such a variant and required by the \code{auto} mode (see below). When a \code{native} variant is referenced the \code{build-depends} hook is not used (\seeref{native variant}).
 
-		\item[auto] \index{variant!auto}A special variant which checks the dependencies of the \code{native} variant and uses it if all of them are available (not necessarily installed). The \code{auto} variant is not defined in a plug-in, it is only used in references. With \code{native} and \code{auto} a module is either built or taken from the distribution depending on the packages available on the running OS. Used together with other variants, \code{auto} must be the first one in the module reference, just after the slash. For example:
+		\item[auto] \index{variant!auto}A special variant which checks the dependencies of the \code{native} variant and uses it if all of them are available (not necessarily installed). An \code{os@-} dependency with no alias for the distribution (\seeref{os-deps}) is an unknown dependency: the standard variant is used. The \code{auto} variant is not defined in a plug-in, it is only used in references. With \code{native} and \code{auto} a module is either built or taken from the distribution depending on the packages available on the running OS. Used together with other variants, \code{auto} must be the first one in the module reference, just after the slash. For example:
 
 		\code{module/auto.fast:v1.3}
 
@@ -299,8 +299,7 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[SCBI\_MAJOR\_VERSION, SCBI\_MINOR\_VERSION] The major and the minor parts of the version of the scbi driver: \code{12} and \code{6} for \code{v12.6} (or \code{v12.6-270-g2b869c76}). Empty when the driver is not installed (run from the sources). Like \code{SCBI\_VERSION} they are set by the driver, can be used in the plug-ins (values, environment actions and commands) and are in the environment of the hooks, e.g. \code{if \$SCBI\_MAJOR\_VERSION >= 13:}.
 
-	\item[SCBI\_PLUGINS] The directory of the plug-ins.
-	Default is \file{\$HOME/.config/scbi}.
+	\item[SCBI\_PLUGINS] The directory of the plug-ins: the value of the environment, else \file{\$HOME/.config/scbi} (the ini key \code{plugins} and the option \ddash{}plugins override it). It does not depend on the current directory: a \file{scripts.d} directory there is not used.
 
 	\item[SCBI\_PLAN] The name of the build-plan to use if any.
 
@@ -778,9 +777,11 @@ The following options are supported:
 		\item packages have been installed or removed (\code{apt}, \code{dnf}, \code{pacman});
 		\item the discriminants of the OS have changed (name, version, etc.);
 		\item the references of the modules of the command line have changed;
-		\item the build target has changed.
+		\item the build target has changed;
+		\item the plug-ins directory or the \code{os@-} aliases of the distribution have changed.
 	\end{itemize}
 	Other changes are not detected, or too costly to detect.
+	\code{scbi show} never uses the cache: the plan is always resolved (and not stored).
 
 	\item[-w | \ddash{}wrapup] Does the wrapup step (default).
 

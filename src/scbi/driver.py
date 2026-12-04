@@ -168,6 +168,8 @@ class Driver:
         #  the module references of the command line set the build plan
         #  (not for scbi show --rdepends: they are the modules looked for)
         self.cli_refs_in_plan = True
+        #  the resolved plan is read from / written to $SCBI_BDIR/.cache
+        self.use_plan_cache = True
         self.discriminants: list[str] = []
         self.log: Logger | None = None
         self.testsuite = self.environ.get("SCBI_TESTSUITE") == "yes"
@@ -239,7 +241,11 @@ class Driver:
         default_env = self.get("SCBI_DEFAULT_ENV")
         s("ENV_NAME", f"-{default_env}" if default_env else "")
         s("SCBI_DLOG", "on-failure")
-        s("SCBI_PLUGINS", f"{os.getcwd()}/scripts.d", export=True)
+        #  the plug-ins directory does not depend on the current directory:
+        #  $SCBI_PLUGINS of the environment, else $HOME/.config/scbi (the
+        #  ini key plugins and --plugins override it)
+        s("SCBI_PLUGINS", self.environ.get("SCBI_PLUGINS")
+          or f"{self.environ.get('HOME', '')}/.config/scbi", export=True)
         if not self.get("SCBI_JOBS"):
             s("SCBI_JOBS", str(os.cpu_count() or 1), export=True)
         if not self.get("SCBI_HALF_JOBS"):
@@ -860,10 +866,13 @@ class Driver:
             if pfile is not None:
                 msig += pfile.read_text().rstrip("\n")
         discs_values = " ".join("yes" for _ in self.discriminants)
+        #  the OS packages aliases decide the auto variants
+        aliasmd5 = hashlib.md5("\n".join(
+            f"{k} {v}" for k, v in sorted(self.sv.arrays.get("SCBI_ALIAS", ("A", {}))[1].items())).encode()).hexdigest()
         planmd5 = md5_echo(
             f"{planmd5} {osmd5} {self.get('SCBI_TARGET')} {self.get('SCBI_OS_ID')} "
             f"{self.get('SCBI_OS_NAME')} {self.get('SCBI_OS_VERSION')} "
-            f"{self.get('SCBI_OS_MAJOR_VERSION')} {discs_values} {msig}")
+            f"{self.get('SCBI_OS_MAJOR_VERSION')} {discs_values} {plugins} {aliasmd5} {msig}")
         os.makedirs(f"{bdir}/.cache", exist_ok=True)
         #  JSON, a different name from the Bash driver cache (declare -p)
         cached_plan = Path(f"{bdir}/.cache/plan-{planmd5}.json")
@@ -876,7 +885,7 @@ class Driver:
             #  a worker of a parallel build: the plan of the main process
             plan_cached = True
             parallel.load_state(self, self.environ[parallel.STATE_ENV])
-        elif cached_plan.is_file():
+        elif self.use_plan_cache and cached_plan.is_file():
             plan_cached = True
             self.load_cached_plan(cached_plan)
         elif self.get("SCBI_PLAN"):
@@ -941,7 +950,8 @@ class Driver:
                 res = self.rewrite_module_plan(quiet=True)
             if res == 1:
                 raise Exit(1)
-            self.store_cached_plan(cached_plan)
+            if self.use_plan_cache:
+                self.store_cached_plan(cached_plan)
 
     # ------------------------------------------------------------ plug-ins
 
@@ -1083,6 +1093,9 @@ class Driver:
                 self.set("DO_STAT", "no")
             if subcmd == "show" and any(a.startswith("--rdepends") for a in self.scbiopts + self.modules):
                 self.cli_refs_in_plan = False
+            if subcmd == "show":
+                #  the plan shown is always resolved, never a cached one
+                self.use_plan_cache = False
             self.setup_generic_tool_env()
             return self.run_tool(subcmd)
 
