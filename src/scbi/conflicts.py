@@ -58,7 +58,7 @@ def _manifest(path: str) -> list[str]:
             lines = read_lines_escaped(f.read())
     except OSError:
         return []
-    return [ln[2:] if ln.startswith("./") else ln for ln in lines if ln]
+    return [ln.removeprefix("./") for ln in lines if ln]
 
 
 def _same(a: os.stat_result, b: os.stat_result) -> bool:

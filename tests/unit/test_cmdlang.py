@@ -741,7 +741,10 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     (sandbox / "m" / "into").mkdir()
     assert go(f"link-dir {sandbox}/m/t/* into/") == (0, "")
     assert os.readlink(sandbox / "m" / "into" / "f") == f"{sandbox}/m/t/f" and (sandbox / "m" / "into" / "sub").is_dir()
-    assert go(f"link-dir {sandbox}/m/t/sub {prefix}/") == (0, "") and os.readlink(prefix / "sub") == f"{sandbox}/m/t/sub"
+    assert (
+        go(f"link-dir {sandbox}/m/t/sub {prefix}/") == (0, "")
+        and os.readlink(prefix / "sub") == f"{sandbox}/m/t/sub"
+    )
     assert go("link-dir ../t/sub into/") == (0, "") and os.readlink(sandbox / "m" / "into" / "sub") == "../t/sub"
     #  a file or directory in the way, a missing target: that one not
     #  linked, the others are, the hook goes on

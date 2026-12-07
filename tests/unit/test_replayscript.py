@@ -89,8 +89,8 @@ BODIES = [
     "echo before\nlink-dir . /tmp/scbi-l || echo never\necho never",
     #  link-dir TARGET... DIR: a link named as each target, files too
     ("mkdir -p s/a s/b d e/a\ntouch s/f\ncd d\nlink-dir ../s/* .\nls\nreadlink a f\nlink-dir ../s/a ./\n"
-     "readlink a\ncd ..\nlink-dir ../s/b d/\nreadlink d/b\nlink-dir ../s/a ../s/f ../s/nope e || echo failed\nls e\nreadlink e/f\n"
-     "link-dir s/a nope/ || echo nodir"),
+     "readlink a\ncd ..\nlink-dir ../s/b d/\nreadlink d/b\nlink-dir ../s/a ../s/f ../s/nope e "
+     "|| echo failed\nls e\nreadlink e/f\nlink-dir s/a nope/ || echo nodir"),
     "echo before\nlink-dir /tmp . || echo never\necho never",
     "mkdir s\necho before\nlink-dir s /tmp/ || echo never\necho never",
     "mkdir s\necho before\nlink-dir s/. d/ || echo never\necho never",

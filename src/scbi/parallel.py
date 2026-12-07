@@ -790,8 +790,8 @@ def summary_lines(total: float, modules: int, width: int, running_time: dict[int
     def pct(sec: float) -> str:
         return f"{100 * sec / total:.0f}%" if total > 0 else "0%"
 
-    lines = [f"parallel build: {modules} module{'s' if modules != 1 else ''} in {hms(total)},"
-             f" {width} at a time"]
+    lines = [(f"parallel build: {modules} module{'s' if modules != 1 else ''} in {hms(total)},"
+             f" {width} at a time")]
     if total > 0:
         average = sum(n * t for n, t in running_time.items()) / total
         lines.append(f"  on average {average:.1f} modules running")
