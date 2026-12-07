@@ -77,9 +77,9 @@ def test_sort_lines_as_sort(unique):
         locale.setlocale(locale.LC_COLLATE, name)
         locale.setlocale(locale.LC_COLLATE, saved)
     except locale.Error:
-        pytest.skip(f"no locale {name}")
+        raise pytest.skip.Exception(f"no locale {name}")
     if shutil.which("sort") is None or shutil.which("uniq") is None:
-        pytest.skip("no sort or uniq")
+        raise pytest.skip.Exception("no sort or uniq")
     env = {"LANG": name, "PATH": "/usr/bin:/bin"}
     out = subprocess.run(["sort"], input="".join(f"{s}\n" for s in SORT_LINES), capture_output=True,
                          text=True, env=env).stdout

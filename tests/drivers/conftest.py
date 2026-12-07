@@ -66,8 +66,15 @@ def t(request, tmp_path) -> Iterator[Driver]:
     for path in leaked:
         _remove_entry(path)
     if leaked:
-        pytest.fail(f"entries written to the user's binary store {USER_STORE} (removed): "
-                    + ", ".join(f"{p.parent.name}/{p.name[:16]}" for p in leaked), pytrace=False)
+        leaked_entries = ", ".join(
+            f"{path.parent.name}/{path.name[:16]}"
+            for path in leaked
+        )
+        message = (
+            f"entries written to the user's binary store {USER_STORE} "
+            f"(removed): {leaked_entries}"
+        )
+        raise pytest.fail.Exception(message, pytrace=False)
 
 
 def pytest_configure(config):
@@ -95,5 +102,5 @@ def pytest_pyfunc_call(pyfuncitem):
         with open(counts, "a") as f:
             f.write(f"{Path(driver.test_file).stem} {driver.checks}\n")
     if isinstance(driver, Driver) and driver.failures:
-        pytest.fail(driver.report(), pytrace=False)
+        raise pytest.fail.Exception(driver.report(), pytrace=False)
     return result

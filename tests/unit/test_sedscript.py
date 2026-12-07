@@ -61,7 +61,7 @@ def test_as_gnu_sed(script, final_nl):
     text = TEXT + ("\n" if final_nl else "")
     got = sedscript.run(sedscript.parse(script), text)
     if shutil.which("sed") is None:
-        pytest.skip("no sed")
+        raise pytest.skip.Exception("no sed")
     assert got == _gnu(script, text)
 
 

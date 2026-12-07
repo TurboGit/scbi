@@ -411,7 +411,7 @@ def test_as_gnu_patch(tmp_path, name):
     if name in ("malformed", "malformed-short", "garbage"):
         assert status == 2 and err.startswith("patch: **** ")
     if not HAS_PATCH:
-        pytest.skip("no patch")
+        raise pytest.skip.Exception("no patch")
     gnu = tmp_path / "gnu"
     _setup(gnu, files)
     gstatus = _gnu(gnu, data)

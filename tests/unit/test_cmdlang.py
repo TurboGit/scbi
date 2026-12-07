@@ -504,7 +504,7 @@ def test_edit_file_errors(tmp_path, text, message):
 def test_sed_system(tmp_path):
     """sed is always the system tool; edit-file is refused in a pipe."""
     if shutil.which("sed") is None:
-        pytest.skip("no sed")
+        raise pytest.skip.Exception("no sed")
     (tmp_path / "f").write_text("a\n")
     status, out, _ = run(tmp_path, "sed s/a/b/ f\nsed -e s/a/c/ f\nprintf 'x\\n' | sed s/x/y/")
     assert (status, out) == (0, "b\nc\ny\n")
