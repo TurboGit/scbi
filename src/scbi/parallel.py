@@ -26,8 +26,11 @@ the main run and the module as its only module, in the worker mode
   progress (shown in the status bar, not printed). One module at a time is
   live: its output so far is printed, then its lines as they come; when it
   ends, the next one is the oldest module holding a build slot, otherwise
-  the oldest module running. The blocks of the modules ending meanwhile are
-  printed after it, so nothing is interleaved.
+  the oldest module running not waiting for one. When the live module
+  waits for a build slot, the module holding it goes live in its place:
+  the rest of its output comes later, after its first line repeated
+  (continued). The blocks of the modules ending meanwhile are printed
+  after the live one, so nothing is interleaved.
 
 Two modules sharing their directory in the sandbox (two variants) or
 their VCS checkout are never handled at the same time. On a failure no
@@ -44,6 +47,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import selectors
 import subprocess
 import sys
@@ -386,6 +390,11 @@ class Worker:
     #  empty lines of a live worker not printed yet (none at the end of its
     #  block)
     blanks: int = 0
+    #  its first line printed (Building ...), and its output printed in
+    #  part, live, before another module went live: the rest comes after
+    #  this line repeated
+    header: str = ""
+    paused: bool = False
 
 
 class Scheduler:
@@ -578,6 +587,7 @@ class Scheduler:
                     self.slot_wait += now - w.waiting
                     w.waiting = 0.0
                 self.event(w, "build slot taken")
+                self.hand_over()
             elif text == "@slot-":
                 w.slot = False
                 self.event(w, "build slot given back")
@@ -586,6 +596,8 @@ class Scheduler:
                 if text.endswith("(waiting)"):
                     w.waiting = now
                 self.event(w, text)
+                if w is self.live:
+                    self.hand_over()
                 self.show()
             return
         if w is self.live:
@@ -595,17 +607,53 @@ class Scheduler:
 
     def pick_live(self) -> None:
         """Without a live worker, the oldest one holding a build slot (in a
-        build or tests step) goes live, otherwise the oldest one."""
+        build or tests step) goes live, otherwise the oldest one not waiting
+        for a slot, otherwise the oldest one."""
         if self.live is not None or not self.running:
             return
-        workers = sorted(self.running.values(), key=lambda w: (not w.slot, w.start))
+        workers = sorted(self.running.values(), key=lambda w: (not w.slot, bool(w.waiting), w.start))
         self.go_live(workers[0])
+
+    def hand_over(self) -> None:
+        """The live worker waiting for a build slot (or the tests lock): the
+        oldest one holding a slot goes live in its place (the live module is
+        the one progressing), the rest of its output comes later."""
+        w = self.live
+        if w is None or not w.waiting:
+            return
+        holders = sorted((o for o in self.running.values() if o.slot and o is not w), key=lambda o: o.start)
+        if not holders:
+            return
+        self.event(w, "output paused")
+        w.paused = True
+        self.end_live(w)
+        self.go_live(holders[0])
+
+    def end_live(self, w: Worker) -> None:
+        """The live worker ``w`` not live anymore: the separation of the
+        blocks, the blocks of the modules ended meanwhile."""
+        self.live = None
+        if w.blanks >= 0:
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+        for block in self.deferred:
+            self.print_block(block)
+        self.deferred = []
+
+    def rest(self, w: Worker) -> list[str]:
+        """The output of ``w`` not printed yet; after its first line
+        repeated when it was printed in part."""
+        lines, w.output = w.output, []
+        if w.paused:
+            w.paused = False
+            lines.insert(0, continued(w.header))
+        return lines
 
     def go_live(self, w: Worker) -> None:
         """The output of ``w`` so far, then its lines as they come."""
         self.live = w
         self.event(w, "output live")
-        lines, w.output = w.output, []
+        lines = self.rest(w)
         while lines and not lines[0].strip():
             lines.pop(0)
         #  the first line printed: no empty line before it
@@ -623,6 +671,8 @@ class Scheduler:
         sys.stdout.write("\n" * max(w.blanks, 0) + line + "\n")
         sys.stdout.flush()
         w.blanks = 0
+        if not w.header:
+            w.header = line
 
     def finish(self, w: Worker) -> None:
         assert w.proc.stdout is not None
@@ -640,19 +690,12 @@ class Scheduler:
         self.event(w, w.job.state)
         self.tick()
         if w is self.live:
-            self.live = None
-            if w.blanks >= 0:
-                #  the separation of the blocks
-                sys.stdout.write("\n")
-                sys.stdout.flush()
-            for block in self.deferred:
-                self.print_block(block)
-            self.deferred = []
+            self.end_live(w)
             self.pick_live()
         elif self.live is not None:
-            self.deferred.append(w.output)
+            self.deferred.append(self.rest(w))
         else:
-            self.print_block(w.output)
+            self.print_block(self.rest(w))
         self.show()
 
     def print_block(self, lines: list[str]) -> None:
@@ -711,6 +754,19 @@ class Scheduler:
             if job.state == "waiting":
                 job.state = "cancelled"
         return not self.failed
+
+
+#  the time-stamp of a line of the output of a module
+_STAMP = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d : ")
+
+
+def continued(header: str) -> str:
+    """The first line of a module printed in part (Building ...) to
+    introduce the rest of its output: with the current time-stamp, marked
+    continued."""
+    stamp = time.strftime("%Y/%m/%d %H:%M:%S")
+    line = _STAMP.sub(f"{stamp} : ", header, count=1)
+    return f"{line} (continued)"
 
 
 #  the counts of modules running per row of the table of the summary:

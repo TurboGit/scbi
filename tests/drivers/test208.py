@@ -52,18 +52,23 @@ done''')
 0
 """)
 
-    # pd first, pa last, pb and pc (pX) in any order, each block whole
-    t.runs('grep -E "Building| : parallel build: " build.out | sed "s/ p[bc] / pX /"')
+    # pd first, pa last, pb and pc (pX) in any order: each block whole,
+    # or the live one waiting for the build slot of the other one, its rest
+    # printed after (continued)
+    t.runs('grep -E "Building| : parallel build: " build.out | grep -v "(continued)$"'
+           ' | sed "s/ p[bc] / pX /" | sed "/ : Building pX /d"')
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : parallel build: 4 module(s), 3 at a time, 1 build slot(s)
 xxxx/xx/xx xx:xx:xx : Building pd [default] (n/a)
 xxxx/xx/xx xx:xx:xx : End Building pd [default] (n/a)
-xxxx/xx/xx xx:xx:xx : Building pX [default] (n/a)
 xxxx/xx/xx xx:xx:xx : End Building pX [default] (n/a)
-xxxx/xx/xx xx:xx:xx : Building pX [default] (n/a)
 xxxx/xx/xx xx:xx:xx : End Building pX [default] (n/a)
 xxxx/xx/xx xx:xx:xx : Building pa [default] (n/a)
 xxxx/xx/xx xx:xx:xx : End Building pa [default] (n/a)
+""")
+    t.runs('grep -c -E " : Building p[bc] \\[default\\] \\(n/a\\)$" build.out')
+    t.clean_diff("""\
+2
 """)
 
     # the same build ids as a sequential build: nothing to rebuild
