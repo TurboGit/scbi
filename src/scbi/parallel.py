@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -813,6 +814,30 @@ def summary_lines(total: float, modules: int, width: int, running_time: dict[int
 STEP_CODES = {"setup": "S", "config": "C", "build": "B", "install": "I", "tests": "T", "wrapup": "W"}
 
 
+def common_prefix(items: Iterable[str]) -> str:
+    """Return the longest prefix shared by all items."""
+    iterator = iter(items)
+
+    try:
+        prefix = next(iterator)
+    except StopIteration:
+        return ""
+
+    for item in iterator:
+        limit = min(len(prefix), len(item))
+        index = 0
+
+        while index < limit and prefix[index] == item[index]:
+            index += 1
+
+        prefix = prefix[:index]
+
+        if not prefix:
+            break
+
+    return prefix
+
+
 def fit_status(prefix: str, items: list[tuple[str, str]], room: int,
                frame: int | None = None, spinner: str = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏") -> str:
     """The modules running and their step on one line of ``room``
@@ -838,7 +863,7 @@ def fit_status(prefix: str, items: list[tuple[str, str]], room: int,
 
     #  a prefix common to all the names (c-...) dropped
     names = [m for m, _ in items]
-    common = os.path.commonprefix(names)
+    common = common_prefix(names)
     common = common[:common.rfind("-") + 1] if "-" in common else ""
     if common and all(len(m) > len(common) for m in names):
         names = [m[len(common):] for m in names]
