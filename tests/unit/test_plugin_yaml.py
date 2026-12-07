@@ -3,6 +3,7 @@ from functools import cache
 from pathlib import Path
 
 import pytest
+import yaml
 from corpus import REPO_ROOT, plugin_files
 
 from scbi.plugin import yamlfmt
@@ -411,6 +412,19 @@ def test_command_bodies_parsed_with_lines(tmp_path):
     p.write_text("plugin: p\nbuild: |\n  make\n  if cross\n    x\n")
     with pytest.raises(yamlfmt.FormatError, match=r"build: line 4: .*':'"):
         yamlfmt.load(p)
+
+
+def test_colon_in_quoted_part_of_plain_item(tmp_path):
+    """A ': ' inside quotes of a plain list item is not a mapping."""
+    p = tmp_path / "p.yaml"
+    p.write_text("plugin: p\nenv:\n  - A = \"x y: z\"\n  - B = 'u: v'  # c\n"
+                 "  - if not cross:\n      - C = \"a: b\"\n"
+                 "source-tree:\n  - from: src\n")
+    data = yaml.load(p.read_text(), Loader=yamlfmt._Loader)
+    assert data["env"][:2] == ['A = "x y: z"', "B = 'u: v'"]
+    assert data["env"][2] == {"if not cross": ['C = "a: b"']}
+    assert data["source-tree"] == [{"from": "src"}]
+    yamlfmt.load(p)
 
 
 # ------------------------------------------------- plug-ins of scripts.d

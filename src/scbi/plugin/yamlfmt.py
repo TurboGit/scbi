@@ -71,8 +71,37 @@ class FormatError(PluginFormatError):
 # ----------------------------------------------------------- YAML dialect
 
 
+def _quotes_unbalanced(text: str) -> bool:
+    return text.count('"') % 2 == 1 or text.count("'") % 2 == 1
+
+
+def _unsplit_item(item):
+    """A list item read as a mapping because of a ': ' inside a quoted
+    string of a plain scalar (``- VAR = "a: b"``, YAML gives {'VAR = "a':
+    'b"'}): the scalar of its source text. Only for a one-line single pair
+    of plain scalars whose key has an unbalanced quote, so a real mapping
+    item (guard, source-tree entry...) is never changed."""
+    if not isinstance(item, yaml.MappingNode) or item.flow_style or len(item.value) != 1:
+        return item
+    (key, value), = item.value
+    if not (isinstance(key, yaml.ScalarNode) and isinstance(value, yaml.ScalarNode)):
+        return item
+    if key.style is not None or value.style is not None:
+        return item
+    if key.start_mark.line != value.end_mark.line or not _quotes_unbalanced(key.value):
+        return item
+    buffer = key.start_mark.buffer
+    if buffer is None:
+        return item
+    text = buffer[key.start_mark.index:value.end_mark.index]
+    return yaml.ScalarNode("tag:yaml.org,2002:str", text, key.start_mark, value.end_mark)
+
+
 class _Loader(yaml.SafeLoader):
-    pass
+    def compose_sequence_node(self, anchor):
+        node = super().compose_sequence_node(anchor)
+        node.value = [_unsplit_item(i) for i in node.value]
+        return node
 
 
 class _Dumper(yaml.SafeDumper):
