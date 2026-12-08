@@ -188,7 +188,7 @@ def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tars
         rc = io.run(proto.command(tarcp, options, f"{tarurl}/{tarsrc}.sha1", tmp_sha1), cwd)
     else:
         rc = 1
-    if rc != 0 or _sha1_value(tmp_sha1) is None:
+    if rc != 0 or sha1_value(tmp_sha1) is None:
         _rm_f(tmp_sha1)
     elif not _same_file(local_sha1, tmp_sha1):
         do_download = 1
@@ -297,7 +297,7 @@ def file_sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def _sha1_value(path: str) -> str | None:
+def sha1_value(path: str) -> str | None:
     """The SHA-1 of a ``.sha1`` file (``sha1sum`` output: its first word),
     None when not a SHA-1 (missing file, error page...)."""
     try:
@@ -317,7 +317,7 @@ def _local_archive_ok(archive: str, sha1: str) -> bool:
         return False
     if not os.path.exists(sha1):
         return True
-    expected = _sha1_value(sha1)
+    expected = sha1_value(sha1)
     if expected is None:
         return False
     h = hashlib.sha1()

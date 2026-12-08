@@ -18,7 +18,7 @@ import time
 
 from scbi.bashcompat import read_lines_escaped, words
 from scbi.sources import buildid
-from scbi.sources.archive.fetch import check_tool, get_archive, verify_sha256
+from scbi.sources.archive.fetch import check_tool, get_archive, sha1_value, verify_sha256
 from scbi.sources.data import archive_data, archive_exists, display_ref, user_co_dir, vcs_data
 from scbi.sources.run import Run, command_env
 from scbi.sources.vcs import registry
@@ -262,10 +262,11 @@ class Sources:
                         return 1
                 _write(f"source-id-{variant}", f"archive-{ref}")
                 shutil.copyfile(f"source-id-{variant}", "source-id")
+                #  not a SHA-1 (an error page saved by a download): none
                 archive_sha1 = "NONE"
                 if os.path.exists(f"archive-sha1{lnk}"):
-                    archive_sha1 = read_content("archive-sha1").split(" ", 1)[0]
-                _write("source-ref", f"{module} archive {ref} sha-1 {archive_sha1.split(' ', 1)[0]}\n")
+                    archive_sha1 = sha1_value("archive-sha1") or "NONE"
+                _write("source-ref", f"{module} archive {ref} sha-1 {archive_sha1}\n")
                 _write(f"build-id-{variant}", self.build_id(f"archive-{ref}{archive_sha1}"))
                 self._ln("archive-src", "src")
         else:
