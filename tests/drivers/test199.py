@@ -45,3 +45,17 @@ echo '<html><title>404 Not Found</title></html>' > .root/.store/dltar-src.tar.bz
     t.grep('extract archive dltar-src.tar.bz2')
     t.runs('sha1sum .root/.archives/dltar-src.tar.bz2 | diff - .root/saved-archive.sha1')
     t.runs('diff .root/.archives/dltar-src.tar.bz2.sha1 .root/saved-local.sha1')
+
+    #  A local SHA-1 which is an error page (saved by a former driver): removed
+    #  at the next download, the SHA-1 not used
+
+    t.sh("""\
+echo '<html><title>404 Not Found</title></html>' > .root/.archives/dltar-src.tar.bz2.sha1
+rm -f .root/.store/dltar-src.tar.bz2.sha1
+""")
+
+    t.runs('./scbi --tests --update dltar:#0')
+    t.runs('grep "invalid SHA-1 file dltar-src.tar.bz2.sha1 removed" .root/builds/.logs/x86_64-linux-gnu-dltar-report.log')
+    t.nok('-e .root/.archives/dltar-src.tar.bz2.sha1')
+    t.runs('cat .root/builds/dltar/source-ref')
+    t.clean_diff("dltar archive 0 sha-1 NONE\n")

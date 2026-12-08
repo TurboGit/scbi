@@ -201,6 +201,11 @@ def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tars
     removed from the server, server down) keeps them."""
     local = f"{archives}/{tarsrc}"
     local_sha1 = f"{local}.sha1"
+    #  a local SHA-1 which is not a SHA-1 (an error page saved by a former
+    #  driver): never used, removed
+    if os.path.isfile(local_sha1) and sha1_value(local_sha1) is None:
+        _rm_f(local_sha1)
+        elog("invalid", "SHA-1", "file", *words(f"{tarsrc}.sha1"), "removed")
     if not update and _local_archive_ok(local, local_sha1):
         return 0
 
