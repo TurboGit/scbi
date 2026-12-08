@@ -155,7 +155,6 @@ os@-proj-dev                        proj
 os@-protobuf-dev                    protobuf-devel
 os@-ptscotch-dev                    ptscotch-openmpi-devel
 os@-pugixml-dev                     pugixml-devel
-os@-pypy-setuptools
 os@-pyqt-sip                        python3-pyqt5-sip
 os@-pyqt5-dev                       python3-qt5-devel
 os@-pyqt5-dev-tools                 python3-qt5-base

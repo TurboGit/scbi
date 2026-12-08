@@ -155,7 +155,6 @@ os@-proj-dev                        mingw-w64-ucrt-x86_64-proj
 os@-protobuf-dev                    mingw-w64-ucrt-x86_64-protobuf
 os@-ptscotch-dev
 os@-pugixml-dev                     mingw-w64-ucrt-x86_64-pugixml
-os@-pypy-setuptools
 os@-pyqt-sip
 os@-pyqt5-dev                       mingw-w64-ucrt-x86_64-python-pyqt5
 os@-pyqt5-dev-tools                 mingw-w64-ucrt-x86_64-python-pyqt5
