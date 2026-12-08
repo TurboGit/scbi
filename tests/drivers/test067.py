@@ -73,7 +73,9 @@ Script 1
     #  so it is expected above the see "no build needed".
     t.is_('$(grep extract .root/builds/.logs/x86_64-linux-gnu-dltar-report.log | wc -l)', '==', '2')
 
-    #  Update sha-1, same report should now be changed with new archive
+    #  Update sha-1, same report should now be changed with new archive. The
+    #  archive downloaded again is the one extracted above (same content):
+    #  not extracted again, the build is done (new sha-1)
 
     t.sh('cp .root/.store/dltar-2-src.tar.bz2.sha1 .root/.store/dltar-src.tar.bz2.sha1')
 
@@ -86,7 +88,6 @@ xxxx/xx/xx xx:xx:xx : Using cached module plan (xxxxxxxxxxxxxxxxxxxx)
 2022/01/04 19:22:12 : native x86_64-linux-gnu
 2022/01/04 19:22:12 : steps: setup config build install tests wrapup
 2022/01/04 19:22:12 : get sources from archive
-xxxx/xx/xx xx:xx:xx : extract archive dltar-src.tar.bz2
 xxxx/xx/xx xx:xx:xx : trigger: build not up-to-date
 2022/01/04 19:22:12 : install starting
 2022/01/04 19:22:12 : install completed

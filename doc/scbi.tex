@@ -1780,6 +1780,8 @@ vcs:
 
 	The tar archives (uncompressed, gzip, Bzip2, XZ, and Zstandard from Python 3.14) and the zip archives are extracted by the driver itself, no tool is needed. The other formats need their tool: \code{tar} for the tar archives compressed otherwise (Zstandard before Python 3.14, with \code{unzstd}, lzip...), \code{7z} for the \file{.7z} archives.
 
+	An archive is extracted once, into \file{archive-src} in the directory of the module, then used again while its version, its file and its DIR do not change. With \code{--update} the archive is checked again: it is extracted again only when its content changed (its SHA-256 is compared with the one of the archive extracted), whether it was downloaded again or not; a local archive (protocol or URL \emph{none}) replaced by another one is then extracted again. An extraction which did not complete (interrupted build) is always done again.
+
 	Example:
 	\begin{lstlisting}[language={yaml}]
 archive:
@@ -4069,6 +4071,7 @@ This section describes the structure of the sandbox. It is generally not needed 
 	.3 src $\rightarrow$ \des{symlink to sources (vcs or archive)}.
 	.3 archive $\rightarrow$ \des{symlink to extracted archive}.
 	.3 \textbf{[archive-src]} \des{extract of archive}.
+	.3 archive-src-id \des{the archive extracted in archive-src: file, DIR and SHA-256 (written once the extraction completed)}.
 	.3 source-id \des{latest source-id (corresponding to build symlink)}.
 	.3 source-id<variant> \des{version of the source (archive or vcs)}.
 	.3 source-ref \des{the full source reference for QA purpose}.

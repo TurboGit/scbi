@@ -18,7 +18,7 @@ import time
 
 from scbi.bashcompat import read_lines_escaped, words
 from scbi.sources import buildid
-from scbi.sources.archive.fetch import check_tool, get_archive, sha1_value, verify_sha256
+from scbi.sources.archive.fetch import STAMP, check_tool, get_archive, read_stamp, sha1_value, verify_sha256
 from scbi.sources.data import archive_data, archive_exists, display_ref, user_co_dir, vcs_data
 from scbi.sources.run import Run, command_env
 from scbi.sources.vcs import registry
@@ -214,17 +214,25 @@ class Sources:
                 self.out(f"error: {module}-{v}archive function returned {nv - 1} values, 5 or 6 expected")
                 return 1
             tarsrc = tar[5]
+            tardir = tar[6] if nv == 7 else ""
             if tarsrc.upper() == "NONE":
                 hassrc = "no"
             if os.path.isdir("archive-src"):
                 abn = os.path.basename(os.path.realpath("archive"))
                 if tarsrc != abn:
-                    for p in (f"archive-sha1{lnk}", f"archive{lnk}", "archive-src"):
+                    for p in (STAMP, f"archive-sha1{lnk}", f"archive{lnk}", "archive-src"):
                         _rm_rf(p)
             if os.path.isfile(f"source-id-{variant}"):
                 siv = read_content(f"source-id-{variant}")
                 if siv != f"archive-{ref}" or hassrc == "no":
+                    _rm_rf(STAMP)
                     _rm_rf("archive-src")
+            #  the sources extracted before: complete (the stamp, written
+            #  last) and from this archive file and sub-directory (its content
+            #  is checked with --update only)
+            if os.path.isdir("archive-src") and (read_stamp(".") or [])[:2] != [tarsrc, tardir]:
+                _rm_rf(STAMP)
+                _rm_rf("archive-src")
             if hassrc == "yes":
                 if (self.get("DO_UPDATE") == "yes" or not os.path.isdir("archive-src")
                         or not os.path.exists(f"archive{lnk}")):
