@@ -20,7 +20,7 @@ distributions:
   fed:
     family: rpm
     id: [fedora]
-  mingw:
+  mgw:
     family: pacman
 
 packages:
@@ -63,7 +63,7 @@ def test_resolution():
     assert t.value("os@-boost-dev", "rhl") == "boost"
     assert t.value("os@-boost-dev", "fed") == "boost-devel"
     #  no value for the distribution nor its family: known, no package
-    assert t.value("os@-boost-dev", "mingw") == ""
+    assert t.value("os@-boost-dev", "mgw") == ""
     assert t.value("os@-gmic-dev", "rhl") == ""
     assert t.value("os@-gmic-dev", "fed") == "gmic-devel"
     #  a list, an explicit empty value
@@ -137,11 +137,11 @@ def test_load_skips_invalid_layers(tmp_path):
 
 def test_factor():
     t = table_of()
-    values = {"deb": "libx-dev", "ubt": "libx-dev", "rhl": "x", "fed": "x-devel", "mingw": "mingw-x"}
+    values = {"deb": "libx-dev", "ubt": "libx-dev", "rhl": "x", "fed": "x-devel", "mgw": "mingw-x"}
     #  a tie: the value of the first member
     assert ostable.factor(values, t) == {
-        "dpkg": "libx-dev", "rpm": "x", "fed": "x-devel", "mingw": "mingw-x"}
-    values = {"deb": "a", "ubt": "b", "rhl": "", "fed": "", "mingw": ""}
+        "dpkg": "libx-dev", "rpm": "x", "fed": "x-devel", "mgw": "mingw-x"}
+    values = {"deb": "a", "ubt": "b", "rhl": "", "fed": "", "mgw": ""}
     assert ostable.factor(values, t) == {"dpkg": "a", "ubt": "b"}
     #  a version key is kept as is
     assert ostable.factor({"deb": "a", "ubt": "a", "deb~12": "c"}, t) == {"dpkg": "a", "deb~12": "c"}

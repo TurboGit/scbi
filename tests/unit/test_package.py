@@ -67,13 +67,13 @@ packages:
   os@-gmic-dev:
     dpkg: libgmic-dev
     fed: gmic-devel
-    mingw: mingw-w64-ucrt-x86_64-gmic
+    mgw: mingw-w64-ucrt-x86_64-gmic
 
 # not found: rhl cos rky
 # os@-gmic-dev is in the table:
 #   dpkg: libgmic-dev
 #   fed: gmic-devel
-#   mingw: mingw-w64-ucrt-x86_64-gmic
+#   mgw: mingw-w64-ucrt-x86_64-gmic
 """
     #  the entry is valid
     data = ostable.load_data(text)
@@ -85,7 +85,7 @@ def test_draft_not_found_is_no_package():
     #  not in CentOS Stream 10 nor Fedora (zlib-ng): no rpm value for them
     assert data["packages"]["os@-zlib1g-dev"] == {
         "dpkg": "zlib1g-dev", "rpm": "zlib-devel", "cos": "", "fed": "",
-        "mingw": "mingw-w64-ucrt-x86_64-zlib"}
+        "mgw": "mingw-w64-ucrt-x86_64-zlib"}
 
 
 def test_draft_project_and_alternatives():
@@ -95,7 +95,7 @@ def test_draft_project_and_alternatives():
     #  a project of Debian only
     text = draft("libboost-all-dev")
     assert "  os@-boost-all-dev:\n    dpkg: libboost-all-dev\n" in text
-    assert "# not found: rhl cos rky fed mingw" in text
+    assert "# not found: rhl cos rky fed mgw" in text
 
 
 def test_draft_errors():
