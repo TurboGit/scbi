@@ -1,0 +1,208 @@
+[
+ {
+  "binnames": [
+   "mingw32-zlib",
+   "mingw32-zlib-static",
+   "mingw64-zlib",
+   "mingw64-zlib-static",
+   "ucrt64-zlib",
+   "ucrt64-zlib-static",
+   "mingw32-zlib-debuginfo",
+   "mingw64-zlib-debuginfo",
+   "ucrt64-zlib-debuginfo"
+  ],
+  "repo": "fedora_45",
+  "srcname": "mingw-zlib",
+  "subrepo": "release",
+  "version": "1.3.2"
+ },
+ {
+  "binname": "mingw-w64-ucrt-x86_64-zlib",
+  "repo": "msys2_ucrt64",
+  "srcname": "mingw-w64-zlib",
+  "version": "1.4"
+ },
+ {
+  "binname": "mingw-w64-ucrt-x86_64-minizip",
+  "repo": "msys2_ucrt64",
+  "srcname": "mingw-w64-zlib",
+  "version": "1.4"
+ },
+ {
+  "binnames": [
+   "zlib-debugsource",
+   "zlib-debuginfo",
+   "minizip-compat-devel",
+   "minizip-compat",
+   "zlib-static",
+   "zlib-devel",
+   "zlib"
+  ],
+  "repo": "almalinux_9",
+  "srcname": "zlib",
+  "subrepo": "BaseOS",
+  "version": "1.2.11"
+ },
+ {
+  "binnames": [
+   "ucrt64-zlib-static",
+   "ucrt64-zlib",
+   "mingw64-zlib-static",
+   "mingw64-zlib",
+   "mingw32-zlib-static",
+   "mingw32-zlib"
+  ],
+  "repo": "almalinux_9",
+  "srcname": "mingw-zlib",
+  "subrepo": "CRB",
+  "version": "1.3.1"
+ },
+ {
+  "binnames": [
+   "mingw32-zlib",
+   "mingw32-zlib-static",
+   "mingw64-zlib",
+   "mingw64-zlib-static"
+  ],
+  "repo": "centos_stream_10",
+  "srcname": "mingw-zlib",
+  "subrepo": "CRB",
+  "version": "1.3.1"
+ },
+ {
+  "binnames": [
+   "mingw32-zlib",
+   "mingw32-zlib-static",
+   "mingw64-zlib",
+   "mingw64-zlib-static",
+   "ucrt64-zlib",
+   "ucrt64-zlib-static"
+  ],
+  "repo": "centos_stream_10",
+  "srcname": "mingw-zlib",
+  "subrepo": "CRB",
+  "version": "1.3.1"
+ },
+ {
+  "binnames": [
+   "zlib1g",
+   "zlib1g-dev",
+   "zlib1g-udeb",
+   "lib64z1",
+   "lib64z1-dev",
+   "lib32z1",
+   "lib32z1-dev",
+   "libn32z1",
+   "libn32z1-dev",
+   "minizip",
+   "libminizip1t64",
+   "libminizip-dev"
+  ],
+  "repo": "debian_13",
+  "srcname": "zlib",
+  "subrepo": "trixie/main",
+  "version": "1.3.dfsg+really1.3.1"
+ },
+ {
+  "binnames": [
+   "zlib1g",
+   "zlib1g-dev",
+   "zlib1g-udeb",
+   "lib64z1",
+   "lib64z1-dev",
+   "lib32z1",
+   "lib32z1-dev",
+   "libn32z1",
+   "libn32z1-dev",
+   "minizip",
+   "libminizip1t64",
+   "libminizip-dev"
+  ],
+  "repo": "debian_13",
+  "srcname": "zlib",
+  "subrepo": "trixie-security/main",
+  "version": "1.3.dfsg+really1.3.1"
+ },
+ {
+  "binnames": [
+   "minizip1.2",
+   "minizip1.2-devel",
+   "minizip1.2-debuginfo",
+   "minizip1.2-debugsource"
+  ],
+  "repo": "epel_9",
+  "srcname": "minizip1.2",
+  "version": "1.2.11"
+ },
+ {
+  "binnames": [
+   "zlib",
+   "zlib-devel",
+   "zlib-static",
+   "minizip-compat",
+   "minizip-compat-devel"
+  ],
+  "repo": "rocky_9",
+  "srcname": "zlib",
+  "subrepo": "BaseOS",
+  "version": "1.2.11"
+ },
+ {
+  "binnames": [
+   "mingw32-zlib",
+   "mingw32-zlib-static",
+   "mingw64-zlib",
+   "mingw64-zlib-static",
+   "ucrt64-zlib",
+   "ucrt64-zlib-static"
+  ],
+  "repo": "rocky_9",
+  "srcname": "mingw-zlib",
+  "subrepo": "CRB",
+  "version": "1.3.1"
+ },
+ {
+  "binnames": [
+   "zlib1g",
+   "zlib1g-dev",
+   "zlib1g-udeb",
+   "lib64z1",
+   "lib64z1-dev",
+   "lib32z1",
+   "lib32z1-dev",
+   "libn32z1",
+   "libn32z1-dev",
+   "libx32z1",
+   "libx32z1-dev",
+   "minizip",
+   "libminizip1t64",
+   "libminizip-dev"
+  ],
+  "repo": "ubuntu_24_04",
+  "srcname": "zlib",
+  "subrepo": "noble-updates/main",
+  "version": "1.3.dfsg"
+ },
+ {
+  "binnames": [
+   "zlib1g",
+   "zlib1g-dev",
+   "zlib1g-udeb",
+   "lib64z1",
+   "lib64z1-dev",
+   "lib32z1",
+   "lib32z1-dev",
+   "libn32z1",
+   "libn32z1-dev",
+   "libx32z1",
+   "libx32z1-dev",
+   "minizip",
+   "libminizip1t64",
+   "libminizip-dev"
+  ],
+  "repo": "ubuntu_24_04",
+  "srcname": "zlib",
+  "subrepo": "noble/main",
+  "version": "1.3.dfsg"
+ }
+]
