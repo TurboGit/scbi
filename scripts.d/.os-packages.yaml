@@ -66,7 +66,7 @@ distributions:
     repology:
       - fedora_{major}
     repology-version: 45
-  mingw:
+  mgw:
     family: pacman
     description: MSYS2 MinGW (Windows, detected by the driver)
     repology:
@@ -79,59 +79,59 @@ packages:
   os@-archive-dev:
     dpkg: libarchive-dev
     rpm: libarchive-devel
-    mingw: mingw-w64-ucrt-x86_64-libarchive
+    mgw: mingw-w64-ucrt-x86_64-libarchive
   os@-autoconf:
     dpkg: autoconf
     rpm: autoconf
-    mingw: autoconf-wrapper
+    mgw: autoconf-wrapper
   os@-automake:
     dpkg: automake
     rpm: automake
-    mingw: automake-wrapper
+    mgw: automake-wrapper
   os@-autotools-dev:
     dpkg: autotools-dev
-    mingw: mingw-w64-ucrt-x86_64-autotools
+    mgw: mingw-w64-ucrt-x86_64-autotools
   os@-avif-dev:
     dpkg: libavif-dev
     rpm: libavif-devel
-    mingw: mingw-w64-ucrt-x86_64-libavif
+    mgw: mingw-w64-ucrt-x86_64-libavif
   os@-bison:
     dpkg: bison
     rpm: bison
-    mingw: bison
+    mgw: bison
   os@-blas-dev:
     dpkg: libblas-dev
     rpm: blas-devel
-    mingw: mingw-w64-ucrt-x86_64-openblas
+    mgw: mingw-w64-ucrt-x86_64-openblas
   os@-boost-chrono-dev:
     dpkg: libboost-chrono-dev
     rpm: boost-chrono
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-date-time-dev:
     dpkg: libboost-date-time-dev
     rpm: boost-date-time
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-dev:
     dpkg: libboost-dev
     rpm: boost-devel
     rhl: boost
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-filestsystem-dev:
     dpkg: libboost-filesystem-dev
     rpm: boost-filesystem
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-filesystem-dev:
     dpkg: libboost-filesystem-dev
     rpm: boost-filesystem
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-graph-dev:
     dpkg: libboost-graph-dev
     rpm: boost-graph
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-locale-dev:
     dpkg: libboost-locale-dev
     rpm: boost-locale
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-mpi-python-dev:
     dpkg: libboost-mpi-python-dev
     rpm: boost-openmpi-python3
@@ -139,52 +139,52 @@ packages:
   os@-boost-python-dev:
     dpkg: libboost-python-dev
     rpm: boost-python3
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-regex-dev:
     dpkg: libboost-regex-dev
     rpm: boost-regex
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-serialization-dev:
     dpkg: libboost-serialization-dev
     rpm: boost-serialization
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-signals-dev:
     dpkg: libboost-signals-dev
     ubt: ''
   os@-boost-thread-dev:
     dpkg: libboost-thread-dev
     rpm: boost-thread
-    mingw: mingw-w64-ucrt-x86_64-boost
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-bz2-dev:
     dpkg: libbz2-dev
     rpm: bzip2-devel
-    mingw: mingw-w64-ucrt-x86_64-bzip2
+    mgw: mingw-w64-ucrt-x86_64-bzip2
   os@-c6-dev:
     dpkg: libc6-dev
     rpm: glibc-devel
   os@-cairo-dev:
     dpkg: libcairo2-dev
     rpm: cairo-devel
-    mingw: mingw-w64-ucrt-x86_64-cairo
+    mgw: mingw-w64-ucrt-x86_64-cairo
   os@-cfitsio-dev:
     dpkg: libcfitsio-dev
     rpm: cfitsio-devel
-    mingw: mingw-w64-ucrt-x86_64-cfitsio
+    mgw: mingw-w64-ucrt-x86_64-cfitsio
   os@-cgal-dev:
     dpkg: libcgal-dev
     rpm: CGAL-devel
-    mingw: mingw-w64-ucrt-x86_64-cgal
+    mgw: mingw-w64-ucrt-x86_64-cgal
   os@-cgns-dev:
     dpkg: libcgns-dev
     rpm: cgnslib-devel
-    mingw: mingw-w64-ucrt-x86_64-cgns
+    mgw: mingw-w64-ucrt-x86_64-cgns
   os@-chrpath:
     dpkg: chrpath
     rpm: chrpath
   os@-clang:
     dpkg: clang
     rpm: clang
-    mingw: mingw-w64-ucrt-x86_64-clang
+    mgw: mingw-w64-ucrt-x86_64-clang
   os@-clang-10:
     dpkg: clang-10
     ubt: ''
@@ -205,11 +205,11 @@ packages:
   os@-cli11:
     dpkg: libcli11-dev
     rpm: cli11-devel
-    mingw: mingw-w64-ucrt-x86_64-cli11
+    mgw: mingw-w64-ucrt-x86_64-cli11
   os@-cmake:
     dpkg: cmake
     rpm: cmake
-    mingw: mingw-w64-ucrt-x86_64-cmake
+    mgw: mingw-w64-ucrt-x86_64-cmake
   os@-cminpack-dev:
     dpkg: libcminpack-dev
     fed: cminpack-devel
@@ -225,11 +225,11 @@ packages:
   os@-cppunit-dev:
     dpkg: libcppunit-dev
     rpm: cppunit-devel
-    mingw: mingw-w64-ucrt-x86_64-cppunit
+    mgw: mingw-w64-ucrt-x86_64-cppunit
   os@-crypto++:
     dpkg: libcrypto++-dev
     rpm: cryptopp-devel
-    mingw: mingw-w64-ucrt-x86_64-crypto++
+    mgw: mingw-w64-ucrt-x86_64-crypto++
   os@-cups2-dev:
     dpkg: libcups2-dev
     rpm: cups-devel
@@ -237,195 +237,195 @@ packages:
     dpkg: libcurl4t64
     rpm: libcurl-devel
     deb~12: libcurl4
-    mingw: mingw-w64-ucrt-x86_64-curl
+    mgw: mingw-w64-ucrt-x86_64-curl
   os@-curl4-gnutls-dev:
     dpkg: libcurl4-gnutls-dev
     rpm: libcurl-devel
-    mingw: mingw-w64-ucrt-x86_64-curl
+    mgw: mingw-w64-ucrt-x86_64-curl
   os@-curl4-openssl-dev:
     dpkg: libcurl4-openssl-dev
     rpm: libcurl-devel
-    mingw: mingw-w64-ucrt-x86_64-curl
+    mgw: mingw-w64-ucrt-x86_64-curl
   os@-doxygen:
     dpkg: doxygen
     rpm: doxygen
-    mingw: doxygen
+    mgw: doxygen
   os@-egl1-mesa-dev:
     dpkg: libegl1-mesa-dev
     rpm: mesa-libEGL-devel
   os@-eigen3-dev:
     dpkg: libeigen3-dev
     rpm: eigen3-devel
-    mingw: mingw-w64-ucrt-x86_64-eigen3
+    mgw: mingw-w64-ucrt-x86_64-eigen3
   os@-exiv2-dev:
     dpkg: libexiv2-dev
     rpm: exiv2-devel
-    mingw: mingw-w64-ucrt-x86_64-exiv2
+    mgw: mingw-w64-ucrt-x86_64-exiv2
   os@-fftw3-dev:
     dpkg: libfftw3-dev
     rpm: fftw-devel
-    mingw: mingw-w64-ucrt-x86_64-fftw
+    mgw: mingw-w64-ucrt-x86_64-fftw
   os@-findbin:
     dpkg: libfindbin-libs-perl
     rpm: perl-FindBin
-    mingw: perl
+    mgw: perl
   os@-flex:
     dpkg: flex
     rpm: flex
-    mingw: flex
+    mgw: flex
   os@-fmt-dev:
     dpkg: libfmt-dev
     rpm: fmt-devel
-    mingw: mingw-w64-ucrt-x86_64-fmt
+    mgw: mingw-w64-ucrt-x86_64-fmt
   os@-freeimage-dev:
     dpkg: libfreeimage-dev
     fed: freeimage-devel
-    mingw: mingw-w64-ucrt-x86_64-freeimage
+    mgw: mingw-w64-ucrt-x86_64-freeimage
   os@-freetype-dev:
     dpkg: libfreetype-dev
     rpm: freetype-devel
-    mingw: mingw-w64-ucrt-x86_64-freetype
+    mgw: mingw-w64-ucrt-x86_64-freetype
   os@-freetype6-dev:
     dpkg: libfreetype6-dev
     rpm: freetype-devel
     ubt: libfreetype-dev
-    mingw: mingw-w64-ucrt-x86_64-freetype
+    mgw: mingw-w64-ucrt-x86_64-freetype
   os@-freexl-dev:
     dpkg: libfreexl-dev
     rpm: freexl-devel
-    mingw: mingw-w64-ucrt-x86_64-libfreexl
+    mgw: mingw-w64-ucrt-x86_64-libfreexl
   os@-ftgl-dev:
     dpkg: libftgl-dev
     rpm: ftgl-devel
-    mingw: mingw-w64-ucrt-x86_64-ftgl
+    mgw: mingw-w64-ucrt-x86_64-ftgl
   os@-g++:
     dpkg: g++
     rpm: gcc-c++
-    mingw: mingw-w64-ucrt-x86_64-gcc
+    mgw: mingw-w64-ucrt-x86_64-gcc
   os@-gcc:
     dpkg: gcc
     rpm: gcc
-    mingw: mingw-w64-ucrt-x86_64-gcc
+    mgw: mingw-w64-ucrt-x86_64-gcc
   os@-gdal-dev:
     dpkg: libgdal-dev
     rpm: gdal-devel
-    mingw: mingw-w64-ucrt-x86_64-gdal
+    mgw: mingw-w64-ucrt-x86_64-gdal
   os@-geos-dev:
     dpkg: libgeos-dev
     rpm: geos-devel
-    mingw: mingw-w64-ucrt-x86_64-geos
+    mgw: mingw-w64-ucrt-x86_64-geos
   os@-gfortran:
     dpkg: gfortran
     rpm: gcc-gfortran
-    mingw: mingw-w64-ucrt-x86_64-gcc-fortran
+    mgw: mingw-w64-ucrt-x86_64-gcc-fortran
   os@-gl2ps-dev:
     dpkg: libgl2ps-dev
     rpm: gl2ps-devel
-    mingw: mingw-w64-ucrt-x86_64-gl2ps
+    mgw: mingw-w64-ucrt-x86_64-gl2ps
   os@-glew-dev:
     dpkg: libglew-dev
     rpm: glew-devel
-    mingw: mingw-w64-ucrt-x86_64-glew
+    mgw: mingw-w64-ucrt-x86_64-glew
   os@-glfw3-dev:
     dpkg: libglfw3-dev
     rpm: glfw-devel
-    mingw: mingw-w64-ucrt-x86_64-glfw
+    mgw: mingw-w64-ucrt-x86_64-glfw
   os@-glu1-mesa-dev:
     dpkg: libglu1-mesa-dev
     rpm: mesa-libGLU-devel
   os@-gmic-dev:
     dpkg: libgmic-dev
     fed: gmic-devel
-    mingw: mingw-w64-ucrt-x86_64-gmic
+    mgw: mingw-w64-ucrt-x86_64-gmic
   os@-gmp-dev:
     dpkg: libgmp-dev
     rpm: gmp-devel
-    mingw: mingw-w64-ucrt-x86_64-gmp
+    mgw: mingw-w64-ucrt-x86_64-gmp
   os@-gomp1:
     dpkg: libgomp1
     rpm: libgomp
-    mingw: mingw-w64-ucrt-x86_64-gcc-libs
+    mgw: mingw-w64-ucrt-x86_64-gcc-libs
   os@-gphoto2-dev:
     dpkg: libgphoto2-dev
     rpm: libgphoto2-devel
-    mingw: mingw-w64-ucrt-x86_64-libgphoto2
+    mgw: mingw-w64-ucrt-x86_64-libgphoto2
   os@-graphicsmagick1-dev:
     dpkg: libgraphicsmagick1-dev
     rpm: GraphicsMagick-devel
-    mingw: mingw-w64-ucrt-x86_64-graphicsmagick
+    mgw: mingw-w64-ucrt-x86_64-graphicsmagick
   os@-graphviz:
     dpkg: graphviz
     rpm: graphviz
-    mingw: mingw-w64-ucrt-x86_64-graphviz
+    mgw: mingw-w64-ucrt-x86_64-graphviz
   os@-graphviz-dev:
     dpkg: libgraphviz-dev
     rpm: graphviz-devel
-    mingw: mingw-w64-ucrt-x86_64-graphviz
+    mgw: mingw-w64-ucrt-x86_64-graphviz
   os@-haru-dev:
     dpkg: libhpdf-dev
     rpm: libharu-devel
-    mingw: mingw-w64-ucrt-x86_64-libharu
+    mgw: mingw-w64-ucrt-x86_64-libharu
   os@-hdf5-dev:
     dpkg: libhdf5-dev
     rpm: hdf5-devel
-    mingw: mingw-w64-ucrt-x86_64-hdf5
+    mgw: mingw-w64-ucrt-x86_64-hdf5
   os@-hdf5-openmpi-dev:
     dpkg: libhdf5-openmpi-dev
     rpm: hdf5-openmpi-devel
   os@-hdf5-tools:
     dpkg: hdf5-tools
     rpm: hdf5
-    mingw: mingw-w64-ucrt-x86_64-hdf5
+    mgw: mingw-w64-ucrt-x86_64-hdf5
   os@-heif-dev:
     dpkg: libheif-dev
     rpm: libheif-devel
-    mingw: mingw-w64-ucrt-x86_64-libheif
+    mgw: mingw-w64-ucrt-x86_64-libheif
   os@-image-exiftool-perl:
     dpkg: libimage-exiftool-perl
     rpm: perl-Image-ExifTool
   os@-intltool:
     dpkg: intltool
     rpm: intltool
-    mingw: intltool
+    mgw: intltool
   os@-jpeg-dev:
     dpkg: libjpeg-dev
     rpm: libjpeg-turbo-devel
-    mingw: mingw-w64-ucrt-x86_64-libjpeg-turbo
+    mgw: mingw-w64-ucrt-x86_64-libjpeg-turbo
   os@-json-c-dev:
     dpkg: libjson-c-dev
     rpm: json-c-devel
-    mingw: mingw-w64-ucrt-x86_64-json-c
+    mgw: mingw-w64-ucrt-x86_64-json-c
   os@-json-glib-dev:
     dpkg: libjson-glib-dev
     rpm: json-glib-devel
-    mingw: mingw-w64-ucrt-x86_64-json-glib
+    mgw: mingw-w64-ucrt-x86_64-json-glib
   os@-jxl-dev:
     dpkg: libjxl-dev
     rpm: libjxl-devel
-    mingw: mingw-w64-ucrt-x86_64-libjxl
+    mgw: mingw-w64-ucrt-x86_64-libjxl
   os@-lapack-dev:
     dpkg: liblapack-dev
     rpm: lapack-devel
-    mingw: mingw-w64-ucrt-x86_64-lapack
+    mgw: mingw-w64-ucrt-x86_64-lapack
   os@-lapacke-dev:
     dpkg: liblapacke-dev
     rpm: lapack-devel
-    mingw: mingw-w64-ucrt-x86_64-lapacke
+    mgw: mingw-w64-ucrt-x86_64-lapacke
   os@-lcms2-dev:
     dpkg: liblcms2-dev
     rpm: lcms2-devel
-    mingw: mingw-w64-ucrt-x86_64-lcms2
+    mgw: mingw-w64-ucrt-x86_64-lcms2
   os@-lensfun-dev:
     dpkg: liblensfun-dev
     rpm: lensfun-devel
-    mingw: mingw-w64-ucrt-x86_64-lensfun
+    mgw: mingw-w64-ucrt-x86_64-lensfun
   os@-libcap-dev:
     dpkg: libcap-dev
     rpm: libcap-devel
   os@-libtool:
     dpkg: libtool
     rpm: libtool
-    mingw: mingw-w64-ucrt-x86_64-libtool
+    mgw: mingw-w64-ucrt-x86_64-libtool
   os@-llvm-10:
     dpkg: llvm-10
     ubt: ''
@@ -446,74 +446,74 @@ packages:
   os@-lua5.3-dev:
     dpkg: liblua5.3-dev
     rpm: lua-devel
-    mingw: mingw-w64-ucrt-x86_64-lua53
+    mgw: mingw-w64-ucrt-x86_64-lua53
   os@-lua5.4-dev:
     dpkg: liblua5.4-dev
     rpm: lua-devel
-    mingw: mingw-w64-ucrt-x86_64-lua54
+    mgw: mingw-w64-ucrt-x86_64-lua54
   os@-make:
     dpkg: make
     rpm: make
-    mingw: make
+    mgw: make
   os@-makeinfo:
     dpkg: texinfo
     rpm: texinfo
-    mingw: mingw-w64-ucrt-x86_64-texinfo
+    mgw: mingw-w64-ucrt-x86_64-texinfo
   os@-meshio-tools:
     dpkg: meshio-tools
-    mingw: mingw-w64-ucrt-x86_64-python-meshio
+    mgw: mingw-w64-ucrt-x86_64-python-meshio
   os@-meson:
     dpkg: meson
     rpm: meson
-    mingw: mingw-w64-ucrt-x86_64-meson
+    mgw: mingw-w64-ucrt-x86_64-meson
   os@-metis-dev:
     dpkg: libmetis-dev
     rpm: metis-devel
-    mingw: mingw-w64-ucrt-x86_64-metis
+    mgw: mingw-w64-ucrt-x86_64-metis
   os@-mpc-dev:
     dpkg: libmpc-dev
     rpm: libmpc-devel
-    mingw: mingw-w64-ucrt-x86_64-mpc
+    mgw: mingw-w64-ucrt-x86_64-mpc
   os@-mpfr-dev:
     dpkg: libmpfr-dev
     rpm: mpfr-devel
-    mingw: mingw-w64-ucrt-x86_64-mpfr
+    mgw: mingw-w64-ucrt-x86_64-mpfr
   os@-ncurses-dev:
     dpkg: libncurses-dev
     rpm: ncurses-devel
-    mingw: mingw-w64-ucrt-x86_64-ncurses
+    mgw: mingw-w64-ucrt-x86_64-ncurses
   os@-ninja:
     dpkg: ninja-build
     rpm: ninja-build
-    mingw: mingw-w64-ucrt-x86_64-ninja
+    mgw: mingw-w64-ucrt-x86_64-ninja
   os@-nlohmann-json3-dev:
     dpkg: nlohmann-json3-dev
     rpm: json-devel
-    mingw: mingw-w64-ucrt-x86_64-nlohmann-json
+    mgw: mingw-w64-ucrt-x86_64-nlohmann-json
   os@-nlopt:
     dpkg: libnlopt0
     rpm: NLopt
-    mingw: mingw-w64-ucrt-x86_64-nlopt
+    mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt-cxx:
     dpkg: libnlopt-cxx0
     rpm: NLopt
-    mingw: mingw-w64-ucrt-x86_64-nlopt
+    mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt-cxx-dev:
     dpkg: libnlopt-cxx-dev
     rpm: NLopt-devel
-    mingw: mingw-w64-ucrt-x86_64-nlopt
+    mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt-dev:
     dpkg: libnlopt-dev
     rpm: NLopt-devel
-    mingw: mingw-w64-ucrt-x86_64-nlopt
+    mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt0:
     dpkg: libnlopt0
     rpm: NLopt
-    mingw: mingw-w64-ucrt-x86_64-nlopt
+    mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-ogg-dev:
     dpkg: libogg-dev
     rpm: libogg-devel
-    mingw: mingw-w64-ucrt-x86_64-libogg
+    mgw: mingw-w64-ucrt-x86_64-libogg
   os@-omniidl:
     dpkg: omniidl
     fed: omniORB-devel
@@ -547,48 +547,48 @@ packages:
   os@-onnxruntime-dev:
     dpkg: libonnxruntime-dev
     fed: onnxruntime-devel
-    mingw: mingw-w64-ucrt-x86_64-onnxruntime
+    mgw: mingw-w64-ucrt-x86_64-onnxruntime
   os@-openblas-dev:
     dpkg: libopenblas-dev
     rpm: openblas-devel
-    mingw: mingw-w64-ucrt-x86_64-openblas
+    mgw: mingw-w64-ucrt-x86_64-openblas
   os@-opencv-core-dev:
     dpkg: libopencv-core-dev
     rpm: opencv-devel
-    mingw: mingw-w64-ucrt-x86_64-opencv
+    mgw: mingw-w64-ucrt-x86_64-opencv
   os@-opencv-dev:
     dpkg: libopencv-dev
     rpm: opencv-devel
-    mingw: mingw-w64-ucrt-x86_64-opencv
+    mgw: mingw-w64-ucrt-x86_64-opencv
   os@-opencv-features2d-dev:
     dpkg: libopencv-features2d-dev
     rpm: opencv-devel
-    mingw: mingw-w64-ucrt-x86_64-opencv
+    mgw: mingw-w64-ucrt-x86_64-opencv
   os@-opencv-flann-dev:
     dpkg: libopencv-flann-dev
     rpm: opencv-devel
-    mingw: mingw-w64-ucrt-x86_64-opencv
+    mgw: mingw-w64-ucrt-x86_64-opencv
   os@-opencv-imgproc-dev:
     dpkg: libopencv-imgproc-dev
     rpm: opencv-devel
-    mingw: mingw-w64-ucrt-x86_64-opencv
+    mgw: mingw-w64-ucrt-x86_64-opencv
   os@-openexr-dev:
     dpkg: libopenexr-dev
     rpm: openexr-devel
-    mingw: mingw-w64-ucrt-x86_64-openexr
+    mgw: mingw-w64-ucrt-x86_64-openexr
   os@-openjp2-7-dev:
     rpm: openjpeg2-devel
     fed: openjpeg-devel
-    mingw: mingw-w64-ucrt-x86_64-openjpeg2
+    mgw: mingw-w64-ucrt-x86_64-openjpeg2
   os@-openjp2-dev:
     dpkg: libopenjp2-7-dev
     rpm: openjpeg2-devel
     fed: openjpeg-devel
-    mingw: mingw-w64-ucrt-x86_64-openjpeg2
+    mgw: mingw-w64-ucrt-x86_64-openjpeg2
   os@-openjph-dev:
     dpkg: libopenjph-dev
     rpm: libopenjph-devel
-    mingw: mingw-w64-ucrt-x86_64-openjph
+    mgw: mingw-w64-ucrt-x86_64-openjph
   os@-openmpi-dev:
     dpkg: libopenmpi-dev
     rpm: openmpi-devel
@@ -606,78 +606,78 @@ packages:
   os@-pcre2-dev:
     dpkg: libpcre2-dev
     rpm: pcre2-devel
-    mingw: mingw-w64-ucrt-x86_64-pcre2
+    mgw: mingw-w64-ucrt-x86_64-pcre2
   os@-pcre3-dev:
     dpkg: libpcre3-dev
     ubt: ''
-    mingw: mingw-w64-ucrt-x86_64-pcre
+    mgw: mingw-w64-ucrt-x86_64-pcre
   os@-pkg-config:
     dpkg: pkgconf
     rpm: pkgconf-pkg-config
-    mingw: mingw-w64-ucrt-x86_64-pkgconf
+    mgw: mingw-w64-ucrt-x86_64-pkgconf
   os@-png-dev:
     dpkg: libpng-dev
     rpm: libpng-devel
-    mingw: mingw-w64-ucrt-x86_64-libpng
+    mgw: mingw-w64-ucrt-x86_64-libpng
   os@-po4a:
     dpkg: po4a
     rpm: po4a
-    mingw: po4a
+    mgw: po4a
   os@-pod-parser-perl:
     dpkg: libpod-parser-perl
     rpm: perl-Pod-Parser
   os@-postgresql:
     dpkg: libpq-dev
     rpm: libpq-devel
-    mingw: mingw-w64-ucrt-x86_64-postgresql
+    mgw: mingw-w64-ucrt-x86_64-postgresql
   os@-potrace-dev:
     dpkg: libpotrace-dev
     rpm: potrace-devel
-    mingw: mingw-w64-ucrt-x86_64-potrace
+    mgw: mingw-w64-ucrt-x86_64-potrace
   os@-proj-dev:
     dpkg: libproj-dev
     rpm: proj
-    mingw: mingw-w64-ucrt-x86_64-proj
+    mgw: mingw-w64-ucrt-x86_64-proj
   os@-protobuf-dev:
     dpkg: libprotobuf-dev
     rpm: protobuf-devel
-    mingw: mingw-w64-ucrt-x86_64-protobuf
+    mgw: mingw-w64-ucrt-x86_64-protobuf
   os@-ptscotch-dev:
     dpkg: libptscotch-dev
     rpm: ptscotch-openmpi-devel
   os@-pugixml-dev:
     dpkg: libpugixml-dev
     rpm: pugixml-devel
-    mingw: mingw-w64-ucrt-x86_64-pugixml
+    mgw: mingw-w64-ucrt-x86_64-pugixml
   os@-pyqt-sip:
     dpkg: python3-pyqt5.sip
     rpm: python3-pyqt5-sip
   os@-pyqt5-dev:
     dpkg: pyqt5-dev
     rpm: python3-qt5-devel
-    mingw: mingw-w64-ucrt-x86_64-python-pyqt5
+    mgw: mingw-w64-ucrt-x86_64-python-pyqt5
   os@-pyqt5-dev-tools:
     dpkg: pyqt5-dev-tools
     rpm: python3-qt5-base
-    mingw: mingw-w64-ucrt-x86_64-python-pyqt5
+    mgw: mingw-w64-ucrt-x86_64-python-pyqt5
   os@-python3:
     dpkg: python3
     rpm: python3
-    mingw: mingw-w64-ucrt-x86_64-python
+    mgw: mingw-w64-ucrt-x86_64-python
   os@-python3-cftime:
     dpkg: python3-cftime
     rpm: python3-cftime
   os@-python3-dev:
     dpkg: libpython3-dev
     rpm: python3-devel
-    mingw: mingw-w64-ucrt-x86_64-python
+    mgw: mingw-w64-ucrt-x86_64-python
   os@-python3-distutils-extra:
     dpkg: python3-distutils-extra
     rpm: python3-distutils-extra
   os@-python3-docutils:
     dpkg: python3-docutils
     rpm: python3-docutils
-    mingw: mingw-w64-ucrt-x86_64-python-docutils
+    mgw: mingw-w64-ucrt-x86_64-python-docutils
   os@-python3-gitdb:
     dpkg: python3-gitdb
     rpm: python3-gitdb
@@ -687,38 +687,38 @@ packages:
   os@-python3-h5py:
     dpkg: python3-h5py
     rpm: python3-h5py
-    mingw: mingw-w64-ucrt-x86_64-python-h5py
+    mgw: mingw-w64-ucrt-x86_64-python-h5py
   os@-python3-importlib-metadata:
     dpkg: python3-importlib-metadata
     rpm: python3-importlib-metadata
-    mingw: mingw-w64-ucrt-x86_64-python-importlib-metadata
+    mgw: mingw-w64-ucrt-x86_64-python-importlib-metadata
   os@-python3-jsonschema:
     dpkg: python3-jsonschema
     rpm: python3-jsonschema
-    mingw: mingw-w64-ucrt-x86_64-python-jsonschema
+    mgw: mingw-w64-ucrt-x86_64-python-jsonschema
   os@-python3-lark:
     dpkg: python3-lark
     rpm: python3-lark
-    mingw: mingw-w64-ucrt-x86_64-python-lark-parser
+    mgw: mingw-w64-ucrt-x86_64-python-lark-parser
   os@-python3-lxml:
     dpkg: python3-lxml
     rpm: python3-lxml
-    mingw: mingw-w64-ucrt-x86_64-python-lxml
+    mgw: mingw-w64-ucrt-x86_64-python-lxml
   os@-python3-matplotlib:
     dpkg: python3-matplotlib
     rpm: python3-matplotlib
-    mingw: mingw-w64-ucrt-x86_64-python-matplotlib
+    mgw: mingw-w64-ucrt-x86_64-python-matplotlib
   os@-python3-meshio:
     dpkg: python3-meshio
-    mingw: mingw-w64-ucrt-x86_64-python-meshio
+    mgw: mingw-w64-ucrt-x86_64-python-meshio
   os@-python3-mpi4py:
     dpkg: python3-mpi4py
     rpm: python3-mpi4py-openmpi
-    mingw: mingw-w64-ucrt-x86_64-python-mpi4py
+    mgw: mingw-w64-ucrt-x86_64-python-mpi4py
   os@-python3-msgpack:
     dpkg: python3-msgpack
     rpm: python3-msgpack
-    mingw: mingw-w64-ucrt-x86_64-python-msgpack
+    mgw: mingw-w64-ucrt-x86_64-python-msgpack
   os@-python3-netcdf4:
     dpkg: python3-netcdf4
     rpm: python3-netcdf4
@@ -728,23 +728,23 @@ packages:
   os@-python3-numexpr:
     dpkg: python3-numexpr
     rpm: python3-numexpr
-    mingw: mingw-w64-ucrt-x86_64-python-numexpr
+    mgw: mingw-w64-ucrt-x86_64-python-numexpr
   os@-python3-numpy:
     dpkg: python3-numpy
     rpm: python3-numpy
-    mingw: mingw-w64-ucrt-x86_64-python-numpy
+    mgw: mingw-w64-ucrt-x86_64-python-numpy
   os@-python3-pip:
     dpkg: python3-pip
     rpm: python3-pip
-    mingw: mingw-w64-ucrt-x86_64-python-pip
+    mgw: mingw-w64-ucrt-x86_64-python-pip
   os@-python3-psutil:
     dpkg: python3-psutil
     rpm: python3-psutil
-    mingw: mingw-w64-ucrt-x86_64-python-psutil
+    mgw: mingw-w64-ucrt-x86_64-python-psutil
   os@-python3-pyperclip:
     dpkg: python3-pyperclip
     rpm: python3-pyperclip
-    mingw: mingw-w64-ucrt-x86_64-python-pyperclip
+    mgw: mingw-w64-ucrt-x86_64-python-pyperclip
   os@-python3-pytest-runner:
     dpkg: python3-pytest-runner
     rpm: python3-pytest-runner
@@ -754,54 +754,54 @@ packages:
   os@-python3-rich:
     dpkg: python3-rich
     rpm: python3-rich
-    mingw: mingw-w64-ucrt-x86_64-python-rich
+    mgw: mingw-w64-ucrt-x86_64-python-rich
   os@-python3-scipy:
     dpkg: python3-scipy
     rpm: python3-scipy
-    mingw: mingw-w64-ucrt-x86_64-python-scipy
+    mgw: mingw-w64-ucrt-x86_64-python-scipy
   os@-python3-setuptools:
     dpkg: python3-setuptools
     rpm: python3-setuptools
-    mingw: mingw-w64-ucrt-x86_64-python-setuptools
+    mgw: mingw-w64-ucrt-x86_64-python-setuptools
   os@-python3-smmap:
     dpkg: python3-smmap
     rpm: python3-smmap
   os@-python3-sphinx:
     dpkg: python3-sphinx
     rpm: python3-sphinx
-    mingw: mingw-w64-ucrt-x86_64-python-sphinx
+    mgw: mingw-w64-ucrt-x86_64-python-sphinx
   os@-python3-sphinx-rtd-theme:
     dpkg: python3-sphinx-rtd-theme
     rpm: python3-sphinx_rtd_theme
-    mingw: mingw-w64-ucrt-x86_64-python-sphinx_rtd_theme
+    mgw: mingw-w64-ucrt-x86_64-python-sphinx_rtd_theme
   os@-python3-stemmer:
     dpkg: python3-stemmer
-    mingw: mingw-w64-ucrt-x86_64-python-pystemmer
+    mgw: mingw-w64-ucrt-x86_64-python-pystemmer
   os@-python3-toml:
     dpkg: python3-toml
-    mingw: mingw-w64-ucrt-x86_64-python-toml
+    mgw: mingw-w64-ucrt-x86_64-python-toml
   os@-python3-typing-extensions:
     dpkg: python3-typing-extensions
     rpm: python3-typing-extensions
-    mingw: mingw-w64-ucrt-x86_64-python-typing_extensions
+    mgw: mingw-w64-ucrt-x86_64-python-typing_extensions
   os@-python3-wand:
     dpkg: python3-wand
     fed: python3-wand
   os@-python3-xlrd:
     dpkg: python3-xlrd
     rpm: python3-xlrd
-    mingw: mingw-w64-ucrt-x86_64-python-xlrd
+    mgw: mingw-w64-ucrt-x86_64-python-xlrd
   os@-python3-xlwt:
     dpkg: python3-xlwt
     fed: python3-xlwt
   os@-python3-yaml:
     dpkg: python3-yaml
     rpm: python3-pyyaml
-    mingw: mingw-w64-ucrt-x86_64-python-yaml
+    mgw: mingw-w64-ucrt-x86_64-python-yaml
   os@-python3-zipp:
     dpkg: python3-zipp
     rpm: python3-zipp
-    mingw: mingw-w64-ucrt-x86_64-python-zipp
+    mgw: mingw-w64-ucrt-x86_64-python-zipp
   os@-qt5-default:
     dpkg: qt5-default
     rpm: qt5-devel
@@ -810,20 +810,20 @@ packages:
   os@-qt5help5:
     dpkg: libqt5help5
     rpm: qt5-qttools-libs-help
-    mingw: mingw-w64-ucrt-x86_64-qt5-tools
+    mgw: mingw-w64-ucrt-x86_64-qt5-tools
   os@-qt5opengl5-dev:
     dpkg: libqt5opengl5-dev
     rpm: qt5-qtbase-devel
-    mingw: mingw-w64-ucrt-x86_64-qt5-base
+    mgw: mingw-w64-ucrt-x86_64-qt5-base
   os@-qt5printsupport5:
     dpkg: libqt5printsupport5
     rpm: qt5-qtbase-gui
     ubt: libqt5printsupport5t64
-    mingw: mingw-w64-ucrt-x86_64-qt5-base
+    mgw: mingw-w64-ucrt-x86_64-qt5-base
   os@-qt5svg5-dev:
     dpkg: libqt5svg5-dev
     rpm: qt5-qtsvg-devel
-    mingw: mingw-w64-ucrt-x86_64-qt5-svg
+    mgw: mingw-w64-ucrt-x86_64-qt5-svg
   os@-qt5x11extras5-dev:
     dpkg: libqt5x11extras5-dev
     rpm: qt5-qtx11extras-devel
@@ -831,43 +831,43 @@ packages:
     dpkg: qtbase5-dev
     rpm: qt5-qtbase-devel
     fed: qt5-qtbase-devel qt5-qtbase-devel qt-devel
-    mingw: mingw-w64-ucrt-x86_64-qt5-base
+    mgw: mingw-w64-ucrt-x86_64-qt5-base
   os@-qttools5-dev:
     dpkg: qttools5-dev
     rpm: qt5-qttools-devel
-    mingw: mingw-w64-ucrt-x86_64-qt5-tools
+    mgw: mingw-w64-ucrt-x86_64-qt5-tools
   os@-qtxmlpatterns5-dev-tools:
     dpkg: qtxmlpatterns5-dev-tools
     rpm: qt5-qtxmlpatterns qt5-qtxmlpatterns-devel
-    mingw: mingw-w64-ucrt-x86_64-qt5-xmlpatterns
+    mgw: mingw-w64-ucrt-x86_64-qt5-xmlpatterns
   os@-qwt-qt5-dev:
     dpkg: libqwt-qt5-dev
     rpm: qwt-qt5-devel
-    mingw: mingw-w64-ucrt-x86_64-qwt-qt5
+    mgw: mingw-w64-ucrt-x86_64-qwt-qt5
   os@-rapidjson-dev:
     dpkg: rapidjson-dev
     rpm: rapidjson-devel
-    mingw: mingw-w64-ucrt-x86_64-rapidjson
+    mgw: mingw-w64-ucrt-x86_64-rapidjson
   os@-rav1e-dev:
     dpkg: librav1e-dev
     rpm: rav1e-devel
-    mingw: mingw-w64-ucrt-x86_64-rav1e
+    mgw: mingw-w64-ucrt-x86_64-rav1e
   os@-rsvg2-dev:
     dpkg: librsvg2-dev
     rpm: librsvg2-devel
-    mingw: mingw-w64-ucrt-x86_64-librsvg
+    mgw: mingw-w64-ucrt-x86_64-librsvg
   os@-scotch-dev:
     dpkg: libscotch-dev
     rpm: scotch-devel
-    mingw: mingw-w64-ucrt-x86_64-scotch
+    mgw: mingw-w64-ucrt-x86_64-scotch
   os@-secret-dev:
     dpkg: libsecret-1-dev
     rpm: libsecret-devel
-    mingw: mingw-w64-ucrt-x86_64-libsecret
+    mgw: mingw-w64-ucrt-x86_64-libsecret
   os@-sfcgal-dev:
     dpkg: libsfcgal-dev
     rpm: SFCGAL-devel
-    mingw: mingw-w64-ucrt-x86_64-sfcgal
+    mgw: mingw-w64-ucrt-x86_64-sfcgal
   os@-sip-dev:
     dpkg: sip-dev
     ubt: ''
@@ -880,65 +880,65 @@ packages:
   os@-soup3-dev:
     dpkg: libsoup-3.0-dev
     rpm: libsoup3-devel
-    mingw: mingw-w64-ucrt-x86_64-libsoup3
+    mgw: mingw-w64-ucrt-x86_64-libsoup3
   os@-sphinx-common:
     dpkg: sphinx-common
     rpm: python3-sphinx
-    mingw: mingw-w64-ucrt-x86_64-python-sphinx
+    mgw: mingw-w64-ucrt-x86_64-python-sphinx
   os@-sphinx-intl:
     dpkg: sphinx-intl
     fed: python3-sphinx-intl
   os@-sqlite3-dev:
     dpkg: libsqlite3-dev
     rpm: sqlite-devel
-    mingw: mingw-w64-ucrt-x86_64-sqlite
+    mgw: mingw-w64-ucrt-x86_64-sqlite
   os@-ssl-dev:
     dpkg: libssl-dev
     rpm: openssl-devel
-    mingw: mingw-w64-ucrt-x86_64-openssl
+    mgw: mingw-w64-ucrt-x86_64-openssl
   os@-svtav1enc-dev:
     dpkg: libsvtav1enc-dev
     rpm: svt-av1-devel
-    mingw: mingw-w64-ucrt-x86_64-svt-av1
+    mgw: mingw-w64-ucrt-x86_64-svt-av1
   os@-swig:
     dpkg: swig
     rpm: swig
-    mingw: mingw-w64-ucrt-x86_64-swig
+    mgw: mingw-w64-ucrt-x86_64-swig
   os@-tbb-dev:
     dpkg: libtbb-dev
     rpm: tbb-devel
-    mingw: mingw-w64-ucrt-x86_64-tbb
+    mgw: mingw-w64-ucrt-x86_64-tbb
   os@-tcl-dev:
     dpkg: tcl-dev
     rpm: tcl-devel
-    mingw: mingw-w64-ucrt-x86_64-tcl
+    mgw: mingw-w64-ucrt-x86_64-tcl
   os@-texlive:
     dpkg: texlive
     rpm: texlive
-    mingw: mingw-w64-ucrt-x86_64-texlive-core
+    mgw: mingw-w64-ucrt-x86_64-texlive-core
   os@-texlive-latex-extra:
     dpkg: texlive-latex-extra
     rpm: texlive-collection-latexrecommended
     fed: texlive-collection-latexextra
-    mingw: mingw-w64-ucrt-x86_64-texlive-latex-extra
+    mgw: mingw-w64-ucrt-x86_64-texlive-latex-extra
   os@-theora-dev:
     dpkg: libtheora-dev
     rpm: libtheora-devel
-    mingw: mingw-w64-ucrt-x86_64-libtheora
+    mgw: mingw-w64-ucrt-x86_64-libtheora
   os@-tiff-dev:
     dpkg: libtiff-dev
     rpm: libtiff-devel
-    mingw: mingw-w64-ucrt-x86_64-libtiff
+    mgw: mingw-w64-ucrt-x86_64-libtiff
   os@-tirpc-dev:
     rpm: libtirpc-devel
   os@-tk-dev:
     dpkg: tk-dev
     rpm: tk-devel
-    mingw: mingw-w64-ucrt-x86_64-tk
+    mgw: mingw-w64-ucrt-x86_64-tk
   os@-utf8cpp:
     dpkg: libutfcpp-dev
     rpm: utf8cpp-devel
-    mingw: mingw-w64-ucrt-x86_64-utf8cpp
+    mgw: mingw-w64-ucrt-x86_64-utf8cpp
   os@-uuid-dev:
     dpkg: uuid-dev
     rpm: uuid-devel
@@ -946,7 +946,7 @@ packages:
   os@-webp-dev:
     dpkg: libwebp-dev
     rpm: libwebp-devel
-    mingw: mingw-w64-ucrt-x86_64-libwebp
+    mgw: mingw-w64-ucrt-x86_64-libwebp
   os@-x11-dev:
     dpkg: libx11-dev
     rpm: libX11-devel
@@ -968,37 +968,37 @@ packages:
   os@-xml2-dev:
     dpkg: libxml2-dev
     rpm: libxml2-devel
-    mingw: mingw-w64-ucrt-x86_64-libxml2
+    mgw: mingw-w64-ucrt-x86_64-libxml2
   os@-xml2-utils:
     dpkg: libxml2-utils
     rpm: libxml2
-    mingw: mingw-w64-ucrt-x86_64-libxml2
+    mgw: mingw-w64-ucrt-x86_64-libxml2
   os@-xmu-dev:
     dpkg: libxmu-dev
     rpm: libXmu-devel
   os@-xpm-dev:
     dpkg: libxpm-dev
     rpm: libXpm-devel
-    mingw: mingw-w64-ucrt-x86_64-xpm-nox
+    mgw: mingw-w64-ucrt-x86_64-xpm-nox
   os@-xrandr-dev:
     dpkg: libxrandr-dev
     rpm: libXrandr-devel
   os@-xsltproc:
     dpkg: xsltproc
     rpm: libxslt
-    mingw: mingw-w64-ucrt-x86_64-libxslt
+    mgw: mingw-w64-ucrt-x86_64-libxslt
   os@-xt-dev:
     dpkg: libxt-dev
     rpm: libXt-devel
   os@-xxhash-dev:
     dpkg: libxxhash-dev
     rpm: xxhash-devel
-    mingw: mingw-w64-ucrt-x86_64-xxhash
+    mgw: mingw-w64-ucrt-x86_64-xxhash
   os@-yuv-dev:
     dpkg: libyuv-dev
     fed: libyuv-devel
-    mingw: mingw-w64-ucrt-x86_64-libyuv
+    mgw: mingw-w64-ucrt-x86_64-libyuv
   os@-zlib1g-dev:
     dpkg: zlib1g-dev
     rpm: zlib-ng-compat-devel
-    mingw: mingw-w64-ucrt-x86_64-zlib
+    mgw: mingw-w64-ucrt-x86_64-zlib

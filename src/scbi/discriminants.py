@@ -46,7 +46,7 @@ def get_distrib(info: HostInfo, table=None) -> str:
     ID_LIKE) detected by the OS packages table (scbi.ostable.OsTable),
     "none" if unknown."""
     if info.is_windows:
-        return "mingw" if info.mingw_prefix else "win"
+        return "mgw" if info.mingw_prefix else "win"
     if table is None:
         return "none"
     return table.detect(info.os_id, info.id_like)

@@ -57,7 +57,7 @@ def test_get_distrib():
     #  no table: no distribution known
     assert get_distrib(host("debian12")) == "none"
     assert get_distrib(HostInfo(LsbInfo(), "", "", "", is_windows=True)) == "win"
-    assert get_distrib(HostInfo(LsbInfo(), "", "", "", True, "/mingw64")) == "mingw"
+    assert get_distrib(HostInfo(LsbInfo(), "", "", "", True, "/mingw64")) == "mgw"
 
 
 def test_debian():

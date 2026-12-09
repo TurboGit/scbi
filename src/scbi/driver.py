@@ -644,7 +644,7 @@ class Driver:
         self.sv.arrays["SCBI_PKGS"] = ("A", pkgs)
         self.sv.arrays["SCBI_ALIAS"] = ("A", alias)
         #  _os_windows
-        if self.get("SCBI_OS_MODULE") == "windows" and self.get("SCBI_OS_NAME") == "mingw":
+        if self.get("SCBI_OS_MODULE") == "windows" and self.get("SCBI_OS_NAME") == "mgw":
             self.set("SCBI_LNK", ".lnk")
 
         #  the define-var of _os_windows

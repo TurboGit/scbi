@@ -16,7 +16,7 @@ packages:
     dpkg: uuid-dev
     rpm: libuuid-devel
 
-# not found: mingw
+# not found: mgw
 # os@-uuid-dev is in the table:
 #   dpkg: uuid-dev
 #   rpm: uuid-devel
@@ -33,7 +33,7 @@ packages:
   os@-newarchive-dev:
     dpkg: libarchive-dev
     rpm: libarchive-devel
-    mingw: mingw-w64-ucrt-x86_64-libarchive
+    mgw: mingw-w64-ucrt-x86_64-libarchive
 """)
 
     # the project given

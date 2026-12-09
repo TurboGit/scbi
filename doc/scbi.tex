@@ -2917,7 +2917,7 @@ The \code{depends} hook lists dependencies on other plug-ins or on external libr
 \label{os-distributions}
 \index{distribution}
 
-A distribution is named by a short acronym (\code{deb}, \code{ubt}, \code{rhl}, \code{cos}, \code{fed}, \code{mingw}...), the value of \code{SCBI\_OS\_NAME}; the \code{\ddash{}stat} option lists the supported distributions. Each distribution belongs to a family, the way its packages are queried (\code{SCBI\_OS\_FAMILY}):
+A distribution is named by a short acronym (\code{deb}, \code{ubt}, \code{rhl}, \code{cos}, \code{fed}, \code{mgw}...), the value of \code{SCBI\_OS\_NAME}; the \code{\ddash{}stat} option lists the supported distributions. Each distribution belongs to a family, the way its packages are queried (\code{SCBI\_OS\_FAMILY}):
 
 \begin{description}
 	\item [\code{dpkg}] Debian and its derivatives (\code{dpkg-query}, \code{apt-cache});
@@ -2925,7 +2925,7 @@ A distribution is named by a short acronym (\code{deb}, \code{ubt}, \code{rhl}, 
 	\item [\code{pacman}] MSYS2 on Windows.
 \end{description}
 
-On Linux the distribution is detected from \file{/etc/os-release}: its \code{ID} is looked up in the \code{id} lists of the table, else the words of its \code{ID\_LIKE} in order. So a derivative not in the table, e.g. AlmaLinux (\code{ID\_LIKE="rhel centos fedora"}), is handled as \code{rhl}; it can be given its own entry (see below). A distribution not found is \code{none}: its \code{os@-} dependencies are never checked. On Windows the distribution is \code{mingw} (MSYS2) or \code{win}.
+On Linux the distribution is detected from \file{/etc/os-release}: its \code{ID} is looked up in the \code{id} lists of the table, else the words of its \code{ID\_LIKE} in order. So a derivative not in the table, e.g. AlmaLinux (\code{ID\_LIKE="rhel centos fedora"}), is handled as \code{rhl}; it can be given its own entry (see below). A distribution not found is \code{none}: its \code{os@-} dependencies are never checked. On Windows the distribution is \code{mgw} (MSYS2) or \code{win}.
 
 \subsubsection{The OS packages table}
 \label{os-packages-table}
