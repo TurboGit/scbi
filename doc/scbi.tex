@@ -588,7 +588,14 @@ The following directives are supported:
 
 		Without a barrier the group is always used.
 
-		\item[ {]} /variant:version ] The end of the group, with the variant and the version given to its modules. Both \code{variant} and \code{version} are optional.
+		\item[ {]} /variants:version ] The end of the group, with the variants and the version given to its modules. Both \code{variants} and \code{version} are optional. The \code{variants} are either:
+
+		\begin{description}[font=\texttt]
+			\item[v1.v2] A list of variants, replacing the variants of the modules.
+			\item[+v1.v2-v3.v4] Variants added to (\code{+}) or removed from (\code{-}) the variants of each module, e.g. \code{/+n1-n2}. A dot continues the current action: \code{-v3.v4} removes both \code{v3} and \code{v4}. The additions and removals are applied in the order they are written, so \code{/-x+x} adds \code{x}. The added variants are placed before the variants of the module; removing a variant a module does not have is not an error.
+		\end{description}
+
+		A module without a variant has the \code{default} variant, which is dropped when variants are added: \code{m:v1} with \code{/+core} gives \code{m/core:v1}. An explicit \code{/default} is kept as the first variant: \code{m/default:v1} with \code{/+core} gives \code{m/default.core:v1}, and with \code{/-default+default.core} gives \code{m/default.core:v1}. When a module of a group has no variant nor version, the reference already set for it in the build plan is used.
 	\end{description}
 
 	Without a barrier, the group is always used:
@@ -619,6 +626,24 @@ The following directives are supported:
 			moduleA
 			moduleB
 		] /speed:v3
+	\end{lstlisting}
+
+	Adding and removing variants, when the build plan variant \code{n} is set:
+
+	\begin{lstlisting}
+		moduleA/n2:v3
+		moduleB/fast.n2
+		[ = n
+			moduleA
+			moduleB
+		] /+n1-n2
+	\end{lstlisting}
+
+	With \code{\ddash{}plan=name/n} the above plan is equivalent to:
+
+	\begin{lstlisting}
+		moduleA/n1:v3
+		moduleB/n1.fast
 	\end{lstlisting}
 \end{description}
 
