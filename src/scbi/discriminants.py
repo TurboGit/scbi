@@ -80,7 +80,8 @@ def setup_discriminants(info: HostInfo, host: str, target: str, table=None) -> O
     version = codename = major = os_id = "unknown"
 
     def add(d: str) -> None:
-        if d not in discs:
+        #  n/a: a field missing from os-release (no codename...)
+        if d and d != "n/a" and d not in discs:
             discs.append(d)
 
     if info.is_windows:
@@ -91,6 +92,7 @@ def setup_discriminants(info: HostInfo, host: str, target: str, table=None) -> O
         cnm = _lsb_value(info.lsb.codename)
         des = _lsb_value(info.lsb.description)
         ver = ver.removeprefix("n/a")
+        des = "" if des == "n/a" else des
         des = des.replace("/", " ").replace("(", " ").replace(")", " ")
 
         version, codename, os_id = ver, cnm, oid

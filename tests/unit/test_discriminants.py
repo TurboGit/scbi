@@ -165,6 +165,15 @@ def test_rocky_from_os_release():
     assert TABLE.family("rky") == "rpm"
     #  the packages of the rpm family
     assert TABLE.value("os@-archive-dev", "rky", "9.4") == "libarchive-devel"
+    #  no codename in os-release: no n/a discriminant
+    assert info.codename == "n/a" and "n/a" not in info.as_set()
+
+
+def test_no_na_discriminant():
+    #  an os-release with no PRETTY_NAME, VERSION_ID nor VERSION_CODENAME
+    info = setup_discriminants(HostInfo(lsb_from_os_release({"ID": "arch"}), "x86_64", "mybox", ""),
+                               "h", "h", TABLE)
+    assert info.as_set() == {"none", "arch", "x86_64", "mybox", "native"}
 
 
 def test_id_like_from_os_release():
