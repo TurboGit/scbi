@@ -76,15 +76,31 @@ def check_mingw(pkgs: dict[str, str], pck: str, version: str) -> int:
     return PKG_NOT_FOUND
 
 
+#  dnf -C (from the cache of the metadata, fast) is used until dnf reports
+#  that there is no cache (a fresh system, after dnf clean all): then dnf
+#  reads the metadata of the repositories (downloaded if needed)
+_DNF_CACHE_ONLY = [True]
+
+
+def _dnf_list(pck: str, cache_only: bool) -> tuple[int, str]:
+    """``dnf [-C] list PCK``: its status and its error output."""
+    try:
+        proc = subprocess.run(["dnf", *(["-C"] if cache_only else []), "list", pck],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                              errors="replace", env={**os.environ, "LANG": "C", "LC_ALL": "C"})
+    except OSError:
+        return 127, ""
+    return proc.returncode, proc.stderr
+
+
 def check_rpm(pkgs: dict[str, str], pck: str, version: str) -> int:
     """Port of ``check-cos-pkg`` (the dnf distributions)."""
     if pkgs.get(pck):
         return _installed(pkgs, pck, version)
-    try:
-        rc = subprocess.run(["dnf", "-C", "list", pck], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL).returncode
-    except OSError:
-        rc = 127
+    rc, err = _dnf_list(pck, _DNF_CACHE_ONLY[0])
+    if rc != 0 and _DNF_CACHE_ONLY[0] and "no cache for" in err:
+        _DNF_CACHE_ONLY[0] = False
+        rc, _ = _dnf_list(pck, False)
     return PKG_NOT_INSTALLED if rc == 0 else PKG_NOT_FOUND
 
 
