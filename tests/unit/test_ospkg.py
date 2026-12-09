@@ -74,3 +74,46 @@ def test_check_rpm_listing_fails(monkeypatch):
     assert ospkg.check_rpm({}, "nothing", "") == ospkg.PKG_NOT_FOUND
     assert calls == [["dnf", "-C", "repoquery", "--qf", "%{name}\n"],
                      ["dnf", "-C", "list", "meson"], ["dnf", "-C", "list", "nothing"]]
+
+
+def test_plan_version():
+    assert ospkg.plan_version("os@-boost-dev:[v]", "1.83") == ("os@-boost-dev", "1.83")
+    assert ospkg.plan_version("os@-boost-dev:[v]", "#1.83.0") == ("os@-boost-dev", "#1.83.0")
+    #  no version in the plan, a branch: no version
+    assert ospkg.plan_version("os@-boost-dev:[v]", "NONE") == ("os@-boost-dev", "")
+    assert ospkg.plan_version("os@-boost-dev:[v]", "") == ("os@-boost-dev", "")
+    assert ospkg.plan_version("os@-boost-dev:[v]", "master") == ("os@-boost-dev", "")
+    assert ospkg.plan_version("os@-gcc", "1.2") == ("os@-gcc", "")
+    assert ospkg.plan_version("os@-gcc:12", "1.2") == ("os@-gcc:12", "")
+
+
+def test_version_text():
+    assert ospkg._version_text("") == ""
+    assert ospkg._version_text("NONE") == ""
+    assert ospkg._version_text("1.83") == " version 1.83"
+    assert ospkg._version_text("#1.83.0") == " version 1.83.0"
+
+
+class _Driver:
+    """The driver variables used by OsPackages.check_pkg."""
+
+    def __init__(self, pkgs, alias):
+        self.values = {"SCBI_OS_FAMILY": "rpm", "DO_WARNING_EXTERNAL": "no"}
+        self.sv = type("SV", (), {"arrays": {"SCBI_PKGS": ("A", pkgs), "SCBI_ALIAS": ("A", alias)}})()
+
+    def get(self, name):
+        return self.values.get(name, "")
+
+
+def test_check_pkg_messages(monkeypatch):
+    monkeypatch.setattr(ospkg, "_DNF_AVAILABLE", [{"boost-regex", "boost-devel"}])
+    d = _Driver({"boost-devel": "1.74"}, {"os@-boost-regex-dev": "boost-regex", "os@-boost-dev": "boost-devel"})
+    out = []
+    pk = ospkg.OsPackages(d)
+    assert pk.check_pkg("os@-boost-regex-dev", out.append, "1.83") == 1
+    assert pk.check_pkg("os@-boost-regex-dev", out.append) == 1
+    assert pk.check_pkg("os@-boost-dev:1.83", out.append) == 1
+    assert pk.check_pkg("os@-boost-dev", out.append, "1.83") == 0
+    assert out == ["error: boost-regex version 1.83 should be installed",
+                   "error: boost-regex should be installed",
+                   "error: boost-devel version 1.83 should be installed"]
