@@ -492,23 +492,23 @@ packages:
     mgw: mingw-w64-ucrt-x86_64-nlohmann-json
   os@-nlopt:
     dpkg: libnlopt0
-    rpm: NLopt
+    rpm: ' '
     mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt-cxx:
     dpkg: libnlopt-cxx0
-    rpm: NLopt
+    rpm: ' '
     mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt-cxx-dev:
     dpkg: libnlopt-cxx-dev
-    rpm: NLopt-devel
+    rpm: ' '
     mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt-dev:
     dpkg: libnlopt-dev
-    rpm: NLopt-devel
+    rpm: ' '
     mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-nlopt0:
     dpkg: libnlopt0
-    rpm: NLopt
+    rpm: ' '
     mgw: mingw-w64-ucrt-x86_64-nlopt
   os@-ogg-dev:
     dpkg: libogg-dev
