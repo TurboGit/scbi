@@ -232,7 +232,7 @@ A module is described by an SCBI plug-in (one plug-in per file). It can be refer
 
 		Finally, the \code{auto} variant can only be defined in a build plan or on the command line.
 
-		\item[@] \index{variant!@}Only available on the command line: the variant is the one of the build plan. If the build plan does not give one, the \code{default} variant is used as if none was specified.
+		\item[@] \index{variant!@}Only available on the command line: the variant is the one of the build plan. If the build plan does not give one, the \code{default} variant is used as if none was specified. In a build plan, \code{@load <name>/@} loads another plan with the variants of the current one (\seeref{build-plan}).
 	\end{description}
 
 	\item[version] The version to build. This version string can be either:
@@ -492,6 +492,8 @@ The following directives are supported:
 		lcms2:v2
 		aws:v1
 	\end{lstlisting}
+
+	\index{build plan!variant}The loaded plan is used without variants: its barriers on variants (see the groups below) are false. Variants can be given to it, separated with dots, as for \ddash{}plan: \code{@load standard/mpi.fast}. The variant \code{@} stands for the variants of the current build plan, as \code{@} for a module on the command line: with \code{\ddash{}plan=next/mpi}, \code{@load standard/@} loads \code{standard/mpi} and \code{@load standard/fast.@} loads \code{standard/fast.mpi}. Without variants for the current build plan, \code{@} is dropped: \code{@load standard/@} is \code{@load standard}. Through \code{@load <name>/@} in each plan, the variants are passed down a chain of loaded plans.
 
 	\item[\code{@set <variable-name> = <value>}] Sets a variable, used in the following lines as \code{\$<variable>} or \code{\$\{<variable>\}}. This makes it possible to share a version between related plug-ins for example.
 

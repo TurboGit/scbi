@@ -5,7 +5,7 @@ import pytest
 from corpus import plan_files
 
 from scbi.bashcompat import read_fields, read_lines
-from scbi.plan import PlanError, PlanLoader, PlanState, check_barrier, merge_variant
+from scbi.plan import PlanError, PlanLoader, PlanState, check_barrier, load_ref, merge_variant
 
 # ---------------------------------------------------------------- bashcompat
 
@@ -232,3 +232,36 @@ def parse_dump(out: str) -> dict[str, dict[str, str]]:
             kind, key, value = line.split("\x1f")
             res[kind][key] = value
     return res
+
+
+@pytest.mark.parametrize(
+    "ref, variant, expected",
+    [
+        ("other", "a.b", "other"),
+        ("other/x", "a.b", "other/x"),
+        ("other/@", "a.b", "other/a.b"),
+        ("other/@", "", "other"),
+        ("other/me.@", "a.b", "other/me.a.b"),
+        ("other/@.me", "a.b", "other/a.b.me"),
+        ("other/me.@", "", "other/me"),
+        ("other/a.@", "a.b", "other/a.b"),
+        ("other/x@y", "a", "other/x@y"),
+    ],
+)
+def test_load_ref(ref, variant, expected):
+    assert load_ref(ref, variant) == expected
+
+
+def test_load_plan_variant(tmp_path):
+    base = "[ = a\n  ma:v1\n]\n[ = b\n  mb:v1\n]\n[ = me\n  mm:v1\n]\n"
+    s = load(tmp_path, "@load base/@\n", "p/a.b", base=base)
+    assert set(s.modver) == {"ma", "mb"}
+    s = load(tmp_path, "@load base/@\n", "p", base=base)
+    assert set(s.modver) == set()
+    s = load(tmp_path, "@load base\n", "p/a", base=base)
+    assert set(s.modver) == set()
+    s = load(tmp_path, "@load base/me.@\n", "p/b", base=base)
+    assert set(s.modver) == {"mb", "mm"}
+    #  propagated through a chain of plans
+    s = load(tmp_path, "@load mid/@\n", "p/a", mid="@load base/@\n", base=base)
+    assert set(s.modver) == {"ma"}

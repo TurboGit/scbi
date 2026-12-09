@@ -33,7 +33,7 @@ from scbi.errors import Exit
 from scbi.ini import IniDB, expand_value
 from scbi.log import Logger
 from scbi.modref import parse_module_ref
-from scbi.plan import PlanError, PlanLoader, PlanState
+from scbi.plan import PlanError, PlanLoader, PlanState, load_ref
 from scbi.plugin import formats
 
 #  Replaced by the installation (as in the Bash driver)
@@ -680,6 +680,7 @@ class Driver:
         def inner(nameref: str) -> None:
             nonlocal sig
             name = nameref if "/" not in nameref else nameref.rsplit("/", 1)[0]
+            variant = nameref.split("/", 1)[1] if "/" in nameref else ""
             if name in seen:
                 return
             seen.add(name)
@@ -692,7 +693,7 @@ class Driver:
                 for line in read_lines(text):
                     f = words(line)
                     if len(f) > 1 and f[0] == "@load":
-                        inner(f[1])
+                        inner(load_ref(f[1], variant))
             sig = md5_echo(f"{nameref} {sig}")
 
         if nameref:

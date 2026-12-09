@@ -47,6 +47,29 @@ def check_barrier(variant: str, discs: str, discriminants: Iterable[str]) -> boo
     return True
 
 
+def load_ref(ref: str, variant: str) -> str:
+    """Resolve the plan reference of an ``@load`` directive.
+
+    The ``@`` item of the variants of ``<plan>/<v1>.<v2>...`` is replaced
+    by ``variant``, the variants of the plan being read: ``other/@`` loads
+    ``other`` with the same variants, ``other/me.@`` with ``me`` and them.
+    Without variants the ``@`` item is dropped; duplicates are removed,
+    the first one kept.
+    """
+    if "/" not in ref:
+        return ref
+    name, pvar = ref.split("/", 1)
+    items = pvar.split(".")
+    if "@" not in items:
+        return ref
+    out: list[str] = []
+    for item in items:
+        for v in (variant.split(".") if item == "@" else [item]):
+            if v and v not in out:
+                out.append(v)
+    return f"{name}/{'.'.join(out)}" if out else name
+
+
 def merge_variant(cvariant: str, rvariant: str, keep_default: bool = False) -> str:
     """Merge the variant of a module in a group with the group variant.
 
@@ -316,7 +339,7 @@ class PlanLoader:
                 continue
 
             elif modref == "@load":
-                self.load(arg1)
+                self.load(load_ref(arg1, variant))
 
             elif modref == "@on":
                 if arg2 != "use":
