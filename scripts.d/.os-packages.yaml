@@ -1001,4 +1001,5 @@ packages:
   os@-zlib1g-dev:
     dpkg: zlib1g-dev
     rpm: zlib-ng-compat-devel
+    rky: zlib-ng-devel
     mgw: mingw-w64-ucrt-x86_64-zlib
