@@ -110,6 +110,11 @@ def test_group_add_variant_explicit_default(tmp_path):
     assert s.modver["m4"] == "m4/default.core"
 
 
+def test_group_keeps_explicit_default(tmp_path):
+    s = load(tmp_path, "[\n  m1/default:v10\n]\n[\n  m1\n] /+abc\n")
+    assert s.modver["m1"] == "m1/default.abc:v10"
+
+
 def test_barriers(tmp_path):
     text = "[ = deb,9 deb,11\n  a\n]\n[ /= deb,9\n  b\n]\n[ = mpi\n  c\n]\n"
     s = load(tmp_path, text, "p/mpi", discs=["deb", "11"])

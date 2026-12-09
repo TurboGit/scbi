@@ -384,7 +384,7 @@ class PlanLoader:
                     #  Override the variant & version only if defined in REF
                     if rvariant != "default":
                         fref = merge_variant(mvariant, rvariant, keep_default)
-                    elif mvariant != "default":
+                    elif mvariant != "default" or keep_default:
                         fref = f"/{mvariant}"
 
                     if rversion != "NONE":
