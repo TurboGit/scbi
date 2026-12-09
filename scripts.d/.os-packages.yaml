@@ -1007,3 +1007,6 @@ packages:
     dpkg: libyaml-dev
     rpm: libyaml-devel
     mgw: mingw-w64-ucrt-x86_64-libyaml
+  os@-qt5-qmake:
+    dpkg: qt5-qmake
+    rpm: qt5-devel
