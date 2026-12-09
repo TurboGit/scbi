@@ -32,6 +32,11 @@ distributions:
     id:
       - centos
     description: CentOS Stream (CRB and EPEL)
+  rky:
+    family: rpm
+    id:
+      - rocky
+    description: Rocky Linux (CRB and EPEL)
   fed:
     family: rpm
     id:
