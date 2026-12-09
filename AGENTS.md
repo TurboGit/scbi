@@ -13,7 +13,7 @@ former Bash driver is on the master branch only.
 | `src/scbi/` | **The driver** (Python package, `python3 -m scbi`), installed by `make` as `~/.local/bin/scbi`. See *Python driver* below. |
 | `scripts.d/c-*.yaml` | **Plug-ins**: one YAML file per buildable project/module. |
 | `scripts.d/patches/` | Patches referenced by plug-ins' `patches` hooks. |
-| `scripts.d/.env.yaml`, `.plan-default`, `.pkgs-<distrib>` | Default environment file (YAML), default build plan, mapping of `os@-<name>` dependencies to distribution packages. |
+| `scripts.d/.env.yaml`, `.plan-default`, `.os-packages.yaml` | Default environment file (YAML), default build plan, the OS packages table: the distributions (detection, family) and the mapping of `os@-<name>` dependencies to their packages (`src/scbi/ostable.py`). |
 | `bash_completion.d/scbi` | Bash completion. |
 | `editors/vscode/` | VSCode extension (TypeScript): calls `scbi lint --json`, `format --stdin`, `schema`, `ini --json`. `make vscode` (tests + `.vsix`), `make vscode-smoke` (loaded in VSCode). |
 | `doc/scbi.tex` | Reference manual (LaTeX). The authoritative spec for hooks, options, env variables, plans and ini files. |
@@ -69,7 +69,6 @@ PYTHONPATH=src python3 -m scbi format --replace scripts.d/c-foo.yaml
 make              # install the driver (~/.local/lib/scbi + ~/.local/bin/scbi), plug-ins to ~/.config/scbi
 make test         # full regression testsuite (pytest, tests/drivers)
 make doc          # build doc/scbi.pdf (latex, bibtex, makeindex, pdflatex)
-make sync-os-deps # propagate/sort .pkgs-* files across distributions
 ```
 
 `make` overwrites files in `~/.config/scbi` (tracked in
@@ -113,7 +112,8 @@ python3 -m pytest tests/drivers/test001.py   # one driver directly
   may change the plug-ins of its copy freely.
 - Test knobs of the driver are under `SCBI_TESTSUITE=yes`: no
   `$HOME/.scbi`, `SCBI_OS_MODULE`, fake OS `SCBI_OS_NAME=test` with
-  `SCBI_TEST_PKGS` (its `os@` aliases in `.pkgs-test`, the owners of the
+  `SCBI_TEST_PKGS` (its `os@` aliases under the key `test` of an OS packages
+  table `scripts.d/.os-packages-<id>.yaml`, the owners of the
   files `SCBI_TEST_PKG_FILES`, the dependencies of the packages
   `SCBI_TEST_PKG_DEPENDS`), `TODAY` from the environment, `SCBI_TEST_PROGRESS=yes`
   (the build progress printed as lines `progress [n/N] module`).
@@ -151,8 +151,9 @@ YAML environment files only (start-up settings in `src/scbi/setup.py`).
   `steps/final.py`); Bash ones are converted with
   `python3 -m scbi.envconvert`.
 - The module environment is `steps/modenv.py`, `--check-deps`
-  `depcheck.py` (its bwrap isolation `isolate.py`), the OS packages and auto
-  variants `ospkg.py`, `--standalone` `standalone.py`, `scbi shell`
+  `depcheck.py` (its bwrap isolation `isolate.py`), the OS packages table and
+  the distribution detection `ostable.py`, the package queries per family and
+  auto variants `ospkg.py`, `--standalone` `standalone.py`, `scbi shell`
   `tools/shell.py` (spawns the user's `$SHELL`). Bash runs only in the
   migration tools (`scbi.convert`, `scbi.envconvert`, `plugin/legacy.py`,
   `plugin/lift*.py`); `tests/unit/test_no_bash.py` checks it.
@@ -181,7 +182,7 @@ directive or sub-command needs a matching update there (also check
   scoped, e.g. `c-polyorb: Disable global install.`, `scbi lint: Add more
   hook checks.`, `test104: Update expected output (archive hook).`
 - The `Makefile` derives the core version from the last commit touching
-  `src/scbi`, `pyproject.toml`, `scripts.d/.pkgs-*` and the completion
+  `src/scbi`, `pyproject.toml`, `scripts.d/.os-packages*.yaml` and the completion
   file, and the plug-in version
   from `scripts.d/c-*` and `scripts.d/patches`. Keep core and plug-in
   changes in separate commits.

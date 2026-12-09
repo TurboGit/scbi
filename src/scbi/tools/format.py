@@ -1,6 +1,7 @@
 """scbi format: write YAML plug-ins in the canonical form
 (scbi.plugin.yamlwrite): canonical order of the keys, block style,
-comments kept.
+comments kept. So are the layers of the OS packages table (scbi.ostable:
+aliases sorted, in an alias the families then the distributions).
 
 Bash plug-ins are not formatted: they are converted to YAML once with
 ``python3 -m scbi.convert`` (whose output is canonical).
@@ -9,7 +10,9 @@ Bash plug-ins are not formatted: they are converted to YAML once with
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
+from scbi import ostable
 from scbi.bashcompat import words
 from scbi.getopt import getopt
 from scbi.plugin.yamlfmt import FormatError
@@ -30,7 +33,21 @@ SCBI-FORMAT {version}
                            the standard output (e.g. an unsaved buffer)
       | --stat             display some status of current setup
 
-Formats YAML plug-ins (<name>.yaml) in the canonical form."""
+Formats YAML plug-ins (<name>.yaml) and the OS packages tables
+(.os-packages.yaml...) in the canonical form."""
+
+
+def _format(driver, path: Path, text: str) -> str:
+    """The canonical text of a plug-in or of a layer of the OS packages
+    table (the distributions in the order of the main table)."""
+    if not ostable.is_table_file(path):
+        return format_text(path.name.removesuffix(".yaml"), text)
+    order = None
+    main = Path(driver.get("SCBI_PLUGINS")) / ostable.FILE
+    if path.name != ostable.FILE and main.is_file():
+        table, _ = ostable.load([main])
+        order = list(table.distributions)
+    return ostable.format_text(text, path.name, order)
 
 
 def main(driver, args: list[str]) -> int:
@@ -50,8 +67,8 @@ def main(driver, args: list[str]) -> int:
             return 1
         base = names[0].rsplit("/", 1)[-1]
         try:
-            text = format_text(base.removesuffix(".yaml"), sys.stdin.read())
-        except (FormatError, WriteError) as e:
+            text = _format(driver, Path(base if base.endswith(".yaml") else f"{base}.yaml"), sys.stdin.read())
+        except (FormatError, WriteError, ostable.TableError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
         sys.stdout.write(text)
@@ -67,10 +84,9 @@ def main(driver, args: list[str]) -> int:
             if reason != "not found":
                 status = 1
             continue
-        plugin = path.name[: -len(".yaml")]
         try:
-            text = format_text(plugin, path.read_text())
-        except (FormatError, WriteError) as e:
+            text = _format(driver, path, path.read_text())
+        except (FormatError, WriteError, ostable.TableError) as e:
             print(f"error: {e}")
             status = 1
             continue

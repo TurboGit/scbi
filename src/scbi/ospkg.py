@@ -4,8 +4,8 @@
 (``check-auto-variant``, ``handle-plan-auto-variant``).
 
 The installed packages (SCBI_PKGS) and the aliases (SCBI_ALIAS) are the
-arrays of the driver variables. A distribution is supported when it has
-an entry in CHECKERS.
+arrays of the driver variables. A distribution is supported when its
+family (SCBI_OS_FAMILY, scbi.ostable) has an entry in CHECKERS.
 """
 
 from __future__ import annotations
@@ -76,8 +76,8 @@ def check_mingw(pkgs: dict[str, str], pck: str, version: str) -> int:
     return PKG_NOT_FOUND
 
 
-def check_cos(pkgs: dict[str, str], pck: str, version: str) -> int:
-    """Port of ``check-cos-pkg`` (and fed, rhl)."""
+def check_rpm(pkgs: dict[str, str], pck: str, version: str) -> int:
+    """Port of ``check-cos-pkg`` (the dnf distributions)."""
     if pkgs.get(pck):
         return _installed(pkgs, pck, version)
     try:
@@ -92,16 +92,19 @@ def check_none(pkgs: dict[str, str], pck: str, version: str) -> int:
     return VERSION_OK
 
 
-#  check-<os>-pkg per distribution (SCBI_OS_NAME)
-CHECKERS = {
-    "deb": check_deb, "ubt": check_deb, "cos": check_cos, "fed": check_cos, "rhl": check_cos,
-    "mingw": check_mingw, "none": check_none, "win": check_none,
-}
+#  check-<os>-pkg per family of distributions (SCBI_OS_FAMILY); the fake
+#  family of the testsuite (scbi.setup.TEST_OS) is checked as Debian
+CHECKERS = {"dpkg": check_deb, "rpm": check_rpm, "pacman": check_mingw}
+#  the tools needed to query the packages of a family
+FAMILY_TOOLS = {"dpkg": ("dpkg-query",), "rpm": ("dnf", "rpm"), "pacman": ()}
+#  the log of the package manager (the signature of the installed packages)
+FAMILY_LOGS = {"dpkg": "/var/log/apt/history.log", "rpm": "/var/log/dnf.log",
+               "pacman": "/var/log/pacman.log"}
 
 class OsPackages:
     def __init__(self, driver):
         self.d = driver
-        self.os_name = driver.get("SCBI_OS_NAME")
+        self.family = driver.get("SCBI_OS_FAMILY")
         #  a copy: in Bash the queries run in sub-shells (the parallel
         #  auto-variant jobs), a candidate version they record is not kept
         self.pkgs = dict(array(driver, "SCBI_PKGS"))
@@ -109,10 +112,9 @@ class OsPackages:
     def check_os(self, pck: str, version: str) -> int:
         """``check-${SCBI_OS_NAME}-pkg PCK VERSION`` (the fake OS of the
         testsuite, scbi.setup.TEST_OS, is checked as Debian)."""
-        checker = CHECKERS.get(self.os_name)
+        checker = CHECKERS.get(self.family)
         if checker is None:
-            testsuite = self.d.get("SCBI_TESTSUITE") == "yes"
-            checker = check_deb if self.os_name == "test" and testsuite else check_none
+            checker = check_deb if self.family == "test" else check_none
         return checker(self.pkgs, pck, version)
 
     @staticmethod

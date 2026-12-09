@@ -4,7 +4,7 @@ dependencies.
 The files of the system opened or run by the traced commands (regular
 files under ``/usr``, ``/lib*``, ``/bin``, ``/sbin``) are mapped to the
 packages owning them. A package is reported when an ``os@-<name>`` of the
-distribution (``.pkgs-<distrib>``: SCBI_ALIAS) maps to it while no
+distribution (the OS packages table: SCBI_ALIAS) maps to it while no
 ``os@`` dependency of the module, nor of its dependencies (direct or not,
 the testsuite ones included), gives it, directly or through the
 dependencies of the packages (Depends, Pre-Depends, Provides). As in the
@@ -13,7 +13,7 @@ Build-Depends of Debian, the base of a build never needs to be declared:
 Essential packages, with their dependencies. A package no ``os@`` name
 maps to is never reported.
 
-Supported: Debian and Ubuntu (dpkg); the fake distribution of the
+Supported: the dpkg distributions (Debian, Ubuntu); the fake distribution of the
 testsuite (``SCBI_TEST_PKG_FILES``: "path=pkg[,pkg] ...",
 ``SCBI_TEST_PKG_DEPENDS``: "pkg=dep[,dep] ..."). Elsewhere nothing is
 checked.
@@ -31,7 +31,6 @@ from scbi.walker import array, get_pkg_name
 #  the directories of the files of the system checked
 _SYSTEM = ("/usr/", "/lib/", "/lib32/", "/lib64/", "/libx32/", "/bin/", "/sbin/")
 #  distributions using dpkg
-_DPKG = ("deb", "ubt")
 #  a pattern of dpkg-query -S (not queried)
 _GLOB = re.compile(r"[*?\[\]\\]")
 #  arguments per dpkg-query call
@@ -41,8 +40,7 @@ _BASE = ("build-essential",)
 
 
 def supported(driver) -> bool:
-    os_name = driver.get("SCBI_OS_NAME")
-    return os_name in _DPKG or (os_name == "test" and driver.get("SCBI_TESTSUITE") == "yes")
+    return driver.get("SCBI_OS_FAMILY") in ("dpkg", "test")
 
 
 def system_files(paths: list[str]) -> list[str]:

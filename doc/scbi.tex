@@ -384,15 +384,17 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[KEEP\_LOG\_DAYS] The number of days the logs are kept in \code{\$SCBI\_LOGS}. \\Default is 120.
 
-	\item[SCBI\_OS\_NAME] The 3-letter acronym of the distribution (\code{deb}, \code{ubt}, \code{fed}...), computed by the driver; it can be set to force a distribution (\seeref{os-deps}).
+	\item[SCBI\_OS\_NAME] The acronym of the distribution (\code{deb}, \code{ubt}, \code{fed}...), computed by the driver; it can be set to force a distribution (\seeref{os-distributions}).
 \end{description}
 
 The driver also sets the following variables, which the plug-ins can use:
 
 \begin{description}[before=\let\item\myitem]
+	\item[SCBI\_OS\_FAMILY] The family of the distribution: \code{dpkg}, \code{rpm}, \code{pacman}, empty if not known (\seeref{os-distributions}).
+
 	\item[SCBI\_OS\_VERSION, SCBI\_OS\_MAJOR\_VERSION] The version of the distribution, and its major version.
 
-	\item[SCBI\_OS\_CODENAME, SCBI\_OS\_ID] The code name and the identifier of the distribution (as given by \code{lsb\_release}).
+	\item[SCBI\_OS\_CODENAME, SCBI\_OS\_ID] The code name and the identifier of the distribution (from \file{/etc/os-release}, as \code{lsb\_release} gives them).
 
 	\item[SCBI\_IS\_WINDOWS] \code{yes} on Windows, else \code{no}.
 
@@ -858,7 +860,7 @@ The following options are supported:
 		\item for a Python module (a \file{pyproject.toml}, \file{setup.py} or \file{setup.cfg} in its sources or build directory), the modules imported by its Python files, found in the \file{site-packages} (or \file{dist-packages}) directories of the other modules; an import in a \code{try} block is optional: it counts as a use, it is never reported as undeclared;
 		\item with \code{trace}, the files opened and the programs run by the commands of the \code{config}, \code{build}, \code{install} and \code{tests} steps, recorded with \code{strace} in \file{logs/trace} of the module (a file per process, \file{<step>.<pid>}): everything is seen (tools found in \code{PATH}, \file{.pc} files, data, Python imports...), at the price of a slower build. Without \code{strace}, a warning is displayed and the other sources are used.
 	\end{itemize}
-	With \code{trace}, the OS packages used are checked too. The files of the system opened or run (regular files under \file{/usr}, \file{/lib*}, \file{/bin}, \file{/sbin}) are mapped to the packages owning them (\code{dpkg-query -S}); a package to which an \code{os@-<name>} of the distribution maps (\file{.pkgs-<distrib>}) is reported when no \code{os@} dependency of the module, nor of its dependencies (direct or not, the testsuite ones included), gives it, directly or through the dependencies of the packages (\code{Depends}, \code{Pre-Depends}, \code{Provides}): \code{uses os@-zlib1g-dev (zlib1g-dev), not a dependency: /usr/include/zlib.h}, a warning, an error with \code{error}. As in the \code{Build-Depends} of Debian, the base of a build is never reported: \code{build-essential} (the C library, the compiler, \code{make}...) and the Essential packages, with their dependencies; nor a package no \code{os@} name maps to. Only on Debian and Ubuntu: elsewhere the OS packages are not checked.
+	With \code{trace}, the OS packages used are checked too. The files of the system opened or run (regular files under \file{/usr}, \file{/lib*}, \file{/bin}, \file{/sbin}) are mapped to the packages owning them (\code{dpkg-query -S}); a package to which an \code{os@-<name>} of the distribution maps (\seeref{os-packages-table}) is reported when no \code{os@} dependency of the module, nor of its dependencies (direct or not, the testsuite ones included), gives it, directly or through the dependencies of the packages (\code{Depends}, \code{Pre-Depends}, \code{Provides}): \code{uses os@-zlib1g-dev (zlib1g-dev), not a dependency: /usr/include/zlib.h}, a warning, an error with \code{error}. As in the \code{Build-Depends} of Debian, the base of a build is never reported: \code{build-essential} (the C library, the compiler, \code{make}...) and the Essential packages, with their dependencies; nor a package no \code{os@} name maps to. Only on the distributions of the \code{dpkg} family (Debian, Ubuntu): elsewhere the OS packages are not checked.
 
 	With \code{trace}, the connections to the network (an IP address but the loopback, or a DNS server, even the local one) attempted by the commands of the \code{config}, \code{build} and \code{install} steps are reported too, as a warning (\code{uses the network}, \code{(cut by the isolation)} with \code{isolate}), unless the \code{isolate} hook of the module has \code{network}.
 
@@ -2909,33 +2911,94 @@ The \code{depends} hook lists dependencies on other plug-ins or on external libr
 	os@-<name>
 \end{lstlisting}
 
-\code{os@-<name>} is looked up in a table giving the name of the package for the OS.
+\code{os@-<name>} is looked up in the OS packages table, which gives the packages it stands for on each distribution.
 
-A distribution is named by a 3-letter acronym (\code{deb}, \code{ubt}, \code{rhl} for example); the \code{\ddash{}stat} option lists the supported distributions.
+\subsubsection{Distributions}
+\label{os-distributions}
+\index{distribution}
 
-The tables are read from these files, in this order:
-
-\begin{enumerate}
-	\item \file{.pkgs-<distrib>[-<id>]} in \code{\$SCBI\_PLUGINS};
-	\item \file{.scbi-pkgs-<distrib>[-<id>]} in \code{\$SCBI\_BDIR} (the sandbox);
-	\item \file{.scbi-pkgs-<distrib>[-<id>]} in the current directory.
-\end{enumerate}
+A distribution is named by a short acronym (\code{deb}, \code{ubt}, \code{rhl}, \code{cos}, \code{fed}, \code{mingw}...), the value of \code{SCBI\_OS\_NAME}; the \code{\ddash{}stat} option lists the supported distributions. Each distribution belongs to a family, the way its packages are queried (\code{SCBI\_OS\_FAMILY}):
 
 \begin{description}
-	\item [\code{<distrib>}] The acronym of the distribution, possibly followed by its \emph{major} and \emph{minor} version, separated by a tilde \textasciitilde{}.
+	\item [\code{dpkg}] Debian and its derivatives (\code{dpkg-query}, \code{apt-cache});
+	\item [\code{rpm}] Red Hat and its derivatives (\code{dnf}, \code{rpm});
+	\item [\code{pacman}] MSYS2 on Windows.
+\end{description}
 
-For example on \code{Debian 10.6} the files are read in this order:
+On Linux the distribution is detected from \file{/etc/os-release}: its \code{ID} is looked up in the \code{id} lists of the table, else the words of its \code{ID\_LIKE} in order. So a derivative not in the table, e.g. AlmaLinux (\code{ID\_LIKE="rhel centos fedora"}), is handled as \code{rhl}; it can be given its own entry (see below). A distribution not found is \code{none}: its \code{os@-} dependencies are never checked. On Windows the distribution is \code{mingw} (MSYS2) or \code{win}.
+
+\subsubsection{The OS packages table}
+\label{os-packages-table}
+\index{os packages table}
+\index{.os-packages.yaml}
+
+The table is the YAML file \file{.os-packages.yaml} of the plug-ins directory:
+
+\begin{lstlisting}[language={yaml}]
+distributions:
+  deb:
+    family: dpkg
+    id: [debian]
+    description: Debian
+  rhl:
+    family: rpm
+    id: [rhel]
+  fed:
+    family: rpm
+    id: [fedora]
+
+packages:
+  os@-boost-dev:
+    dpkg: libboost-all-dev
+    rpm: boost-devel
+    rhl: boost
+  os@-curl4:
+    dpkg: libcurl3
+    deb~12: libcurl4
+  os@-gmic-dev:
+    dpkg: libgmic-dev
+    fed: gmic-devel
+\end{lstlisting}
+
+\begin{description}
+	\item [\code{distributions}] The distributions, by acronym, with their fields:
+	\begin{description}
+		\item [\code{family}] \code{dpkg}, \code{rpm} or \code{pacman} (mandatory);
+		\item [\code{id}] the os-release \code{ID} values detecting the distribution;
+		\item [\code{description}] a description.
+	\end{description}
+	\item [\code{packages}] The \code{os@-} aliases. The value of an alias maps a family, a distribution or a version of a distribution (\code{<distrib>\textasciitilde{}<major>} or \code{<distrib>\textasciitilde{}<major>.<minor>}) to the packages (separated by spaces, or a list). For a distribution the most specific key is used: its version with major and minor, its major version, the distribution, its family. An empty value, or no value at all, means that no package is needed on the distribution: the dependency is known and always satisfied. An alias not in the table is an unknown dependency (see the \code{auto} variant, \seeref{variant}).
+\end{description}
+
+In the example, \code{os@-boost-dev} is \code{libboost-all-dev} on Debian, \code{boost} on Red Hat and \code{boost-devel} on Fedora; \code{os@-curl4} is \code{libcurl4} on Debian 12 and \code{libcurl3} on other versions and on Ubuntu; \code{os@-gmic-dev} is no package on Red Hat.
+
+The table is read from these files, in this order, each one adding to or overriding the previous ones (per alias and key, per distribution and field):
 
 \begin{enumerate}
-	\item \code{.pkgs-deb}
-	\item \code{.pkgs-deb\textasciitilde{}10}
-	\item \code{.pkgs-deb\textasciitilde{}10.6}
+	\item \file{.os-packages.yaml} then \file{.os-packages-<id>.yaml} in \code{\$SCBI\_PLUGINS};
+	\item \file{.scbi-os-packages.yaml} then \file{.scbi-os-packages-<id>.yaml} in \code{\$SCBI\_BDIR} (the sandbox);
+	\item \file{.scbi-os-packages.yaml} then \file{.scbi-os-packages-<id>.yaml} in the current directory.
 \end{enumerate}
 
-So \code{.pkgs-deb\textasciitilde{}10} can add entries or override the ones of \code{.pkgs-deb}.
+\code{<id>} is any name, e.g. the project the file is for; the files with an \code{<id>} are read in alphabetical order. A file may add distributions, for example to give AlmaLinux its own packages:
 
-\item [\code{<id>}] An optional string, for the tables of a project. Such a file is read after the one without \code{<id>}, so it can override its entries.
-\end{description}
+\begin{lstlisting}[language={yaml}]
+distributions:
+  alm:
+    family: rpm
+    id: [almalinux]
+packages:
+  os@-boost-dev:
+    alm: boost-devel
+\end{lstlisting}
+
+An invalid file is an error. \code{scbi lint} checks a table file (unknown keys and fields, families, distributions, aliases not named \code{os@-<name>}; a warning for a value which is the one of its family) and \code{scbi format} writes it in its canonical form (the aliases sorted, in an alias the families then the distributions in the order of the table, each followed by its versions; comments kept):
+
+\cmd{scbi lint .os-packages.yaml}
+
+\cmd{scbi format \ddash{}replace .os-packages.yaml}
+
+The former tables \file{.pkgs-<distrib>} and \file{.scbi-pkgs-<distrib>} are no longer read.
 
 \subsection{Private Store}
 \index{Private Store}
@@ -2984,9 +3047,8 @@ The driver also computes the settings not given by the environment or the
 environment file: the directories (\seeref{build-env}), the number of
 days the logs are kept (\code{KEEP\_LOG\_DAYS}), the e-mail notification
 (\code{SCBI\_EMAIL\_NOTIFICATION}), the distribution (\code{SCBI\_OS\_NAME}:
-\code{deb}, \code{ubt}, \code{cos}, \code{fed}, \code{rhl}, \code{mingw},
-\code{win} or \code{none}), its installed packages and the \code{os@-}
-aliases (\seeref{os-deps}). The values of the ini files are expanded as by
+one of the OS packages table, \code{win} or \code{none}), its installed
+packages and the \code{os@-} aliases (\seeref{os-packages-table}). The values of the ini files are expanded as by
 a shell (variables, \code{\textasciitilde{}}, quotes, \code{\$(command)},
 globs), without running one. The resolved build plan is cached in
 \file{\$SCBI\_BDIR/.cache/plan-<signature>.json} (see \ddash{}clear-cache).
@@ -3625,7 +3687,9 @@ The \code{scbi lint} sub-command checks plug-ins for common errors:
 
 \cmd{scbi lint lcms2}
 
-A plug-in is given by name (\file{\$SCBI\_PLUGINS/<name>.yaml}) or by path.
+A plug-in is given by name (\file{\$SCBI\_PLUGINS/<name>.yaml}) or by path;
+a file of the OS packages table (\file{.os-packages.yaml}...) is checked
+as such (\seeref{os-packages-table}).
 All the problems found are reported:
 
 \begin{itemize}
@@ -3742,6 +3806,9 @@ The comments are kept: a comment line goes with the key or list item it
 precedes (and moves with it), an end of line comment with its line; the
 comments at the top of the file (separated from the first key by a blank
 line) and at the end stay there.
+
+A file of the OS packages table is formatted with its own canonical form
+(\seeref{os-packages-table}).
 
 \subsection{Create Source Archive}
 \label{createsourcearchive}

@@ -48,9 +48,6 @@ def version_parts(version: str) -> tuple[str, str]:
     return (m.group(1), m.group(2) or "") if m else ("", "")
 
 
-OS_NAMES = ("deb", "ubt", "cos", "rhl", "fed", "win", "mingw")
-
-
 USAGE_OPTIONS = """
    modulen  <name>           build from repository main branch
    modulen  <name>/<variant> build <variant> from repository version
@@ -171,6 +168,10 @@ class Driver:
         #  the resolved plan is read from / written to $SCBI_BDIR/.cache
         self.use_plan_cache = True
         self.discriminants: list[str] = []
+        from scbi.ostable import OsTable
+
+        self.ostable = OsTable()
+        self.subcmd = ""
         self.log: Logger | None = None
         self.testsuite = self.environ.get("SCBI_TESTSUITE") == "yes"
         self._registry = None
@@ -275,7 +276,7 @@ class Driver:
         }.items():
             s(name, value)
         for name in ("SCBI_ROOT", "SCBI_BDIR", "SCBI_CLANG_VERSION", "SCBI_GTK_VERSION",
-                     "SCBI_PLAN", "SCBI_OS_NAME", "SCBI_OS_VERSION", "SCBI_ISOOT",
+                     "SCBI_PLAN", "SCBI_OS_NAME", "SCBI_OS_FAMILY", "SCBI_OS_VERSION", "SCBI_ISOOT",
                      "SCBI_MODULES_LIST", "SCBI_CBOLD", "SCBI_CRED", "SCBI_CGREEN",
                      "SCBI_CBLUE", "SCBI_CCLEAR", "SCBI_CTEXT"):
             self.sv.exported.add(name)
@@ -632,12 +633,14 @@ class Driver:
         os.makedirs(f"{self.get('SCBI_LOGS')}/{self.get('TODAY')}", exist_ok=True)
         setup.clean_logs(self.get("SCBI_LOGS"), self.get("HOME"), self.get("KEEP_LOG_DAYS"))
         #  6_distpkg
+        self.load_os_table()
         self.setup_os_discriminants(forced_os)
-        tools = {"deb": "dpkg-query", "ubt": "dpkg-query", "cos": "dnf rpm", "fed": "dnf rpm",
-                 "rhl": "dnf rpm"}.get(self.get("SCBI_OS_NAME"))
+        from scbi.ospkg import FAMILY_TOOLS
+
+        tools = FAMILY_TOOLS.get(self.get("SCBI_OS_FAMILY"))
         if tools:
-            self.check_tools_abort(*tools.split())
-        pkgs, alias = setup.os_packages(self.get("SCBI_OS_NAME"), self.get, os.getcwd())
+            self.check_tools_abort(*tools)
+        pkgs, alias = setup.os_packages(self.ostable, self.get("SCBI_OS_NAME"), self.get)
         self.sv.arrays["SCBI_PKGS"] = ("A", pkgs)
         self.sv.arrays["SCBI_ALIAS"] = ("A", alias)
         #  _os_windows
@@ -647,6 +650,22 @@ class Driver:
         #  the define-var of _os_windows
         env_mod.WINDOWS_DEFINE_VAR = self.get("SCBI_OS_MODULE") == "windows"
 
+    def load_os_table(self) -> None:
+        """The OS packages table (scbi.ostable): the distributions and the
+        os@- aliases; an invalid layer is an error (skipped by scbi lint and
+        scbi format, which report it)."""
+        from scbi import setup
+
+        self.ostable, issues = setup.load_os_table(self.get("SCBI_PLUGINS"), self.get("SCBI_BDIR"), os.getcwd(),
+                                                    self.testsuite)
+        if self.subcmd in ("lint", "format"):
+            return
+        errors = [i for i in issues if i.error]
+        for issue in errors:
+            self.echo(f"error: {issue.where}: {issue.message}")
+        if errors:
+            raise Exit(1)
+
     def check_tools_abort(self, *tools: str) -> None:
         missing = [t for t in tools if not self.which(t)]
         if missing:
@@ -654,17 +673,21 @@ class Driver:
             raise Exit(1)
 
     def setup_os_discriminants(self, forced: bool) -> None:
-        """SCBI_OS_NAME and SCBI_OS_DISCRIMINANTS as set by
-        scripts.d/6_distpkg (the OS can be forced by setting SCBI_OS_NAME
-        before, e.g. in the testsuite)."""
-        if self.get("SCBI_IS_WINDOWS") == "no":
-            self.check_tools_abort("lsb_release")
+        """SCBI_OS_NAME, SCBI_OS_FAMILY and SCBI_OS_DISCRIMINANTS as set
+        by scripts.d/6_distpkg (the OS can be forced by setting
+        SCBI_OS_NAME before, e.g. in the testsuite). The distribution is
+        detected from os-release by the OS packages table."""
+        from scbi import setup
+
         if forced:
             self.discriminants = forced_discriminants(
                 self.get("SCBI_OS_NAME"), self.get("SCBI_OS_VERSION"), self.get("SCBI_OS_MAJOR_VERSION"))
+            self.set("SCBI_OS_FAMILY", setup.os_family(self.ostable, self.get("SCBI_OS_NAME"), self.get),
+                     export=True)
             return
-        info = setup_discriminants(probe_host(), self.get("SCBI_HOST"), self.get("SCBI_TARGET"))
+        info = setup_discriminants(probe_host(), self.get("SCBI_HOST"), self.get("SCBI_TARGET"), self.ostable)
         self.set("SCBI_OS_NAME", info.name, export=True)
+        self.set("SCBI_OS_FAMILY", setup.os_family(self.ostable, info.name, self.get), export=True)
         self.set("SCBI_OS_VERSION", info.version, export=True)
         self.set("SCBI_OS_CODENAME", info.codename, export=True)
         self.set("SCBI_OS_MAJOR_VERSION", info.major_version, export=True)
@@ -702,13 +725,9 @@ class Driver:
 
     def install_md5(self) -> str:
         """Port of ``get-install-md5`` (signature of the OS packages log)."""
-        logs = {"deb": "/var/log/apt/history.log", "ubt": "/var/log/apt/history.log",
-                "cos": "/var/log/dnf.log", "rhl": "/var/log/dnf.log", "fed": "/var/log/dnf.log",
-                "mingw": "/var/log/pacman.log"}
-        name = self.get("SCBI_OS_NAME")
-        if name == "win":
-            return ""
-        log = logs.get(name)
+        from scbi.ospkg import FAMILY_LOGS
+
+        log = FAMILY_LOGS.get(self.get("SCBI_OS_FAMILY"))
         if log is None:
             return ""
         if os.access(log, os.R_OK):
@@ -740,8 +759,9 @@ class Driver:
         if self.get("SCBI_IS_WINDOWS") == "yes":
             row("host", "windows")
         else:
-            desc = subprocess.run(["lsb_release", "-s", "-d"], capture_output=True, text=True).stdout
-            row("host", desc.rstrip("\n"))
+            from scbi.discriminants import read_os_release
+
+            row("host", read_os_release().get("PRETTY_NAME") or "n/a")
         self.echo(f"{'':<21}   {self.get('SCBI_HOST')}")
         if self.get("SCBI_HOST") != self.get("SCBI_TARGET"):
             row("target", self.get("SCBI_TARGET"))
@@ -753,7 +773,7 @@ class Driver:
         row("plan", d(self.get("SCBI_PLAN") or "no"))
         email = "no" if self.get("SCBI_EMAIL_NOTIFICATION") == "no" else self.get("SCBI_EMAIL")
         row("e-mail notification", email)
-        row("supported platforms", " ".join(OS_NAMES))
+        row("supported platforms", " ".join(list(self.ostable.distributions) + ["win"]))
         discs = " ".join(assoc_keys(self.discriminants))
         sys.stdout.write(f"{'discriminants':<21} :")
         fmt_first = True
@@ -1095,6 +1115,7 @@ class Driver:
         from scbi.tools import TOOLS
 
         has_subcmd = subcmd in TOOLS
+        self.subcmd = subcmd if has_subcmd else ""
         if has_subcmd:
             self.set("DO_SUBCMD", "yes", export=True)
             if not self.ini_subcmd:

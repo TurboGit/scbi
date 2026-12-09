@@ -1,6 +1,6 @@
 def test(t):
-    # Add a dummy OS dependency in .pkgs-deb for testing purpose
-    t.sh('echo os@-mylualib liblua5.2-dev >> scripts.d/.pkgs-deb')
+    # Add a dummy OS dependency in the OS packages table for testing purpose
+    t.sh('printf "packages:\\n  os@-mylualib:\\n    deb: liblua5.2-dev\\n" > scripts.d/.os-packages-t070.yaml')
 
     t.set('SCBI_OS_NAME', 'deb')
     t.set('SCBI_OS_VERSION', '9.3')
@@ -59,5 +59,5 @@ xxxx/xx/xx xx:xx:xx : End Building ondeps [default] (master)
     t.unset('SCBI_OS_VERSION')
     t.unset('SCBI_OS_MAJOR_VERSION')
 
-    # Remove last line added for testing purpose above
-    t.sh("sed -i '$ d' scripts.d/.pkgs-deb")
+    # Remove the table added for testing purpose above
+    t.sh("rm -f scripts.d/.os-packages-t070.yaml")

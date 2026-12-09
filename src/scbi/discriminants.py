@@ -13,9 +13,7 @@ import platform
 import re
 import shlex
 import socket
-from dataclasses import dataclass
-
-OS_NAMES = ("deb", "ubt", "cos", "rhl", "fed", "win", "mingw")
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -39,23 +37,19 @@ class HostInfo:
     domain: str  # hostname --domain
     is_windows: bool = False
     mingw_prefix: str = ""
+    os_id: str = ""  # os-release ID
+    id_like: list[str] = field(default_factory=list)  # os-release ID_LIKE
 
 
-def get_distrib(info: HostInfo) -> str:
-    """Port of ``get-distrib``."""
+def get_distrib(info: HostInfo, table=None) -> str:
+    """The acronym of the distribution: on Linux the os-release ID (else
+    ID_LIKE) detected by the OS packages table (scbi.ostable.OsTable),
+    "none" if unknown."""
     if info.is_windows:
         return "mingw" if info.mingw_prefix else "win"
-    des = info.lsb.description
-    for word, name in (
-        ("Debian", "deb"),
-        ("Ubuntu", "ubt"),
-        ("Red Hat", "rhl"),
-        ("CentOS", "cos"),
-        ("Fedora", "fed"),
-    ):
-        if word in des:
-            return name
-    return "none"
+    if table is None:
+        return "none"
+    return table.detect(info.os_id, info.id_like)
 
 
 def _lsb_value(line: str) -> str:
@@ -78,9 +72,10 @@ class OsInfo:
         return set(self.discriminants)
 
 
-def setup_discriminants(info: HostInfo, host: str, target: str) -> OsInfo:
-    """Port of the discriminants initialization of scripts.d/6_distpkg."""
-    name = get_distrib(info)
+def setup_discriminants(info: HostInfo, host: str, target: str, table=None) -> OsInfo:
+    """Port of the discriminants initialization of scripts.d/6_distpkg
+    (``table``: the OS packages table detecting the distribution)."""
+    name = get_distrib(info, table)
     discs: list[str] = [name]
     version = codename = major = os_id = "unknown"
 
@@ -199,8 +194,10 @@ def probe_host() -> HostInfo:
     uname = " ".join(platform.uname())
     is_windows = bool(re.search(r"Cygwin|Msys", uname))
     lsb = LsbInfo()
+    osr: dict[str, str] = {}
     if not is_windows:
-        lsb = lsb_from_os_release(read_os_release())
+        osr = read_os_release()
+        lsb = lsb_from_os_release(osr)
     short, domain = _hostnames()
     return HostInfo(
         lsb=lsb,
@@ -209,4 +206,6 @@ def probe_host() -> HostInfo:
         domain=domain,
         is_windows=is_windows,
         mingw_prefix=os.environ.get("MINGW_PREFIX", ""),
+        os_id=osr.get("ID", ""),
+        id_like=osr.get("ID_LIKE", "").split(),
     )

@@ -85,7 +85,7 @@ def make_root(root: Path) -> None:
     """The test root: the layout of tests/ the drivers expect."""
     #  the test plug-ins being written are used before being committed
     _copy_tree(TESTS / "scripts.d", root / "scripts.d", new=True)
-    for pkgs in (REPO / "scripts.d").glob(".pkgs-*"):
+    for pkgs in (REPO / "scripts.d").glob(".os-packages*.yaml"):
         shutil.copy2(pkgs, root / "scripts.d" / pkgs.name)
     for d in ("repos", ".archives", ".store"):
         _copy_tree(TESTS / ".root" / d, root / ".root" / d)

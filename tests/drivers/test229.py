@@ -4,15 +4,20 @@ import pytest
 @pytest.mark.requires("strace")
 def test(t):
     # --check-deps:trace: the files of the system used are mapped to their
-    # OS packages; a package known as an os@ dependency (.pkgs-<distrib>)
+    # OS packages; a package known as an os@ dependency (the OS packages table)
     # which no os@ dependency of the module or of its dependencies gives
     # (directly or through the dependencies of the packages) is reported
 
-    t.sh('''cat > scripts.d/.pkgs-test <<'XEOF'
-os@-envpkg                envpkg
-os@-meta                  metapkg
-os@-unused                unusedpkg
-os@-gcc                   gccpkg
+    t.sh('''cat > scripts.d/.os-packages-t229.yaml <<'XEOF'
+packages:
+  os@-envpkg:
+    test: envpkg
+  os@-meta:
+    test: metapkg
+  os@-unused:
+    test: unusedpkg
+  os@-gcc:
+    test: gccpkg
 XEOF
 cat > scripts.d/osd.yaml <<'XEOF'
 plugin: osd
