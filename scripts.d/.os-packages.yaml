@@ -10,6 +10,9 @@
 #
 # Override or extend it with .os-packages-<id>.yaml next to it, or with
 # .scbi-os-packages[-<id>].yaml in $SCBI_BDIR or the current directory.
+# repology, repology-version: the repositories of the distribution in
+# Repology, used by scbi package to draft a new entry:
+#    scbi package <package> [os@-<name>]
 
 distributions:
   deb:
@@ -17,34 +20,57 @@ distributions:
     id:
       - debian
     description: Debian
+    repology:
+      - debian_{major}
+    repology-version: 13
   ubt:
     family: dpkg
     id:
       - ubuntu
     description: Ubuntu
+    repology:
+      - ubuntu_{major}_{minor}
+    repology-version: 24.04
   rhl:
     family: rpm
     id:
       - rhel
     description: Red Hat Enterprise Linux (some packages need EPEL)
+    repology:
+      - almalinux_{major}
+      - epel_{major}
+    repology-version: 9
   cos:
     family: rpm
     id:
       - centos
     description: CentOS Stream (CRB and EPEL)
+    repology:
+      - centos_stream_{major}
+      - epel_{major}
+    repology-version: 10
   rky:
     family: rpm
     id:
       - rocky
     description: Rocky Linux (CRB and EPEL)
+    repology:
+      - rocky_{major}
+      - epel_{major}
+    repology-version: 9
   fed:
     family: rpm
     id:
       - fedora
     description: Fedora
+    repology:
+      - fedora_{major}
+    repology-version: 45
   mingw:
     family: pacman
     description: MSYS2 MinGW (Windows, detected by the driver)
+    repology:
+      - msys2_ucrt64
 
 packages:
   os@-afterimage-dev:

@@ -18,7 +18,8 @@ TOOLS = {
     "schema": "scbi.tools.schema",
     "ini": "scbi.tools.ini",
     "binary-store": "scbi.tools.binstore",
+    "package": "scbi.tools.package",
 }
 
 #  sub-commands without a Bash script (scbi-<sub-command>)
-PYTHON_ONLY = ("replay", "schema", "ini", "binary-store")
+PYTHON_ONLY = ("replay", "schema", "ini", "binary-store", "package")

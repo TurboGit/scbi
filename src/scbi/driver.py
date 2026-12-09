@@ -1127,9 +1127,10 @@ class Driver:
 
         if has_subcmd:
             if subcmd == "replay" and {"--script", "--script:inline"} & set(self.scbiopts + self.modules) \
-                    or subcmd in ("schema", "ini"):
-                #  the output is a script, a schema or the list of the ini
-                #  sections (read by a program): no stats nor plan messages
+                    or subcmd in ("schema", "ini", "package"):
+                #  the output is a script, a schema, the list of the ini
+                #  sections (read by a program) or an entry of the OS
+                #  packages table (pasted): no stats nor plan messages
                 self.set("DO_STAT", "no")
             if subcmd == "show" and any(a.startswith("--rdepends") for a in self.scbiopts + self.modules):
                 self.cli_refs_in_plan = False

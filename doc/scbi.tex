@@ -70,7 +70,7 @@
 \lstdefinelanguage{yaml}
 {
 	alsoletter={-},
-	keywords={true,false,yes,no,plugin,depends,vcs,options,protocol,packages,config-options,cross,variants,patches,for,in,if,then,else,version,write,append,setup,wrapup,archive,file,plan,modules,functions,params,run,proxy,inherit,hooks,name,from,variants,vars,passthrough,echo,prefix,source-tree,exclude},
+	keywords={true,false,yes,no,plugin,depends,vcs,options,protocol,packages,config-options,cross,variants,patches,for,in,if,then,else,version,write,append,setup,wrapup,archive,file,plan,modules,functions,params,run,proxy,inherit,hooks,name,from,variants,vars,passthrough,echo,prefix,source-tree,exclude,distributions},
 	keywordstyle=\color{black}\bfseries,
 	sensitive=false,
 	comment=[l]{\#},
@@ -2965,7 +2965,8 @@ packages:
 	\begin{description}
 		\item [\code{family}] \code{dpkg}, \code{rpm} or \code{pacman} (mandatory);
 		\item [\code{id}] the os-release \code{ID} values detecting the distribution;
-		\item [\code{description}] a description.
+		\item [\code{description}] a description;
+		\item [\code{repology}, \code{repology-version}] the repositories of the distribution in Repology, \code{\{major\}} and \code{\{minor\}} replaced by its version (the running one, else \code{repology-version}), used by \code{scbi package} (\seeref{package}).
 	\end{description}
 	\item [\code{packages}] The \code{os@-} aliases. The value of an alias maps a family, a distribution or a version of a distribution (\code{<distrib>\textasciitilde{}<major>} or \code{<distrib>\textasciitilde{}<major>.<minor>}) to the packages (separated by spaces, or a list). For a distribution the most specific key is used: its version with major and minor, its major version, the distribution, its family. An empty value, or no value at all, means that no package is needed on the distribution: the dependency is known and always satisfied. An alias not in the table is an unknown dependency (see the \code{auto} variant, \seeref{variant}).
 \end{description}
@@ -3809,6 +3810,33 @@ line) and at the end stay there.
 
 A file of the OS packages table is formatted with its own canonical form
 (\seeref{os-packages-table}).
+
+\subsection{OS packages entry}
+\label{package}
+\index{package}
+\index{Repology}
+
+The \code{scbi package} sub-command drafts the entry of the OS packages table (\seeref{os-packages-table}) for a package of the running distribution (on Linux):
+
+\cmd{scbi package libgmic-dev os@-gmic-dev}
+
+\begin{lstlisting}[language={yaml}]
+# Repology project gmic (check the packages before use)
+
+packages:
+  os@-gmic-dev:
+    dpkg: libgmic-dev
+    fed: gmic-devel
+    mingw: mingw-w64-ucrt-x86_64-gmic
+
+# not found: rhl cos rky
+\end{lstlisting}
+
+The package is looked up on the network in Repology (\url{https://repology.org}), which gathers the repositories of the distributions: the project of the package gives the packages of each distribution of the table, in the repositories of its \code{repology} field. For each distribution the package with the same role (development files, Python module, other) and the closest name is chosen (the unversioned one, else the highest version), the others as good are given in a comment (\code{\# or: ...}). The entry is factored per family as in the table; a distribution without package is given an empty value when its family has one, and is listed as \code{not found}. When the alias is already in the table its current entry is shown in a comment.
+
+The alias is the second argument, else \code{os@-} and the name of the package without a leading \code{lib}. The option \code{\ddash{}project=<name>} gives the Repology project, for a package of a project of one distribution only (e.g. \code{libboost-all-dev} is in the Debian project \code{boost-defaults}, \code{\ddash{}project=boost} gives the packages of the others).
+
+The entry is a draft: check the packages chosen before adding it to a table.
 
 \subsection{Create Source Archive}
 \label{createsourcearchive}

@@ -1,0 +1,47 @@
+[
+ {
+  "binnames": [
+   "gmic",
+   "gmic-zart",
+   "krita-gmic",
+   "libgmic1",
+   "libgmic-dev"
+  ],
+  "repo": "debian_13",
+  "srcname": "gmic",
+  "subrepo": "trixie/main",
+  "version": "2.9.4"
+ },
+ {
+  "binnames": [
+   "gmic",
+   "gmic-devel",
+   "gmic-gimp",
+   "gmic-libs"
+  ],
+  "repo": "fedora_45",
+  "srcname": "gmic",
+  "subrepo": "release",
+  "version": "4.0.3"
+ },
+ {
+  "binname": "mingw-w64-ucrt-x86_64-gmic",
+  "repo": "msys2_ucrt64",
+  "srcname": "mingw-w64-gmic",
+  "version": "4.1.1"
+ },
+ {
+  "binnames": [
+   "gmic",
+   "gmic-zart",
+   "gimp-gmic",
+   "krita-gmic",
+   "libgmic1",
+   "libgmic-dev"
+  ],
+  "repo": "ubuntu_24_04",
+  "srcname": "gmic",
+  "subrepo": "noble/universe",
+  "version": "2.9.4"
+ }
+]

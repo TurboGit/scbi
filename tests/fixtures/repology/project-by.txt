@@ -1,0 +1,5 @@
+debian_13 libboost-all-dev boost-defaults
+debian_13 zlib1g-dev zlib
+debian_13 uuid-dev util-linux
+debian_13 libarchive-dev libarchive
+debian_13 libgmic-dev gmic
