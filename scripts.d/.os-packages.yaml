@@ -1003,3 +1003,7 @@ packages:
     rpm: zlib-ng-compat-devel
     rky: zlib-ng-devel
     mgw: mingw-w64-ucrt-x86_64-zlib
+  os@-yaml-dev:
+    dpkg: libyaml-dev
+    rpm: libyaml-devel
+    mgw: mingw-w64-ucrt-x86_64-libyaml
