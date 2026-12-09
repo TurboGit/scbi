@@ -13,5 +13,5 @@ xxxx/xx/xx xx:xx:xx :   ↳ metadepserr
 error: missing dependencies for building wrongnat
 error    required by metawitherr
 error    required by metadepserr
-error: gcc:999999 should be installed
+error: gcc version 999999 should be installed
 """)

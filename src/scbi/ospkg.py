@@ -141,6 +141,26 @@ FAMILY_TOOLS = {"dpkg": ("dpkg-query",), "rpm": ("dnf", "rpm"), "pacman": ()}
 FAMILY_LOGS = {"dpkg": "/var/log/apt/history.log", "rpm": "/var/log/dnf.log",
                "pacman": "/var/log/pacman.log"}
 
+def _version_text(version: str) -> str:
+    """`` version <v>`` in a message, "" without version."""
+    if version in ("", "NONE"):
+        return ""
+    num = get_version_number(version)
+    return f" version {num if num not in ('', '0') else version}"
+
+
+def plan_version(dep: str, ref: str) -> tuple[str, str]:
+    """An OS dependency and the version to show in its messages:
+    ``os@-<name>:[v]`` (the version of the module using it) is
+    ``os@-<name>``, checked with no version as when building, shown with
+    the reference ``ref`` of the module in the plan when it is a version
+    (none: NONE)."""
+    if not dep.endswith(":[v]"):
+        return dep, ""
+    shown = ref if ref and ref != "NONE" and get_version_number(ref) not in ("", "0") else ""
+    return dep[:-len(":[v]")], shown
+
+
 class OsPackages:
     def __init__(self, driver):
         self.d = driver
@@ -163,7 +183,7 @@ class OsPackages:
         nv = words(arg.replace(":", " ", 1))
         return (nv + ["", ""])[0], (nv + ["", ""])[1]
 
-    def check_pkg(self, arg: str, out) -> int:
+    def check_pkg(self, arg: str, out, shown: str = "") -> int:
         """Port of ``check-pkg PKG[:VERSION]``: messages to ``out``;
         0 installed, 1 not installed or wrong version, 2 not found."""
         pkg, version = self._name_ver(arg)
@@ -174,14 +194,8 @@ class OsPackages:
             if res == PKG_NOT_FOUND:
                 out(f"{msg}: {distname} not found")
                 cpres = 2
-            elif res == PKG_NOT_INSTALLED:
-                if version == "NONE":
-                    out(f"{msg}: {distname} should be installed")
-                else:
-                    out(f"{msg}: {distname}:{version} should be installed")
-                cpres = 1
-            elif res == VERSION_NOK:
-                out(f"{msg}: {distname}:{version} should be installed")
+            elif res in (PKG_NOT_INSTALLED, VERSION_NOK):
+                out(f"{msg}: {distname}{_version_text(shown or version)} should be installed")
                 cpres = 1
         return cpres
 

@@ -1003,10 +1003,15 @@ class Builder:
             for m in reversed(self.modules_list[:-1]):
                 self.out(f"{msg}    required by {self.module_name(m, formodule)}")
             hooks = ["build-depends", "depends"] + (["tests-depends"] if self.get("DO_TEST") != "no" else [])
+            from scbi.ospkg import plan_version
+
             for hook in hooks:
                 for dmodule in self.get_all_depends(fmodule, fvariant, hook):
                     if d.registry.plugin_file(dmodule) is None:
-                        self.check_pkg(fmodule, fvariant, dmodule)
+                        #  os@-<name>:[v]: the version of the module in the plan
+                        #  shown, not checked (as when building)
+                        dep, shown = plan_version(dmodule, finfo[3])
+                        self.check_pkg(fmodule, fvariant, dep, shown=shown)
             return 0 if self.get("DO_WARNING_EXTERNAL") == "yes" else 1
 
         self.handle_module(fmodule, modref, depends_kind, is_aggregated)
@@ -1038,12 +1043,13 @@ class Builder:
 
         Walker(self).walk("for-all-modules-depends-with-meta", do_sync, module, name="do-sync")
 
-    def check_pkg(self, module: str, variant: str, pkg: str, quiet: bool = False) -> int:
-        """``check-pkg PKG`` (its messages to the console unless ``quiet``)."""
+    def check_pkg(self, module: str, variant: str, pkg: str, quiet: bool = False, shown: str = "") -> int:
+        """``check-pkg PKG`` (its messages to the console unless ``quiet``;
+        ``shown``: the version in the messages, see ospkg.plan_version)."""
         from scbi import ospkg
 
         sys.stdout.flush()
-        return ospkg.OsPackages(self.d).check_pkg(pkg, (lambda line: None) if quiet else self.out)
+        return ospkg.OsPackages(self.d).check_pkg(pkg, (lambda line: None) if quiet else self.out, shown)
 
     def display_ref(self, module: str, variant: str, ref: str) -> str:
         """Port of ``get-module-display-ref``."""
