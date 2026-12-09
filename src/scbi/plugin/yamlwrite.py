@@ -236,9 +236,10 @@ def _literal(value: str, indent: int) -> list[str]:
 
 
 class _Writer:
-    def __init__(self, comments: Comments):
+    def __init__(self, comments: Comments, keys_order=None):
         self.c = comments
         self.out: list[str] = []
+        self.keys_order = keys_order or _keys_order
 
     def comments_before(self, path: tuple, indent: int) -> None:
         for line in self.c.before.get(path, []):
@@ -278,7 +279,7 @@ class _Writer:
 
     def mapping(self, data: dict, path: tuple, indent: int, top: bool = False) -> None:
         items = list(data.items())
-        rank = _keys_order(path, data)
+        rank = self.keys_order(path, data)
         if rank is not None:
             items = _ordered(items, rank)
         pad = " " * indent
@@ -299,7 +300,7 @@ class _Writer:
             if isinstance(item, dict) and item:
                 #  "- key: value" then the other keys aligned
                 items = list(item.items())
-                rank = _keys_order(path, item)
+                rank = self.keys_order(path, item)
                 if rank is not None:
                     items = _ordered(items, rank)
                 first = True
@@ -317,9 +318,11 @@ class _Writer:
                 self.value(f"{pad}-", item, p, indent)
 
 
-def write(data: dict, comments: Comments | None = None) -> str:
-    """The canonical text of the plug-in ``data``."""
-    w = _Writer(comments or Comments())
+def write(data: dict, comments: Comments | None = None, keys_order=None) -> str:
+    """The canonical text of the plug-in ``data`` (``keys_order``: the
+    order of the keys of a mapping for another kind of YAML file, see
+    `_keys_order`)."""
+    w = _Writer(comments or Comments(), keys_order)
     if w.c.header:
         w.out += w.c.header + [""]
     w.mapping(data, (), 0, top=True)

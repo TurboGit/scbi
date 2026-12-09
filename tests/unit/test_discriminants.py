@@ -1,7 +1,8 @@
 
 import platform
+from pathlib import Path
 
-from scbi import discriminants
+from scbi import discriminants, ostable
 from scbi.discriminants import (
     HostInfo,
     LsbInfo,
@@ -34,20 +35,33 @@ HOSTS = {
 }
 
 
+#  the os-release ID of the hosts
+IDS = {"debian12": "debian", "debian-sid": "debian", "ubuntu": "ubuntu", "fedora": "fedora",
+       "centos": "centos", "redhat": "rhel", "other": "arch"}
+
+#  the OS packages table of the plug-ins (it detects the distributions)
+TABLE, _ = ostable.load([Path(__file__).resolve().parents[2] / "scripts.d" / ostable.FILE])
+
+
 def host(name, domain="example.org"):
-    return HostInfo(HOSTS[name], "x86_64", "mybox", domain)
+    return HostInfo(HOSTS[name], "x86_64", "mybox", domain, os_id=IDS[name])
 
 
 def test_get_distrib():
-    assert get_distrib(host("debian12")) == "deb"
-    assert get_distrib(host("ubuntu")) == "ubt"
-    assert get_distrib(host("other")) == "none"
+    assert get_distrib(host("debian12"), TABLE) == "deb"
+    assert get_distrib(host("ubuntu"), TABLE) == "ubt"
+    assert get_distrib(host("fedora"), TABLE) == "fed"
+    assert get_distrib(host("centos"), TABLE) == "cos"
+    assert get_distrib(host("redhat"), TABLE) == "rhl"
+    assert get_distrib(host("other"), TABLE) == "none"
+    #  no table: no distribution known
+    assert get_distrib(host("debian12")) == "none"
     assert get_distrib(HostInfo(LsbInfo(), "", "", "", is_windows=True)) == "win"
     assert get_distrib(HostInfo(LsbInfo(), "", "", "", True, "/mingw64")) == "mingw"
 
 
 def test_debian():
-    info = setup_discriminants(host("debian12"), "x86_64-linux-gnu", "x86_64-linux-gnu")
+    info = setup_discriminants(host("debian12"), "x86_64-linux-gnu", "x86_64-linux-gnu", TABLE)
     assert info.name == "deb"
     assert info.version == "12" and info.major_version == "12"
     assert info.as_set() == {
@@ -94,6 +108,13 @@ ID="rhel"
 VERSION_ID="9.2"
 PRETTY_NAME='Red Hat Enterprise Linux 9.2 (Plow)'
 """,
+    "almalinux": """NAME="AlmaLinux"
+VERSION="9.4 (Seafoam Ocelot)"
+ID="almalinux"
+ID_LIKE="rhel centos fedora"
+VERSION_ID="9.4"
+PRETTY_NAME="AlmaLinux 9.4 (Seafoam Ocelot)"
+""",
 }
 
 
@@ -117,10 +138,23 @@ def test_lsb_from_os_release():
     assert lsb_from_os_release({}) == lsb("n/a", "n/a", "n/a", "n/a")
 
 
+def host_of(name):
+    osr = _parse_os_release(OS_RELEASE[name])
+    return HostInfo(lsb_from_os_release(osr), "x86_64", "mybox", "", os_id=osr.get("ID", ""),
+                    id_like=osr.get("ID_LIKE", "").split())
+
+
 def test_redhat_from_os_release():
-    info = setup_discriminants(HostInfo(lsb_of("redhat"), "x86_64", "mybox", ""), "h", "h")
+    info = setup_discriminants(host_of("redhat"), "h", "h", TABLE)
     assert info.name == "rhl" and info.version == "9.2" and info.major_version == "9"
     assert {"red", "hat", "enterprise", "rhel", "9.2", "9", "plow"} <= info.as_set()
+
+
+def test_id_like_from_os_release():
+    #  a distribution not in the table: its first ID_LIKE known
+    info = setup_discriminants(host_of("almalinux"), "h", "h", TABLE)
+    assert info.name == "rhl" and info.version == "9.4" and info.major_version == "9"
+    assert {"almalinux", "seafoam", "ocelot"} <= info.as_set()
 
 
 def test_read_os_release_fallback(monkeypatch, tmp_path):
