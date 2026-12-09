@@ -108,6 +108,14 @@ ID="rhel"
 VERSION_ID="9.2"
 PRETTY_NAME='Red Hat Enterprise Linux 9.2 (Plow)'
 """,
+    "rocky": """NAME="Rocky Linux"
+VERSION="9.4 (Blue Onyx)"
+ID="rocky"
+ID_LIKE="rhel centos fedora"
+VERSION_ID="9.4"
+PLATFORM_ID="platform:el9"
+PRETTY_NAME="Rocky Linux 9.4 (Blue Onyx)"
+""",
     "almalinux": """NAME="AlmaLinux"
 VERSION="9.4 (Seafoam Ocelot)"
 ID="almalinux"
@@ -148,6 +156,15 @@ def test_redhat_from_os_release():
     info = setup_discriminants(host_of("redhat"), "h", "h", TABLE)
     assert info.name == "rhl" and info.version == "9.2" and info.major_version == "9"
     assert {"red", "hat", "enterprise", "rhel", "9.2", "9", "plow"} <= info.as_set()
+
+
+def test_rocky_from_os_release():
+    info = setup_discriminants(host_of("rocky"), "h", "h", TABLE)
+    assert info.name == "rky" and info.version == "9.4" and info.major_version == "9"
+    assert {"rocky", "linux", "9.4", "9", "blue", "onyx"} <= info.as_set()
+    assert TABLE.family("rky") == "rpm"
+    #  the packages of the rpm family
+    assert TABLE.value("os@-archive-dev", "rky", "9.4") == "libarchive-devel"
 
 
 def test_id_like_from_os_release():
