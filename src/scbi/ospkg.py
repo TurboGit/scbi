@@ -80,28 +80,52 @@ def check_mingw(pkgs: dict[str, str], pck: str, version: str) -> int:
 #  that there is no cache (a fresh system, after dnf clean all): then dnf
 #  reads the metadata of the repositories (downloaded if needed)
 _DNF_CACHE_ONLY = [True]
+#  the names of the packages of the repositories, listed once (a run of
+#  dnf costs about a second); [None] when the listing failed
+_DNF_AVAILABLE: list = []
+#  the answers of dnf list when the listing failed: package -> status
+_DNF_LIST: dict[str, int] = {}
 
 
-def _dnf_list(pck: str, cache_only: bool) -> tuple[int, str]:
-    """``dnf [-C] list PCK``: its status and its error output."""
-    try:
-        proc = subprocess.run(["dnf", *(["-C"] if cache_only else []), "list", pck],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                              errors="replace", env={**os.environ, "LANG": "C", "LC_ALL": "C"})
-    except OSError:
-        return 127, ""
-    return proc.returncode, proc.stderr
+def _dnf(args: list[str]) -> tuple[int, str]:
+    """``dnf [-C] ARGS``: its status and its standard output (run again
+    without -C when dnf has no cache of the metadata)."""
+    for cache_only in ([True, False] if _DNF_CACHE_ONLY[0] else [False]):
+        try:
+            proc = subprocess.run(["dnf", *(["-C"] if cache_only else []), *args],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  errors="replace", env={**os.environ, "LANG": "C", "LC_ALL": "C"})
+        except OSError:
+            return 127, ""
+        if cache_only and proc.returncode != 0 and "no cache for" in proc.stderr:
+            _DNF_CACHE_ONLY[0] = False
+            continue
+        return proc.returncode, proc.stdout
+    return 1, ""
+
+
+def _dnf_available() -> set[str] | None:
+    """The names of the packages of the repositories, None if dnf cannot
+    list them."""
+    if not _DNF_AVAILABLE:
+        #  %{name}: one name per line (dnf 4 ends each line, dnf 5 does not)
+        rc, out = _dnf(["repoquery", "--qf", "%{name}\n"])
+        names = {w for w in out.split() if re.match(r"^[A-Za-z0-9_.+-]+$", w)}
+        _DNF_AVAILABLE.append(names if rc == 0 and names else None)
+    return _DNF_AVAILABLE[0]
 
 
 def check_rpm(pkgs: dict[str, str], pck: str, version: str) -> int:
     """Port of ``check-cos-pkg`` (the dnf distributions)."""
     if pkgs.get(pck):
         return _installed(pkgs, pck, version)
-    rc, err = _dnf_list(pck, _DNF_CACHE_ONLY[0])
-    if rc != 0 and _DNF_CACHE_ONLY[0] and "no cache for" in err:
-        _DNF_CACHE_ONLY[0] = False
-        rc, _ = _dnf_list(pck, False)
-    return PKG_NOT_INSTALLED if rc == 0 else PKG_NOT_FOUND
+    available = _dnf_available()
+    if available is not None:
+        return PKG_NOT_INSTALLED if pck in available else PKG_NOT_FOUND
+    if pck not in _DNF_LIST:
+        rc, _ = _dnf(["list", pck])
+        _DNF_LIST[pck] = PKG_NOT_INSTALLED if rc == 0 else PKG_NOT_FOUND
+    return _DNF_LIST[pck]
 
 
 def check_none(pkgs: dict[str, str], pck: str, version: str) -> int:
