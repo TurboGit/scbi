@@ -28,7 +28,7 @@ from scbi.errors import Exit
 #  Optional: a runtime alias, X | None needs Python 3.10
 Callback = Callable[[list[str]], Optional[int]]
 
-#  WITH_META WITH_DEPS WITH_EXT DEPTH(None: 99999 or 2 if --deps direct)
+#  WITH_META WITH_DEPS WITH_EXT DEPTH(None: 99999 or 1 if --depends direct)
 #  DEPENDS_KIND, per for-all-modules* entry point
 ENTRY_POINTS = {
     "for-all-modules": ("false", "both", "false", None, "default"),
@@ -116,7 +116,10 @@ class Walker:
         reference in the build plan, @for), the command line by default."""
         with_meta, with_deps, with_ext, depth, kind = ENTRY_POINTS[entry]
         if depth is None:
-            depth = 2 if self.d.get("DO_DEPS") == "yes-direct" else 99999
+            #  --depends (direct): only the level 1 is listed. Walking deeper
+            #  would mark a direct dependency first reached as a dependency
+            #  of another one as visited, it would then be skipped at level 1
+            depth = 1 if self.d.get("DO_DEPS") == "yes-direct" else 99999
         self.checked = set()
         args = [*words(name), with_meta, with_deps, with_ext, str(depth), "0", kind,
                 *words(modref), formodule, "false", *[w for x in extra for w in words(x)]]
