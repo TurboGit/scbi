@@ -37,10 +37,27 @@ def test_read_lines_drops_unterminated_last_line():
         ("a.b.c", "-b", "/a.c"),
         ("a", "-a", ""),
         ("a", "+a", "/a"),
+        ("default", "+core", "/core"),
+        ("a", "+b-b", "/a"),
+        ("a", "-b+b", "/b.a"),
+        ("a.b", "-a.b", ""),
     ],
 )
 def test_merge_variant(cvariant, rvariant, expected):
     assert merge_variant(cvariant, rvariant) == expected
+
+
+@pytest.mark.parametrize(
+    "rvariant, expected",
+    [
+        ("+core", "/default.core"),
+        ("-default+default.core", "/default.core"),
+        ("-default", ""),
+        ("core", "/core"),
+    ],
+)
+def test_merge_variant_explicit_default(rvariant, expected):
+    assert merge_variant("default", rvariant, keep_default=True) == expected
 
 
 def test_check_barrier():
@@ -78,6 +95,19 @@ def test_set_and_group(tmp_path):
     assert s.modver["m1"] == "m1:12"
     assert s.modver["m2"] == "m2/fast:12"
     assert s.modver["m3"] == "m3/fast:12"
+
+
+def test_group_add_variant_explicit_default(tmp_path):
+    s = load(
+        tmp_path,
+        "m1/default:V10\nm2:V10\nm3/default:V10\n"
+        "[\n  m1\n  m2\n  m4/default\n] /+core\n"
+        "[\n  m3\n] /-default+default.core\n",
+    )
+    assert s.modver["m1"] == "m1/default.core:V10"
+    assert s.modver["m2"] == "m2/core:V10"
+    assert s.modver["m3"] == "m3/default.core:V10"
+    assert s.modver["m4"] == "m4/default.core"
 
 
 def test_barriers(tmp_path):

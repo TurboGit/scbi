@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scbi.bashcompat import assoc_keys, read_fields, read_lines, words
-from scbi.modref import cli_prefix, has_variant, parse_module_ref
+from scbi.modref import DEFAULT_VARIANT, all_variants, cli_prefix, has_variant, parse_module_ref
 
 
 class PlanError(Exception):
@@ -47,55 +47,58 @@ def check_barrier(variant: str, discs: str, discriminants: Iterable[str]) -> boo
     return True
 
 
-def merge_variant(cvariant: str, rvariant: str) -> str:
-    """Port of ``_internal_merge_variant``.
+def merge_variant(cvariant: str, rvariant: str, keep_default: bool = False) -> str:
+    """Merge the variant of a module in a group with the group variant.
 
-    Merge the variant of a module in a group (``cvariant``) with the group
-    variant (``rvariant``) which may add (``+v``) or remove (``-v``)
-    variants. Returns ``/<variants>`` or the empty string.
+    ``cvariant`` is the variant of the module, ``rvariant`` the variant of
+    the group: a plain list of variants (``a.b``) replaces the variants of
+    the module, ``+a.b`` adds variants, ``-a.b`` removes variants. The
+    additions and removals are applied in the order they are written (the
+    Bash ``_internal_merge_variant`` applied all removals last). The added
+    variants come before the ones of the module.
+
+    The ``default`` variant of the module is dropped, unless ``keep_default``
+    (the module reference gives ``/default`` explicitly): it then stays the
+    first variant.
+
+    Returns ``/<variants>`` or the empty string.
     """
     rvariant = rvariant.replace("+", " +").replace("-", " -").replace(".", " .")
 
-    ref = "" if cvariant == "default" else cvariant
-    aref = ""
-    dref: list[str] = []
+    if cvariant == DEFAULT_VARIANT:
+        cur = [DEFAULT_VARIANT] if keep_default else []
+    else:
+        cur = all_variants(cvariant)
+    added: list[str] = []
     action = "no"
 
-    def append(cur: str, value: str) -> str:
-        return f"{cur}.{value}" if cur else value
+    def add(value: str) -> None:
+        if value and value not in added:
+            added.append(value)
+
+    def remove(value: str) -> None:
+        for lst in (added, cur):
+            while value in lst:
+                lst.remove(value)
 
     for v in words(rvariant):
         if v[:1] == "+":
             action = "add"
-            aref = append(aref, v[1:])
+            add(v[1:])
         elif v[:1] == "-":
             action = "del"
-            dref += words(v[1:])
+            remove(v[1:])
         elif action == "add":
-            aref = append(aref, v[1:])
+            add(v[1:])
         elif action == "del":
-            dref += words(v[1:])
+            remove(v[1:])
         else:
-            ref = ""
-            aref = append(aref, v.replace(".", "", 1))
+            cur = []
+            add(v.replace(".", "", 1))
 
-    #  Add current variant (if any) after group variants
-    nref = aref
-    for o in words(ref.replace(".", " ")):
-        if not has_variant(nref, o):
-            nref = append(nref, o)
-    ref = nref
-
-    #  Remove variants if needed
-    for n in dref:
-        if ref.startswith(f"{n}."):
-            ref = ref[len(n) + 1 :]
-        if ref.endswith(f".{n}"):
-            ref = ref[: -len(n) - 1]
-        ref = ref.replace(f".{n}.", ".")
-        if ref == n:
-            ref = ""
-
+    #  A kept default variant stays first
+    first = [DEFAULT_VARIANT] if DEFAULT_VARIANT in cur and DEFAULT_VARIANT not in added else []
+    ref = ".".join(first + added + [c for c in cur if c not in added and c not in first])
     return f"/{ref}" if ref else ""
 
 
@@ -361,12 +364,17 @@ class PlanLoader:
                 for mod in words(" ".join(gmod)):
                     info = parse_module_ref(mod).to_bash_array() + [""] * 4
                     module, mvariant, kind, version = info[:4]
+                    raw = mod
 
                     #  If version is inherit then just take the
                     #  current recorded version for this module.
                     if version == "NONE" and mvariant == "default" and state.modver.get(module):
-                        info = parse_module_ref(state.modver[module]).to_bash_array() + [""] * 4
+                        raw = state.modver[module]
+                        info = parse_module_ref(raw).to_bash_array() + [""] * 4
                         module, mvariant, kind, version = info[:4]
+
+                    #  An explicit /default is kept when variants are added
+                    keep_default = mvariant == DEFAULT_VARIANT and "/" in raw.split(":", 1)[0]
 
                     rinfo = parse_module_ref(f"name{gref}").to_bash_array() + [""] * 4
                     rvariant, rkind, rversion = rinfo[1], rinfo[2], rinfo[3]
@@ -375,7 +383,7 @@ class PlanLoader:
 
                     #  Override the variant & version only if defined in REF
                     if rvariant != "default":
-                        fref = merge_variant(mvariant, rvariant)
+                        fref = merge_variant(mvariant, rvariant, keep_default)
                     elif mvariant != "default":
                         fref = f"/{mvariant}"
 
