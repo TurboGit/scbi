@@ -272,6 +272,10 @@ packages:
     dpkg: libexiv2-dev
     rpm: exiv2-devel
     mgw: mingw-w64-ucrt-x86_64-exiv2
+  os@-expat-dev:
+    dpkg: libexpat1-dev
+    rpm: expat-devel
+    mgw: mingw-w64-ucrt-x86_64-expat
   os@-fftw3-dev:
     dpkg: libfftw3-dev
     rpm: fftw-devel
@@ -462,6 +466,10 @@ packages:
     dpkg: liblua5.4-dev
     rpm: lua-devel
     mgw: mingw-w64-ucrt-x86_64-lua54
+  os@-lzma-dev:
+    dpkg: liblzma-dev
+    rpm: xz-devel
+    mgw: mingw-w64-ucrt-x86_64-xz
   os@-make:
     dpkg: make
     rpm: make
@@ -1048,3 +1056,7 @@ packages:
     rpm: zlib-ng-compat-devel
     rky: zlib-ng-devel
     mgw: mingw-w64-ucrt-x86_64-zlib
+  os@-zstd-dev:
+    dpkg: libzstd-dev
+    rpm: libzstd-devel
+    mgw: mingw-w64-ucrt-x86_64-zstd
