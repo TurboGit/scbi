@@ -17,7 +17,9 @@ def root(tmp_path, monkeypatch):
     sdir = tmp_path / "scripts.d"
     #  the fake OS: os@-mylualib is liblua (installed), os@-mynotfound is
     #  not installed
-    (sdir / ".pkgs-test").write_text("os@-mylualib liblua5.2-0 liblua5.2-dev\nos@-mynotfound notfound\n")
+    (sdir / ".os-packages-test.yaml").write_text(
+        "packages:\n  os@-mylualib:\n    test: liblua5.2-0 liblua5.2-dev\n"
+        "  os@-mynotfound:\n    test: notfound\n")
     #  a default ctest-dir for all the plug-ins, overridden by allmods
     (sdir / ".env-ctest.yaml").write_text("functions:\n  ctest-dir:\n    params: [DIR]\n    run: echo $DIR\n")
     allmods = sdir / "allmods.yaml"

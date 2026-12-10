@@ -11,7 +11,11 @@ def test(t):
     #  a default ctest-dir function in an environment file, overridden by
     #  the plug-in ctestmod
     t.sh(r"""\
-echo "os@-mylualib liblua5.2-0 liblua5.2-dev" > scripts.d/.pkgs-test
+cat > scripts.d/.os-packages-t240.yaml <<'END'
+packages:
+  os@-mylualib:
+    test: liblua5.2-0 liblua5.2-dev
+END
 cat > scripts.d/.env-ctest.yaml <<'END'
 functions:
   ctest-dir:
