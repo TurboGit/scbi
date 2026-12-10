@@ -24,6 +24,10 @@ PKG_NOT_INSTALLED = 2
 PKG_NOT_FOUND = 3
 ERROR_HOOK_NOT_FOUND = 4
 ERROR_PLUGIN_NOT_FOUND = 5
+#  auto variant: the OS packages of the native variant all resolve to no
+#  package on this distribution (nothing to use, the standard variant is
+#  built)
+NO_OS_PACKAGE = 6
 
 
 def clean_version_string(version: str) -> str:
@@ -225,6 +229,7 @@ class OsPackages:
         if not builder.fn_exists(f"{module}-native-depends"):
             return ["n", str(ERROR_HOOK_NOT_FOUND), "0", "0", "NONE"]
         result: list[str] = []
+        empty = False
         for dmodule in builder.get_all_depends(module, "native", "depends"):
             if reg.plugin_file(dmodule) is not None:
                 continue
@@ -238,11 +243,15 @@ class OsPackages:
             else:
                 mmod = "n"
             stats = self.check_pkg_status(dmodule)
+            if not stats:
+                empty = True
             #  4 fields per package: an alias of several packages gives
             #  one record (v|n + the 4 fields) per package
             for k in range(0, len(stats), 4):
                 if stats[k]:
                     result += [mmod, *stats[k:k + 4]]
+        if not result and empty:
+            return ["n", str(NO_OS_PACKAGE), "0", "0", "NONE"]
         return result
 
     def plan_auto_variant(self, builder, m: str) -> list[str]:
@@ -309,4 +318,6 @@ class OsPackages:
                 echo("1", *words(m), f"\u00a0\u00a0↳ {pkg} {osver} used")
             elif status == str(ERROR_HOOK_NOT_FOUND):
                 echo("2", *words(m), f"{m} auto mode must define a native variant")
+            elif status == str(NO_OS_PACKAGE):
+                echo("1", *words(m), f"\u00a0\u00a0↳ no OS package on {self.d.get('SCBI_OS_NAME')}")
         return lines
