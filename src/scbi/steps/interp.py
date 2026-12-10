@@ -37,13 +37,25 @@ def _owner(registry, name: str):
     return None, None
 
 
+def scoped_functions(driver, module: str) -> dict[str, object]:
+    """The definitions (Function, Commands) callable by name from the
+    hooks of ``module`` (Hook.scoped_functions)."""
+    reg = driver.registry
+    table: dict[str, object] = dict(driver.envfile.functions)
+    for name, obj in reg.functions.items():
+        if isinstance(obj, Commands) or (isinstance(obj, Function) and name in reg.copied):
+            table[name] = obj
+    table.update(reg.plugin_functions(module))
+    return table
+
+
 class Hook:
     """A command hook of module ``module`` / ``variant`` called as
     ``fct args`` from ``cwd``; ``sv``: the driver variables of the module
     (its environment included)."""
 
     def __init__(self, builder, module: str, variant: str, fct: str, args: list[str], cwd: str,
-                 sv: ShellVars | None = None):
+                 sv: ShellVars | None = None, function: bool = False):
         self.b = builder
         self.d = builder.d
         self.module = module
@@ -52,14 +64,34 @@ class Hook:
         self.args = args
         self.cwd = cwd
         self.sv = sv if sv is not None else self.d.sv
+        #  after run: the line of the failing step which stopped the hook
+        self.stop_line: int | None = None
         reg = self.d.registry
-        self.body: Commands = reg.functions[fct]
+        if function:
+            #  a function callable by name from the hooks of the module
+            #  (scoped_functions), its parameters set to ``args``
+            obj = self.scoped_functions().get(fct)
+            if not isinstance(obj, Function):
+                raise KeyError(fct)
+            self.body = obj
+            self.hook = fct
+            self.plugin = module
+            self.params = dict(zip(obj.params, args))
+            return
+        self.body = reg.functions[fct]
         owner, key = _owner(reg, fct)
         self.hook = key.hook if key else fct[len(module) + 1:]
         self.plugin = owner or module
         self.params = dict(zip(catalog.spec(self.hook).params, args)) if key else {}
-        #  after run: the line of the failing step which stopped the hook
-        self.stop_line: int | None = None
+
+    @classmethod
+    def function(cls, builder, module: str, variant: str, name: str, args: list[str], cwd: str,
+                 sv: ShellVars | None = None) -> Hook:
+        """The function ``name`` (``functions:``) as seen from the hooks of
+        ``module``: of its plug-in, of a plug-in it inherits, of a
+        meta-module aggregating it (during a build) or of the environment
+        file; KeyError when there is none."""
+        return cls(builder, module, variant, name, args, cwd, sv, function=True)
 
     # ------------------------------------------------------------ context
 
@@ -87,13 +119,7 @@ class Hook:
         with --name) and the functions copied by an inheritance, then the
         functions of the meta-modules aggregating the module and of its
         plug-in (Registry.plugin_functions)."""
-        reg = self.d.registry
-        table: dict[str, object] = dict(self.d.envfile.functions)
-        for name, obj in reg.functions.items():
-            if isinstance(obj, Commands) or (isinstance(obj, Function) and name in reg.copied):
-                table[name] = obj
-        table.update(reg.plugin_functions(self.module))
-        return table
+        return scoped_functions(self.d, self.module)
 
     def functions(self) -> dict[str, tuple[tuple[str, ...], tuple]]:
         """The functions callable by name (scoped_functions): name ->

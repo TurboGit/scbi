@@ -395,6 +395,21 @@ command language.
 - `scbi store`, `scbi shell` (honours the `run` key of the ini files),
   `scbi source-archive`: ported.
 
+## Python API
+
+- New module `scbi.api` to use SCBI from a Python script, without
+  building anything: a `Session` (plug-ins directory, environment file,
+  build plan, target, as on the command line) gives the settings
+  (version, OS, discriminants, directories), the plug-ins, their direct
+  dependencies with their kind, variant and version (OS packages with
+  their distribution packages and installed versions), the walk of the
+  build plan in build order, and the calls of the functions of the
+  plug-ins (`functions:`, e.g. a `ctest-dir` function in each plug-in,
+  with a default in the environment file).
+- Demos in `tools/` (`scbi-info.py`, `scbi-deps.py`, `scbi-call.py`,
+  `scbi-plan-walk.py`, see `tools/README.md`); documented in the
+  *Python API* section of the manual.
+
 ## VSCode extension
 
 In `editors/vscode` (`make vscode` builds the `.vsix`):

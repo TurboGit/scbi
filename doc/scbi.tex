@@ -3736,6 +3736,98 @@ The completion package of the system must be installed; on Debian-based distribu
 
 \cmd{apt install bash-completion}
 
+\subsection{Python API}
+\label{python-api}
+\index{Python API}
+\index{tools!Python API}
+
+The module \code{scbi.api} gives access to SCBI from a Python script: the
+settings of a set-up, the plug-ins, their dependencies, the functions of
+the plug-ins and the build plan. Nothing is built: a script only reads.
+The package is in \file{src/scbi} of the repository and, once installed
+by \code{make}, in \file{\$HOME/.local/lib/scbi} (add it to
+\code{PYTHONPATH}).
+
+\begin{lstlisting}[language=Python]
+from scbi.api import Session
+
+with Session(plugins="~/dev/scbi/scripts.d", plan="dev") as s:
+    print(s.version, s.os_name, " ".join(s.discriminants))
+    for dep in s.dependencies("c-gps"):
+        print(dep.name, dep.kind, dep.variant, dep.version)
+    for node in s.walk(["c-gps"]):
+        print(node.module, node.variant, node.version)
+\end{lstlisting}
+
+\textbf{Session.} \code{Session(plugins=None, env=None, plan=None,
+target=None, build\_dir=None, modules=(), options=(), environ=None)} sets
+the driver up as for a sub-command (\code{scbi show}), quietly: the
+plug-ins directory (default: \code{\$SCBI\_PLUGINS}, else
+\file{\$HOME/.config/scbi}), the environment file (\ddash{}env), the build
+plan (\ddash{}plan), the target (\ddash{}target), the build directory
+(\ddash{}build-dir), the ini files, the OS packages and discriminants; the
+build plan is resolved (auto variants, meta-modules). \code{modules} are
+module references setting their variant and version in the plan, as on
+the command line; \code{options} other options of the command line
+(\ddash{}ini=..., \ddash{}enable-...); \code{environ} the process
+environment (default: \code{os.environ}). A session is a context manager
+(or call \code{close()}). The errors raise \code{scbi.api.Error}, the
+messages of the driver being reported as usual.
+
+\begin{description}[font=\texttt]
+	\item[version, host, target, os\_name, os\_version] The version of SCBI, the host and target triplets, the OS short name (\code{deb}, \code{ubt}, \code{fed}...) and version.
+	\item[discriminants] The discriminants (\seeref{discriminants}), a list.
+	\item[dirs] The directories used, a dictionary: \code{build}, \code{prefix}, \code{archives}, \code{patches}, \code{logs}, \code{plugins}, \code{plan} (the plan name), \code{env-file} (\code{""}: none).
+	\item[get(name)] A variable of the driver (\code{SCBI\_JOBS}...), \code{""} when not set.
+	\item[available\_modules(), available\_plans()] The modules having a plug-in and the build plans of the plug-ins directory, sorted.
+	\item[plugin(module)] Loads the plug-in of the module and returns a \code{PluginInfo}: \code{name}, \code{file}, \code{inherits} (the plug-ins it inherits, recursively), \code{hooks}, \code{variants} (named in its hooks or composite), \code{functions} (callable from its hooks), \code{variables} (\code{vars}).
+	\item[load(module), has\_plugin(module)] Loads the plug-in of the module; whether the module has a plug-in.
+	\item[module\_ref(module, formodule="@root")] The \code{ModuleRef} of the module in the build plan (\code{module}, \code{variant}, \code{kind}, \code{version}), the \code{@for} entries of \code{formodule} applied.
+	\item[plan\_entries()] The \code{ModuleRef} of the modules of the build plan (not the skipped ones nor the \code{@for} entries), in plan order.
+	\item[plan\_modules()] The modules walked by default: the \code{modules} of the session, else the ones of the build plan.
+	\item[dependencies(module, variant=None, kinds=...)] The direct dependencies of the module given by its \code{depends}, \code{build-depends} and \code{tests-depends} hooks (\code{kinds}), for its variant in the plan by default: a list of \code{Dependency}: \code{name}, \code{kind} (\code{default}, \code{build}, \code{tests}), \code{external} (an OS package), \code{variant} and \code{version} in the plan for a module, \code{host} (\code{host@}), \code{ref} (as written in the plug-in). For an OS package: \code{packages}, the distribution packages of an \code{os@-} alias (\seeref{os-deps}), \code{installed} their installed versions (\code{""}: not installed) and \code{version} these versions when all are installed.
+	\item[walk(roots=None, tests=False)] All the modules needed to build the \code{roots} (default: \code{plan\_modules()}), themselves included, in build order (the dependencies first): a list of \code{Node}: \code{module}, \code{variant}, \code{kind}, \code{ref}, \code{version}, \code{external} (an OS package, one node per package), \code{meta}, \code{host} and \code{parents}, the modules needing it as (module, kind) pairs, the kind being \code{default}, \code{build}, \code{tests} or \code{modules} (a module of a meta-module), the parent of the roots being \code{@root}. With \code{tests} the \code{tests-depends} of each module are added (not walked).
+	\item[has\_function(module, name), call\_function(module, name, args=(), variant=None, cwd=None)] Whether the function \code{name} can be called from the hooks of the module, and runs it, returning its status and its output (a string). The function is looked up as from a hook (\seeref{yaml-scope}): the \code{functions} of the plug-in, of the plug-ins it inherits, then of the environment file (not the ones of the meta-modules aggregating the module: they are known during a build only). Its parameters are set to \code{args}; it sees the variables of the plug-in and of the driver, not the parameters of a hook (\code{PREFIX}, \code{VARIANT}...): give them as arguments.
+\end{description}
+
+\textbf{Custom functions.} The functions of the plug-ins are a way to
+give information to scripts: each plug-in defines, for instance, a
+\code{ctest-dir} function and a script calls it for all the modules. The
+environment file can give a default, the plug-ins overriding it:
+
+\begin{lstlisting}[language={yaml}]
+# .env-ctest.yaml
+functions:
+  ctest-dir:
+    params: [DIR]
+    run: echo $DIR
+
+# c-foo.yaml
+functions:
+  ctest-dir:
+    params: [DIR]
+    run: echo $DIR/tests/unit
+\end{lstlisting}
+
+\begin{lstlisting}[language=Python]
+with Session(env="ctest") as s:
+    for module in s.available_modules():
+        if s.has_function(module, "ctest-dir"):
+            status, out = s.call_function(module, "ctest-dir", ["build"])
+\end{lstlisting}
+
+\textbf{Demos.} The \file{tools} directory of the repository holds
+scripts using the API (see \file{tools/README.md}); all take the options
+\ddash{}plugins, \ddash{}env, \ddash{}plan, \ddash{}target and
+\ddash{}build-dir:
+
+\begin{description}[font=\texttt]
+	\item[scbi-info.py] The settings: version, host, OS, discriminants, plug-ins, plans and directories.
+	\item[scbi-deps.py {[}\ddash{}closure{]} module {[}refs{]}] A plug-in and its direct dependencies (OS packages included) with their kind, variant and version; with \ddash{}closure all the modules needed to build it, in build order.
+	\item[scbi-call.py {[}\ddash{}arg=arg{]} function {[}modules{]}] Calls a function in each module able to call it (default: all the modules).
+	\item[scbi-plan-walk.py {[}\ddash{}tests{]} {[}modules{]}] The modules of the build plan, then the build order of the modules (default: the ones of the plan) with their parents.
+\end{description}
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% SECTION
 
 \section{Use Cases}

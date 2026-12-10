@@ -1058,7 +1058,9 @@ class Driver:
 
     # ---------------------------------------------------------------- main
 
-    def main(self, args: list[str]) -> int:
+    def prepare(self, args: list[str]) -> None:
+        """The start of a run: global settings, ini files, first pass of
+        the command line ``args``."""
         #  given to the workers of a parallel build (scbi.parallel)
         self.raw_args = list(args)
         self.start_cwd = os.getcwd()
@@ -1072,6 +1074,22 @@ class Driver:
             self.ini_modules = []
             self.set("DO_STAT", "no")
         self.modules += self.ini_modules
+
+    def setup_session(self, args: list[str]) -> None:
+        """The set-up of a script using the driver (scbi.api): as a
+        sub-command run with the options ``args``, quiet (no statistics,
+        no plan messages) and with the plan always resolved (no plan
+        cache)."""
+        self.prepare(args)
+        self.set("DO_SUBCMD", "yes", export=True)
+        for name, value in self.cmdline.items():
+            self.set(name, value)
+        self.set("DO_STAT", "no")
+        self.use_plan_cache = False
+        self.setup_generic_tool_env()
+
+    def main(self, args: list[str]) -> int:
+        self.prepare(args)
 
         subcmd = self.ini_subcmd or (self.modules[0] if self.modules else "")
         from scbi.tools import TOOLS
