@@ -288,6 +288,12 @@ Building a dev version also supports the variant:
 
       $ scbi lcms/release:dev
 
+# Using scbi from Python
+
+The `scbi.api` module gives access to the settings, the plug-ins, their
+dependencies and the build plan from a Python script: see the demos in
+[tools/](tools/README.md) and the *Python API* section of the manual.
+
 # License
 
 SCBI is free software, distributed under the GNU General Public
