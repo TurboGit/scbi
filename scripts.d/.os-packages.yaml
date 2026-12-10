@@ -501,6 +501,10 @@ packages:
     dpkg: libncurses-dev
     rpm: ncurses-devel
     mgw: mingw-w64-ucrt-x86_64-ncurses
+  os@-netcdf-dev:
+    dpkg: libnetcdf-dev
+    rpm: netcdf-devel
+    mgw: mingw-w64-ucrt-x86_64-netcdf
   os@-ninja:
     dpkg: ninja-build
     rpm: ninja-build
