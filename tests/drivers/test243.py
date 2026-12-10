@@ -19,8 +19,7 @@ packages:
 # not found: mgw
 # os@-uuid-dev is in the table:
 #   dpkg: uuid-dev
-#   rpm: uuid-devel
-#   rhl: libuuid-devel
+#   rpm: libuuid-devel
 """)
 
     # the alias given, a new one
