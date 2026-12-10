@@ -294,7 +294,7 @@ packages:
     mgw: mingw-w64-ucrt-x86_64-fmt
   os@-freeimage-dev:
     dpkg: libfreeimage-dev
-    fed: freeimage-devel
+    rpm: freeimage-devel
     mgw: mingw-w64-ucrt-x86_64-freeimage
   os@-freetype-dev:
     dpkg: libfreetype-dev
