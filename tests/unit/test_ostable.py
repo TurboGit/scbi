@@ -197,6 +197,6 @@ packages:
 
 def test_is_table_file():
     assert ostable.is_table_file(Path("/x/.os-packages.yaml"))
-    assert ostable.is_table_file(Path(".os-packages-salome.yaml"))
+    assert ostable.is_table_file(Path(".os-packages-extra.yaml"))
     assert ostable.is_table_file(Path(".scbi-os-packages.yaml"))
     assert not ostable.is_table_file(Path("c-foo.yaml"))
