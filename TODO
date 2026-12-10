@@ -96,6 +96,20 @@ Nix, Bazel...). Most valuable first.
      unused dependencies (notes), Python imports, --check-deps:trace
      (strace: files opened, programs run).
 
+6. Add a full Python example on how to use SCBI from a hand-written scripts.
+   - Set plug-ins directory
+   - Display some stats, discriminants, used directories
+   - Load plug-in
+   - Iterate over dependencies (including OS ones), and for the demo display
+     - dependency name
+     - dependency kind
+     - dependency variant / version
+   - Calling a custom hook from a plug-in (like a ctest-dir in all plug-ins).
+   - Walk a build plan
+
+   This should be documented and the demo script (or scripts) put into
+   a tools directory at the top of the repository.
+
 Smaller items:
 
 - [DONE] Install conflicts: warn when two modules install the same file in the
