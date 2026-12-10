@@ -151,6 +151,10 @@ packages:
   os@-boost-signals-dev:
     dpkg: libboost-signals-dev
     ubt: ''
+  os@-boost-system-dev:
+    dpkg: libboost-system-dev
+    rpm: boost-devel
+    mgw: mingw-w64-ucrt-x86_64-boost
   os@-boost-thread-dev:
     dpkg: libboost-thread-dev
     rpm: boost-thread
@@ -246,10 +250,17 @@ packages:
     dpkg: libcurl4-openssl-dev
     rpm: libcurl-devel
     mgw: mingw-w64-ucrt-x86_64-curl
+  os@-cython3:
+    dpkg: cython3
+    rpm: python3-Cython
+    fed: python3-cython
+    mgw: mingw-w64-ucrt-x86_64-cython
   os@-doxygen:
     dpkg: doxygen
     rpm: doxygen
     mgw: doxygen
+  os@-dpkg-dev:
+    dpkg: dpkg-dev
   os@-egl1-mesa-dev:
     dpkg: libegl1-mesa-dev
     rpm: mesa-libEGL-devel
@@ -636,7 +647,7 @@ packages:
     mgw: mingw-w64-ucrt-x86_64-potrace
   os@-proj-dev:
     dpkg: libproj-dev
-    rpm: proj
+    rpm: proj-devel
     mgw: mingw-w64-ucrt-x86_64-proj
   os@-protobuf-dev:
     dpkg: libprotobuf-dev
@@ -686,6 +697,9 @@ packages:
     dpkg: python3-docutils
     rpm: python3-docutils
     mgw: mingw-w64-ucrt-x86_64-python-docutils
+  os@-python3-git:
+    dpkg: python3-git
+    rpm: python3-GitPython
   os@-python3-gitdb:
     dpkg: python3-gitdb
     rpm: python3-gitdb
@@ -741,6 +755,10 @@ packages:
     dpkg: python3-numpy
     rpm: python3-numpy
     mgw: mingw-w64-ucrt-x86_64-python-numpy
+  os@-python3-numpydoc:
+    dpkg: python3-numpydoc
+    rpm: python3-numpydoc
+    mgw: mingw-w64-ucrt-x86_64-python-numpydoc
   os@-python3-pip:
     dpkg: python3-pip
     rpm: python3-pip
@@ -753,6 +771,9 @@ packages:
     dpkg: python3-pyperclip
     rpm: python3-pyperclip
     mgw: mingw-w64-ucrt-x86_64-python-pyperclip
+  os@-python3-pyproj:
+    dpkg: python3-pyproj
+    rpm: python3-pyproj
   os@-python3-pytest-runner:
     dpkg: python3-pytest-runner
     rpm: python3-pytest-runner
@@ -785,8 +806,12 @@ packages:
   os@-python3-stemmer:
     dpkg: python3-stemmer
     mgw: mingw-w64-ucrt-x86_64-python-pystemmer
+  os@-python3-tidylib:
+    dpkg: python3-tidylib
+    rpm: python3-pytidylib
   os@-python3-toml:
     dpkg: python3-toml
+    rpm: python3-toml
     mgw: mingw-w64-ucrt-x86_64-python-toml
   os@-python3-typing-extensions:
     dpkg: python3-typing-extensions
@@ -867,6 +892,9 @@ packages:
     dpkg: librsvg2-dev
     rpm: librsvg2-devel
     mgw: mingw-w64-ucrt-x86_64-librsvg
+  os@-scotch:
+    dpkg: scotch
+    rpm: scotch
   os@-scotch-dev:
     dpkg: libscotch-dev
     rpm: scotch-devel
@@ -952,8 +980,7 @@ packages:
     mgw: mingw-w64-ucrt-x86_64-utf8cpp
   os@-uuid-dev:
     dpkg: uuid-dev
-    rpm: uuid-devel
-    rhl: libuuid-devel
+    rpm: libuuid-devel
   os@-webp-dev:
     dpkg: libwebp-dev
     rpm: libwebp-devel
@@ -976,6 +1003,9 @@ packages:
   os@-xinerama-dev:
     dpkg: libxinerama-dev
     rpm: libXinerama-devel
+  os@-xml++2.6-dev:
+    dpkg: libxml++2.6-dev
+    rpm: libxml++-devel
   os@-xml2-dev:
     dpkg: libxml2-dev
     rpm: libxml2-devel
