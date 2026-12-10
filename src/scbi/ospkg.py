@@ -238,8 +238,11 @@ class OsPackages:
             else:
                 mmod = "n"
             stats = self.check_pkg_status(dmodule)
-            if stats and stats[0]:
-                result += [mmod, *stats]
+            #  4 fields per package: an alias of several packages gives
+            #  one record (v|n + the 4 fields) per package
+            for k in range(0, len(stats), 4):
+                if stats[k]:
+                    result += [mmod, *stats[k:k + 4]]
         return result
 
     def plan_auto_variant(self, builder, m: str) -> list[str]:
