@@ -61,6 +61,13 @@ with the Bash driver of the `master` branch. The reference manual
   a condition), the Bash runtime files, the `module-src` link (where a
   plug-in put its own sources in the source tree): use the `source-tree`
   hook.
+- **OS packages**: the `.pkgs-<distrib>` lists and the users'
+  `.scbi-pkgs-<distrib>` files are no longer read: the `os@` aliases are
+  in the YAML table `.os-packages.yaml`, extended by
+  `.scbi-os-packages[-<id>].yaml` files (see *OS packages*).
+- **MinGW**: the MSYS2 distribution is now `mgw` (`SCBI_OS_NAME` and
+  discriminant): `@on mingw` in a build plan becomes `@on mgw`, and a
+  group `[ = mingw` becomes `[ = mgw`.
 - **Build cache**: `SCBI_CACHE_DIR` is no longer read; the binary store
   replaces the build cache and is used only with `--binary-store` (or
   the ini key `binary-store = yes`), see below.
@@ -198,6 +205,12 @@ command language.
   built after their dependencies (the order is displayed when changed).
 - **Report log**: one report log per module, complete (no more
   truncation) and without color codes.
+- **Missing OS packages**: the packages of a `native` variant to install
+  are listed with the version of the module in the build plan
+  (`boost-regex version 1.83 should be installed`), not `[v]`.
+- **Hooks inherited under a name** (`inherit` with `name:`, called as
+  `<name>-post-install`...) are part of the build id: changing them
+  rebuilds the modules (rebuilt once after the upgrade).
 - **Interrupted builds**: a build interrupted or failed (Ctrl-C, a change
   of `out-of-tree`...) is redone at the next run, meta-modules included.
 - **Build identifier**: computed from the resolved plug-in (the hooks
@@ -362,7 +375,11 @@ command language.
   dependencies — their `env` hooks and `with-variants` — and of the
   inherited plug-ins; not the text of the raw blocks), variables set but
   never used, invalid `log` levels. `--json` (issues with their line and
-  column) and `--stdin` for the editors.
+  column) and `--stdin` for the editors. The command-hook conditions
+  (`is-dir()`, `is-file()`, `is-link()`, `ok()`, `status`...) are errors
+  in the guards of the value and environment lists, where they cannot be
+  evaluated. `scbi lint` and `scbi format` also handle the OS packages
+  tables.
 - `scbi format`: the canonical form (key order, `common` first, a body of
   one line inline); `--replace`, `--stdin`.
 - `scbi show --resolved`: the plug-in of a module as the driver uses it
@@ -383,13 +400,19 @@ command language.
   test)`); an OS package can be given; without a build plan, all the
   plug-ins are walked. The former textual search of the plug-ins is
   `--rdepends:plugins`. `--depends` without a suffix is now
-  `--depends:direct`.
+  `--depends:direct`; it lists every direct dependency, also the ones
+  reached deeper first through another dependency.
 - `scbi show --json`: the graph of the build (modules, versions,
   sources, licenses, dependencies, every parent of a module); `scbi show --sbom`: a CycloneDX 1.5
   SBOM. The new `license` hook (an SPDX expression) is not part of the
   build id.
 - `scbi show --archive-sha256`: the `archive-sha256` lines of the
   archives of a build, to paste in the plug-ins.
+- `scbi package <package> [os@-<name>]`: drafts the entry of the OS
+  packages table for a package of the running distribution, looked up in
+  Repology for every distribution of the table (alternatives and
+  distributions without the package in comments); `--project=<name>`
+  when the Repology project is not the one of the package.
 - `scbi schema`: the JSON Schema of the plug-ins (completion and help in
   the editors).
 - `scbi ini`: the sections of the ini files (`--json`).
@@ -427,9 +450,24 @@ In `editors/vscode` (`make vscode` builds the `.vsix`):
 
 ## OS packages
 
-The `.pkgs-<distrib>` lists (Debian, Ubuntu, Fedora, CentOS, Red Hat,
-MinGW) are synchronized with the Debian one; MinGW uses the UCRT64
-packages.
+- **One table**: `scripts.d/.os-packages.yaml` replaces the
+  `.pkgs-<distrib>` lists (and `make sync-os-deps`). Each `os@-<name>`
+  alias gives the packages of a family (`dpkg`, `rpm`, `pacman`),
+  overridden for a distribution or one of its versions (`fed:`,
+  `deb~12:`); adding an alias or a distribution is one edit. Projects
+  and users extend it with `.os-packages-<id>.yaml` next to it, or
+  `.scbi-os-packages[-<id>].yaml` in `$SCBI_BDIR` or the current
+  directory; an invalid table is an error at start-up.
+- **Distributions in the table**: each one with its family and the
+  os-release IDs it is detected by: a distribution is added without
+  changing the driver. Known: Debian (`deb`), Ubuntu (`ubt`), Red Hat
+  (`rhl`), CentOS (`cos`), Rocky Linux (`rky`, new), Fedora (`fed`) and
+  MSYS2 (`mgw`, UCRT64 packages, was `mingw`).
+- **Rocky Linux 9** is supported (CRB and EPEL repositories enabled).
+- **dnf**: the available packages are listed once per run (start-up from
+  about 5 s to 2 s on Rocky Linux), from the cache of the metadata, which
+  is downloaded when there is none.
+- `n/a` (a field missing from os-release) is no longer a discriminant.
 
 ## Testsuite (contributors)
 
