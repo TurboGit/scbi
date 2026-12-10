@@ -43,6 +43,10 @@ FUNCTIONS = ("version", "build-type", "enabled", "exists", "dir",
              "is-dir", "is-file", "is-link", "empty", "ok",
              #  status of a module of all-modules (command hooks)
              "depends-kind", "is-meta", "is-aggregate", "is-aggregated")
+#  the ones of the guards of the value and environment lists
+#  (scbi.hooks.evaluate): the others are for command hooks only
+LIST_FUNCTIONS = ("version", "build-type", "enabled", "exists", "dir", "empty")
+LIST_VARIABLES = ("ref", "target", "host", "variant", "kind", "cross")
 
 
 class ExprError(Exception):
@@ -221,6 +225,22 @@ class _Parser:
 def parse(text: str):
     """Parse a condition, raising ExprError on syntax errors."""
     return _Parser(text).parse()
+
+
+def command_only(node) -> list[str]:
+    """The functions (``name()``) and variables of a parsed condition
+    available in command hooks only, in order."""
+    if isinstance(node, Call):
+        return [] if node.name in LIST_FUNCTIONS else [f"{node.name}()"]
+    if isinstance(node, Var):
+        return [] if node.name in LIST_VARIABLES else [node.name]
+    if isinstance(node, Cmp):
+        return command_only(node.left) + command_only(node.right)
+    if isinstance(node, Not):
+        return command_only(node.expr)
+    if isinstance(node, BoolOp):
+        return [n for i in node.items for n in command_only(i)]
+    return []
 
 
 # -------------------------------------------------------------- evaluation

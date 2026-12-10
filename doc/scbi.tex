@@ -1483,6 +1483,11 @@ parentheses. The operands are:
 	in an aggregate.
 \end{description}
 
+The operands marked \emph{(commands)} are only available in the
+conditions of the command hooks: in the guard of an item of a value or
+environment list, they are an error when the plug-in is read (reported
+by \code{scbi lint}).
+
 Conditions never select between variants: this is done with the
 qualifiers (\seeref{yaml-plugin}).
 
