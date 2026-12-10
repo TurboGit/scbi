@@ -16,7 +16,7 @@ import re
 from collections.abc import Callable, Iterable
 
 from scbi.plugin import catalog
-from scbi.plugin.expr import ExprError, parse
+from scbi.plugin.expr import LIST_FUNCTIONS, ExprError, command_only, parse
 from scbi.plugin.model import (
     BUILTINS,
     ENV_VERBS,
@@ -53,9 +53,13 @@ def guarded(cond: str, items: Iterable, convert: Callable, orelse: Iterable = ()
     """Items applied only when the condition ``cond`` is true, the items
     ``orelse`` when it is false."""
     try:
-        parse(cond)
+        node = parse(cond)
     except ExprError as e:
         raise DefinitionError(str(e)) from None
+    bad = command_only(node)
+    if bad:
+        raise DefinitionError(f"{bad[0]} is only available in the conditions of command hooks"
+                              f" (allowed here: {', '.join(f + '()' for f in LIST_FUNCTIONS)})")
     return Guarded(cond, tuple(convert(i) for i in items), tuple(convert(i) for i in orelse))
 
 
