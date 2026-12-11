@@ -155,6 +155,15 @@ set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 
+
+if(DEFINED ENV{SCBI_CMAKE_TOOLCHAIN_INCLUDES})
+  string(REPLACE ":" ";" _scbi_includes "$ENV{SCBI_CMAKE_TOOLCHAIN_INCLUDES}")
+  foreach(_scbi_include IN LISTS _scbi_includes)
+    if(_scbi_include AND EXISTS "${_scbi_include}")
+      include("${_scbi_include}")
+    endif()
+  endforeach()
+endif()
 ''')
     # a cross compiler in PATH: the directory of its target (its headers
     # and libraries) is a root too

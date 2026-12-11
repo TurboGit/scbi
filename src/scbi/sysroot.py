@@ -289,6 +289,20 @@ Server = {repo}/
         if system == "Windows" and shutil.which("wine"):
             lines += ["", "#  the programs of the target run with wine (try_run, tests...)",
                       "set(CMAKE_CROSSCOMPILING_EMULATOR wine)"]
+        lines += [
+            "",
+            "#  the CMake files the environment of the modules gives (colon",
+            "#  separated): e.g. the programs of the host for the tools of a",
+            "#  package of the target (moc of Qt...)",
+            "if(DEFINED ENV{SCBI_CMAKE_TOOLCHAIN_INCLUDES})",
+            '  string(REPLACE ":" ";" _scbi_includes "$ENV{SCBI_CMAKE_TOOLCHAIN_INCLUDES}")',
+            "  foreach(_scbi_include IN LISTS _scbi_includes)",
+            '    if(_scbi_include AND EXISTS "${_scbi_include}")',
+            '      include("${_scbi_include}")',
+            "    endif()",
+            "  endforeach()",
+            "endif()",
+        ]
         path = self.root / "toolchain.cmake"
         path.write_text("\n".join(lines) + "\n")
         return path
