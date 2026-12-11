@@ -2634,6 +2634,18 @@ to it. Its variants give the four environments of a build:
 	finds the target headers and libraries in its own directories, the
 	native compiler used for the build tools keeps its defaults), and
 	\code{pkg-config} and \code{cmake} set for the target libraries only.
+	With a target distribution (\seeref{target-distribution}): the
+	pkg-config files of its packages after the ones of the sandbox
+	(\code{\$SCBI\_SYSROOT\_PREFIX/lib/pkgconfig}...), the CMake toolchain
+	file written by \code{scbi sysroot} in \code{CMAKE\_TOOLCHAIN\_FILE}
+	(\seeref{sysroot}); the compilers are then the ones the toolchain file
+	names, in \code{PATH} (the sandbox or the system). For a MinGW target,
+	the Windows programs run with \code{wine}: \code{WINEPREFIX} in
+	\file{\$SCBI\_BDIR/.wine-<target>}, \code{WINEDEBUG=-all} and
+	\code{WINEPATH} (wine does not look for the DLLs in \code{PATH}) with
+	the \file{bin} directories of the global install of the target and of
+	the packages of the sysroot; a module whose DLLs are elsewhere adds its
+	\file{bin} directory to \code{WINEPATH} in its \code{env} hook.
 	\item[c-sandbox/host] The native sandbox, also in a cross build: for the
 	tools running on the host, such as a cross compiler built with the
 	native compiler of the sandbox (the cross binutils already installed in
@@ -3938,6 +3950,8 @@ distributions:
 \end{lstlisting}
 
 Only the \code{pacman} family is supported. pacman runs on the sysroot with its own configuration (\file{etc/pacman.conf}), database (\file{var/lib/pacman}) and keyring (\file{etc/pacman.d/gnupg}) in the sysroot, under \code{fakeroot} when not run as root (the tools \code{pacman}, \code{gpg} and \code{fakeroot} are needed); the packages downloaded are kept in \code{\$SCBI\_SYSROOT\_CACHE}. The install scripts and the hooks of the packages are programs of the target: they are not run. The signatures of the packages are checked with the keys of the \code{keyring} package (its latest version), set up as \code{pacman-key \ddash{}populate} does (a local key signs its trusted keys, its revoked keys are removed), without \code{pacman-key}. The packages are then in \code{\$SCBI\_SYSROOT\_PREFIX} (\file{\$SCBI\_SYSROOT/ucrt64} for MSYS2).
+
+After each run the packages are made usable from the sysroot: in their pkg-config files the prefix of the packages (\file{/ucrt64}) is replaced by its directory in the sysroot (\code{PKG\_CONFIG\_SYSROOT\_DIR} is not used: it would also change the absolute paths of the pkg-config files of the modules), and the libtool archives (\file{*.la}) are removed. The CMake toolchain file of the cross build is written in \file{\$SCBI\_SYSROOT/toolchain.cmake}: the system of the target (\code{CMAKE\_SYSTEM\_NAME}, \code{Windows} for a MinGW target), the compilers \code{<target>-gcc}, \code{<target>-g++}, \code{<target>-gfortran} (and \code{<target>-windres}) found in \code{PATH} (those of the sandbox or of the system, e.g. the mingw-w64 compilers of Debian), the libraries, headers and CMake packages looked for in the sysroot and in the build directory only (\code{CMAKE\_FIND\_ROOT\_PATH}: the modules built for the target are found by their absolute paths, e.g. in \code{CMAKE\_PREFIX\_PATH}), the programs on the host; for Windows, \code{wine} runs the programs of the target (\code{CMAKE\_CROSSCOMPILING\_EMULATOR}: \code{try\_run}, the tests of \code{ctest}). The \code{c-sandbox} plug-in gives it to CMake (\seeref{build-environment}).
 
 After each change the list of the installed packages and their versions, the \emph{lock list}, is written in \file{\$SCBI\_SYSROOT/packages.lock} (a package and its version per line). The options:
 

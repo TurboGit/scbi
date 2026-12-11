@@ -168,6 +168,75 @@ Server = {repo}/
             _run(gpg + ["--check-trustdb"])
             self.out(f"keyring: {len(trusted)} trusted keys")
 
+    # ------------------------------------------------------------ fix-ups
+
+    def prefix_dir(self) -> Path:
+        """The directory of the packages in the sysroot."""
+        return self.root / self.dist.prefix if self.dist.prefix else self.root
+
+    def fixup(self) -> None:
+        """The packages made usable from the sysroot: in the pkg-config
+        files the prefix of the packages (``/ucrt64``) becomes the absolute
+        directory in the sysroot (PKG_CONFIG_SYSROOT_DIR would also change
+        the absolute paths of the .pc files of the modules); the libtool
+        archives (.la, absolute paths of the target system) are removed."""
+        prefix = self.prefix_dir()
+        if not self.dist.prefix:
+            return
+        pattern = re.compile(rf"(^|[=\s'\"]|-I|-L)/{re.escape(self.dist.prefix)}(?=/|\s|$|['\"])", re.M)
+        for sub in ("lib/pkgconfig", "share/pkgconfig"):
+            for pc in sorted((prefix / sub).glob("*.pc")):
+                text = pc.read_text(errors="replace")
+                new = pattern.sub(lambda m: m.group(1) + str(prefix), text)
+                if new != text:
+                    pc.write_text(new)
+        for la in (prefix / "lib").glob("*.la"):
+            la.unlink()
+
+    def write_toolchain(self) -> Path:
+        """``$SCBI_SYSROOT/toolchain.cmake``: the CMake toolchain file of the
+        cross build with the compilers of the target (``<target>-gcc``...),
+        the libraries and packages looked for in the sysroot and in the
+        build directory (the modules built for the target), the programs on
+        the host; for Windows, wine runs the programs of the target."""
+        target = self.d.get("SCBI_TARGET")
+        system = "Windows" if re.search(r"mingw|windows|cygwin", target) else \
+            "Darwin" if "darwin" in target else "Linux"
+        roots = [str(self.prefix_dir())]
+        for var in ("SCBI_BDIR", "SCBI_PREFIX"):
+            path = self.d.get(var)
+            if path and not any(path == r or path.startswith(r + "/") for r in roots[1:]):
+                roots.append(path)
+        lines = [
+            f"#  written by scbi sysroot: the cross build to {target}, target",
+            f"#  distribution {self.name} (sysroot {self.root})",
+            f"set(CMAKE_SYSTEM_NAME {system})",
+            f"set(CMAKE_SYSTEM_PROCESSOR {target.split('-', 1)[0]})",
+            "",
+            f"set(CMAKE_C_COMPILER {target}-gcc)",
+            f"set(CMAKE_CXX_COMPILER {target}-g++)",
+            f"set(CMAKE_Fortran_COMPILER {target}-gfortran)",
+        ]
+        if system == "Windows":
+            lines.append(f"set(CMAKE_RC_COMPILER {target}-windres)")
+        lines += [
+            "",
+            "#  the libraries, headers and packages of the target only: in the",
+            "#  sysroot and in the build directory (absolute paths under a root",
+            "#  are kept as they are); the programs are the ones of the host",
+            f"set(CMAKE_FIND_ROOT_PATH {' '.join(roots)})",
+            "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)",
+            "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)",
+            "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)",
+            "set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)",
+        ]
+        if system == "Windows" and shutil.which("wine"):
+            lines += ["", "#  the programs of the target run with wine (try_run, tests...)",
+                      "set(CMAKE_CROSSCOMPILING_EMULATOR wine)"]
+        path = self.root / "toolchain.cmake"
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
     # ------------------------------------------------------------ pacman
 
     def pacman(self, args: list[str]) -> int:

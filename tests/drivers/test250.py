@@ -121,9 +121,50 @@ mingw-zlib 1.3.1-2
     t.runs(f'./scbi {T} shell --run="echo \\$SCBI_SYSROOT_PREFIX" ylib')
     t.grep('/.root/builds/sysroot/x86_64-w64-mingw32/xw64$')
 
-    # nothing to install
+    # nothing to install; the pkg-config files of the packages made
+    # absolute (their prefix /xw64 in the sysroot), the libtool archives
+    # removed, the CMake toolchain file written
+    t.sh('''P=.root/builds/sysroot/x86_64-w64-mingw32/xw64
+mkdir -p $P/lib/pkgconfig
+printf 'prefix=/xw64\\nlibdir=${prefix}/lib\\nLibs: -L/xw64/lib -lz\\nCflags: -I/xw64/include\\n' > $P/lib/pkgconfig/zlib.pc
+touch $P/lib/libz.la''')
     t.runs(f'./scbi {T} --plan=y250 sysroot yapp')
     t.ngrep('installing')
+    t.grep('^CMake toolchain file: .*/.root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake$')
+    t.runs('cat .root/builds/sysroot/x86_64-w64-mingw32/xw64/lib/pkgconfig/zlib.pc')
+    t.clean_diff('''\
+prefix=<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64
+libdir=${prefix}/lib
+Libs: -L<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/lib -lz
+Cflags: -I<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include
+''')
+    t.nruns('test -e .root/builds/sysroot/x86_64-w64-mingw32/xw64/lib/libz.la')
+    t.runs('grep -v "^#" .root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake | grep -v EMULATOR')
+    t.clean_diff('''\
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+
+set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)
+set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++)
+set(CMAKE_Fortran_COMPILER x86_64-w64-mingw32-gfortran)
+set(CMAKE_RC_COMPILER x86_64-w64-mingw32-windres)
+
+set(CMAKE_FIND_ROOT_PATH <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64 <pwd>/.root/builds)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+
+''')
+    # a second time: the files already fixed are kept
+    t.runs(f'./scbi {T} --plan=y250 sysroot yapp')
+    t.runs('cat .root/builds/sysroot/x86_64-w64-mingw32/xw64/lib/pkgconfig/zlib.pc')
+    t.clean_diff('''\
+prefix=<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64
+libdir=${prefix}/lib
+Libs: -L<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/lib -lz
+Cflags: -I<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include
+''')
 
     # an unknown package
     t.sh('''cat >> scripts.d/ylib.yaml <<'XEOF'
