@@ -55,6 +55,10 @@ env:
       #  Windows programs (tests, generators) run with wine: its prefix in
       #  the build directory, the DLLs of the target distribution and of
       #  the global install found (wine does not search PATH)
+      #  the Windows headers under the names with capitals of the Windows
+      #  sources (scbi sysroot: the file systems of Windows are not case
+      #  sensitive)
+      - if target =~ mingw and $SCBI_TARGET_OS_NAME: add-to-var CPATH $SCBI_SYSROOT/include-case
       - if target =~ mingw: set-var WINEPREFIX $SCBI_BDIR/.wine-$TARGET
       - if target =~ mingw: set-var WINEDEBUG -all
       - if target =~ mingw: set-var WINEPATH Z:$SCBI_PREFIX/$TARGET/bin
