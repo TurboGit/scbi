@@ -316,6 +316,10 @@ Server = {repo}/
         if "--disable-sandbox" in help_text and any(a in ("-S", "-Sy", "-U", "-Syu") for a in args):
             #  pacman 7 downloads in a sandbox (Landlock), not usable here
             argv.insert(argv.index("--config"), "--disable-sandbox")
+        if any(a in ("-S", "-U", "-Syu") for a in args):
+            #  never installed: their dependents install without them
+            for pkg in self.dist.assume_installed:
+                argv += ["--assume-installed", pkg]
         return subprocess.run(argv).returncode
 
     def install(self, packages: list[str], refresh: bool = True) -> int:

@@ -27,8 +27,11 @@ One YAML file per layer (``.os-packages.yaml``), organised per alias:
   distribution, its packages installed in a sysroot), and for ``scbi
   sysroot`` the repository of its packages (``repository``, a URL), the
   package of its signing keys (``keyring``, the URL of the package
-  without version) and the directory of the packages in the sysroot
-  (``prefix``).
+  without version), the directory of the packages in the sysroot
+  (``prefix``) and the packages assumed installed when installing (never
+  installed in the sysroot: ``assume-installed``, e.g. the toolchain of
+  the distribution, whose files would hide the ones of the cross
+  compiler).
 - ``packages``: for each alias the packages (words or a list) of a family,
   of a distribution or of a version of a distribution (``deb~12``,
   ``deb~12.4``); the most specific key wins. An empty value is no package.
@@ -60,7 +63,7 @@ from scbi.plugin import yamlfmt, yamlwrite
 FILE = ".os-packages.yaml"
 TOP_KEYS = ("distributions", "packages")
 DIST_FIELDS = ("family", "id", "description", "repology", "repology-version", "targets",
-               "repository", "keyring", "prefix")
+               "repository", "keyring", "prefix", "assume-installed")
 #  the families the driver knows how to query (scbi.ospkg.FAMILIES)
 FAMILIES = ("dpkg", "rpm", "pacman")
 ALIAS_RE = re.compile(r"^os@-\S+$")
@@ -83,6 +86,7 @@ class Distribution:
     repository: str = ""
     keyring: str = ""
     prefix: str = ""
+    assume_installed: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -182,6 +186,8 @@ class OsTable:
             for k in ("repository", "keyring", "prefix"):
                 if k in fields:
                     setattr(dist, k, fields[k])
+            if "assume-installed" in fields:
+                dist.assume_installed = _words(fields["assume-installed"])
         for alias, entry in (data.get("packages") or {}).items():
             target = self.packages.setdefault(alias, {})
             for key, value in (entry or {}).items():
@@ -284,7 +290,7 @@ def check_data(data: dict, text: str = "", where: str = "", known: OsTable | Non
             elif k in ("family", "description", "repology-version", "repository", "keyring",
                        "prefix") and not isinstance(v, str):
                 add(p + (k,), f"distribution {name}: {k}: a string is expected")
-            elif k in ("id", "repology", "targets") and not isinstance(v, (str, list)):
+            elif k in ("id", "repology", "targets", "assume-installed") and not isinstance(v, (str, list)):
                 add(p + (k,), f"distribution {name}: {k}: a list is expected")
         family = fields.get("family", names[name].family if name in names else "")
         if not family:

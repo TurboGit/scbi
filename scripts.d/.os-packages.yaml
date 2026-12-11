@@ -82,6 +82,18 @@ distributions:
     repository: https://repo.msys2.org/mingw/ucrt64
     keyring: https://repo.msys2.org/msys/x86_64/msys2-keyring
     prefix: ucrt64
+    #  the toolchain of MSYS2 (a dependency of clang...): its headers and
+    #  runtime would hide the ones of the cross compiler
+    assume-installed:
+      - mingw-w64-ucrt-x86_64-gcc
+      - mingw-w64-ucrt-x86_64-cc
+      - mingw-w64-ucrt-x86_64-binutils
+      - mingw-w64-ucrt-x86_64-headers
+      - mingw-w64-ucrt-x86_64-headers-git
+      - mingw-w64-ucrt-x86_64-crt
+      - mingw-w64-ucrt-x86_64-crt-git
+      - mingw-w64-ucrt-x86_64-winpthreads
+      - mingw-w64-ucrt-x86_64-winpthreads-git
 
 packages:
   os@-afterimage-dev:
