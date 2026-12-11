@@ -1343,6 +1343,23 @@ spaces, e.g. \code{cmake \$(config-options) ../src}.
 	\code{date} (a leading \code{+} is ignored): \code{\$(timestamp
 	\%Y\%m\%d)} gives \code{20261130}. Several words are joined with a
 	space.
+	\item[calc <expression>] \index{calc}The value of an integer
+	expression (the words joined with a space): \code{+}, \code{-},
+	\code{*}, \code{/}, \code{\%}, unary \code{+} and \code{-},
+	parentheses, with the usual precedence; \code{/} and \code{\%}
+	truncate toward zero (as \code{expr}). Numbers with leading zeros are
+	decimal: \code{\$(calc 0007 + 1)} gives \code{8}. The arguments are
+	not glob patterns, so \code{*} needs no quotes. A word that is not an integer, a syntax error or a division
+	by zero is an error, which stops a command hook. It replaces \code{output expr}, which needs the
+	\code{expr} tool (not on Windows).
+	\item[format <format> {[<args>]}] \index{format}The arguments
+	formatted as \code{printf} does, one argument per conversion:
+	\code{\%d}, \code{\%i}, \code{\%u}, \code{\%o}, \code{\%x},
+	\code{\%X} (decimal integers, leading zeros allowed) and \code{\%s},
+	with the flags \code{-0+\#} and space, a width and a precision;
+	\code{\%\%} is \code{\%}. A missing or an extra argument is an
+	error (as for \code{calc}). For example, the number after the last one of a directory, on
+	four digits: \code{NUM = format \%04d \$(calc \$LAST + 1)}.
 	\item[if <condition> then <words> {[else <words>]}] \index{if (in values)}
 	The words after \code{then} when the condition (\seeref{yaml-conditions})
 	is true, else the words after \code{else} (nothing without \code{else}).
