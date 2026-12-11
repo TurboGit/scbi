@@ -24,7 +24,11 @@ One YAML file per layer (``.os-packages.yaml``), organised per alias:
   version, ``repology-version`` when it is not the running distribution),
   and the target triplets of a cross build whose OS packages are the
   ones of the distribution (``targets``, shell patterns: the target
-  distribution, its packages installed in a sysroot).
+  distribution, its packages installed in a sysroot), and for ``scbi
+  sysroot`` the repository of its packages (``repository``, a URL), the
+  package of its signing keys (``keyring``, the URL of the package
+  without version) and the directory of the packages in the sysroot
+  (``prefix``).
 - ``packages``: for each alias the packages (words or a list) of a family,
   of a distribution or of a version of a distribution (``deb~12``,
   ``deb~12.4``); the most specific key wins. An empty value is no package.
@@ -55,7 +59,8 @@ from scbi.plugin import yamlfmt, yamlwrite
 
 FILE = ".os-packages.yaml"
 TOP_KEYS = ("distributions", "packages")
-DIST_FIELDS = ("family", "id", "description", "repology", "repology-version", "targets")
+DIST_FIELDS = ("family", "id", "description", "repology", "repology-version", "targets",
+               "repository", "keyring", "prefix")
 #  the families the driver knows how to query (scbi.ospkg.FAMILIES)
 FAMILIES = ("dpkg", "rpm", "pacman")
 ALIAS_RE = re.compile(r"^os@-\S+$")
@@ -75,6 +80,9 @@ class Distribution:
     repology: list[str] = field(default_factory=list)
     repology_version: str = ""
     targets: list[str] = field(default_factory=list)
+    repository: str = ""
+    keyring: str = ""
+    prefix: str = ""
 
 
 @dataclass
@@ -171,6 +179,9 @@ class OsTable:
                 dist.repology_version = fields["repology-version"]
             if "targets" in fields:
                 dist.targets = _words(fields["targets"])
+            for k in ("repository", "keyring", "prefix"):
+                if k in fields:
+                    setattr(dist, k, fields[k])
         for alias, entry in (data.get("packages") or {}).items():
             target = self.packages.setdefault(alias, {})
             for key, value in (entry or {}).items():
@@ -270,7 +281,8 @@ def check_data(data: dict, text: str = "", where: str = "", known: OsTable | Non
         for k, v in fields.items():
             if k not in DIST_FIELDS:
                 add(p + (k,), f"distribution {name}: unknown field {k!r} (expected: {', '.join(DIST_FIELDS)})")
-            elif k in ("family", "description", "repology-version") and not isinstance(v, str):
+            elif k in ("family", "description", "repology-version", "repository", "keyring",
+                       "prefix") and not isinstance(v, str):
                 add(p + (k,), f"distribution {name}: {k}: a string is expected")
             elif k in ("id", "repology", "targets") and not isinstance(v, (str, list)):
                 add(p + (k,), f"distribution {name}: {k}: a list is expected")

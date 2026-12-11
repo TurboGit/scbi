@@ -77,6 +77,11 @@ distributions:
     #  the UCRT runtime (packages in $SCBI_SYSROOT)
     targets:
       - x86_64-w64-mingw32ucrt
+    #  for scbi sysroot: the repository, its keyring package, the
+    #  directory of the packages in the sysroot
+    repository: https://repo.msys2.org/mingw/ucrt64
+    keyring: https://repo.msys2.org/msys/x86_64/msys2-keyring
+    prefix: ucrt64
 
 packages:
   os@-afterimage-dev:

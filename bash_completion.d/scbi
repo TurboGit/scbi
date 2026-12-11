@@ -29,6 +29,8 @@ _SCBI_STR_ARGS="${_SCBI_COMMON} --env= -e --list-keys -l --list --list:full -d -
 
 _SCBI_PKG_ARGS="${_SCBI_COMMON} --project= --stat --stat:"
 
+_SCBI_SRT_ARGS="${_SCBI_COMMON} --target= --env= -e --build-dir= --plan= --list --upgrade --lock= --stat --stat:"
+
 _SCBI_BST_ARGS="${_SCBI_COMMON} --env= -e --build-dir= --plan= --show-key --list --explain --gc --rm --max-size= --older-than= --dry-run --pending --push --retry-failed --binary-store --binary-store:pull --binary-store:no"
 
 _SCBI_HOOKS="((pre|post)-)?(cross-)?(archive|vcs|build-depends|depends|out-of-tree|build-env|env|config|build|install|prefix|tests|tests-depends|config-options|modules|version|only-explicit-build|patches)"
@@ -306,6 +308,9 @@ _scbi()
             package)
                 _SCBI_MODE=pkg
                 ;;
+            sysroot)
+                _SCBI_MODE=srt
+                ;;
         esac
     done
 
@@ -431,6 +436,8 @@ _scbi()
                 _scbicomp "$_SCBI_SHO_ARGS"
             elif [[ ${_SCBI_MODE} == pkg ]]; then
                 _scbicomp "$_SCBI_PKG_ARGS"
+            elif [[ ${_SCBI_MODE} == srt ]]; then
+                _scbicomp "$_SCBI_SRT_ARGS"
             else
                 _scbicomp "$_SCBI_ARC_ARGS"
             fi
@@ -442,7 +449,7 @@ _scbi()
                     return 0
                     ;;
                 *)
-                    _scbicomp "$(cd $HOME/.config/scbi; ls [a-z]*.yaml | sed 's/\.yaml$//') source-archive lint format schema ini shell show store binary-store replay package"
+                    _scbicomp "$(cd $HOME/.config/scbi; ls [a-z]*.yaml | sed 's/\.yaml$//') source-archive lint format schema ini shell show store binary-store replay package sysroot"
                     ;;
             esac
     esac

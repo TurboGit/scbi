@@ -1,0 +1,309 @@
+"""The sysroot of the target distribution of a cross build (scbi sysroot).
+
+The packages of the target distribution (scbi.ostable, ``targets``) are
+installed in ``$SCBI_SYSROOT`` from the repository of the distribution
+(``repository``), with its package manager working on this directory:
+for the ``pacman`` family, pacman with its own configuration
+(``etc/pacman.conf``), database (``var/lib/pacman``) and keyring
+(``etc/pacman.d/gnupg``) in the sysroot, the downloaded packages kept in
+a cache directory (``$SCBI_SYSROOT_CACHE``, default
+``$SCBI_ARCHIVES/sysroot-<distribution>``).
+
+- pacman refuses to run as a user: it runs under fakeroot (the files are
+  owned by the user); the install scripts and hooks of the packages are
+  programs of the target, they are not run (``--noscriptlet``, the hooks
+  not extracted);
+- the keyring: pacman-key needs the makepkg libraries, not always
+  installed with pacman (Debian): what ``pacman-key --init`` and
+  ``--populate`` do is done with gpg. The keyring package (``keyring``:
+  its URL without version, e.g. ``.../msys2-keyring``) gives
+  ``<name>.gpg``, ``<name>-trusted`` and ``<name>-revoked``: a local master
+  key signs the trusted keys, the revoked keys are deleted;
+- the lock list ``packages.lock`` of the sysroot (``pacman -Q``: a package
+  and its version per line) is written after each change: installing
+  from a lock list gives the same packages again (``pacman -U`` of the
+  package files of these versions).
+
+Testsuite only (``SCBI_TESTSUITE=yes``): ``SCBI_TEST_SYSROOT_PKGS``
+("name=version ...") is a fake repository; installing a package writes
+its entry in the pacman database of the sysroot, without pacman.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from scbi import archives, setup
+
+TIMEOUT = 60
+
+
+class SysrootError(Exception):
+    pass
+
+
+class Sysroot:
+    def __init__(self, driver, out=None):
+        """The sysroot of the target distribution of the driver (a cross
+        build with a target distribution)."""
+        self.d = driver
+        #  flushed: the output of pacman follows
+        self.out = out or (lambda text: print(text, flush=True))
+        self.name = driver.get("SCBI_TARGET_OS_NAME")
+        if not self.name:
+            raise SysrootError("no target distribution: a cross build (--target) with a target distribution "
+                               "(OS packages table: targets, or SCBI_TARGET_OS_NAME) is needed")
+        self.dist = driver.ostable.distributions[self.name]
+        self.family = self.dist.family
+        self.root = Path(driver.get("SCBI_SYSROOT"))
+        self.cache = Path(driver.get("SCBI_SYSROOT_CACHE")
+                          or f"{driver.get('SCBI_ARCHIVES')}/sysroot-{self.name}")
+        self.conf = self.root / "etc" / "pacman.conf"
+        self.gpgdir = self.root / "etc" / "pacman.d" / "gnupg"
+        self.lock = self.root / "packages.lock"
+        test = driver.get("SCBI_TESTSUITE") == "yes"
+        self.fake = dict(item.partition("=")[::2] for item in driver.get("SCBI_TEST_SYSROOT_PKGS").split()) \
+            if test and driver.get("SCBI_TEST_SYSROOT_PKGS") else None
+
+    # ------------------------------------------------------------ queries
+
+    def installed(self) -> dict[str, str]:
+        """The installed packages and their version (as in the lock list:
+        the full version of the package)."""
+        return _raw_packages(self.root) if self.family == "pacman" else \
+            setup.sysroot_packages(self.family, str(self.root))
+
+    def write_lock(self) -> None:
+        pkgs = self.installed()
+        self.lock.write_text("".join(f"{n} {v}\n" for n, v in sorted(pkgs.items())))
+
+    # ------------------------------------------------------------ setup
+
+    def check(self) -> None:
+        """The family is supported, the tools are installed."""
+        if self.family != "pacman":
+            raise SysrootError(f"{self.name}: the {self.family} family is not supported by scbi sysroot "
+                               "(pacman only)")
+        if self.fake is not None:
+            return
+        if not self.dist.repository:
+            raise SysrootError(f"{self.name}: no repository in the OS packages table")
+        tools = ["pacman", "gpg"] + (["fakeroot"] if os.geteuid() != 0 else [])
+        missing = [t for t in tools if shutil.which(t) is None]
+        if missing:
+            raise SysrootError(f"required tools {' '.join(missing)} missing, please install")
+
+    def setup(self) -> None:
+        """The directories, the pacman configuration and the keyring."""
+        for sub in ("etc/pacman.d/hooks", "var/lib/pacman", "var/log"):
+            (self.root / sub).mkdir(parents=True, exist_ok=True)
+        if self.fake is not None:
+            (self.root / "var" / "lib" / "pacman" / "local").mkdir(parents=True, exist_ok=True)
+            return
+        self.cache.mkdir(parents=True, exist_ok=True)
+        repo = self.dist.repository.rstrip("/")
+        prefix = self.dist.prefix
+        noextract = " ".join(f"{p}share/libalpm/hooks/*" for p in ["usr/"] + ([f"{prefix}/"] if prefix else []))
+        self.conf.write_text(f"""\
+#  written by scbi sysroot: the sysroot of the target distribution {self.name}
+[options]
+RootDir = {self.root}/
+DBPath = {self.root}/var/lib/pacman/
+CacheDir = {self.cache}/
+LogFile = {self.root}/var/log/pacman.log
+GPGDir = {self.gpgdir}/
+HookDir = {self.root}/etc/pacman.d/hooks/
+Architecture = any
+SigLevel = Required DatabaseOptional
+LocalFileSigLevel = Optional
+#  the hooks of the packages run programs of the target in a chroot
+NoExtract = {noextract}
+
+[{repo.rsplit('/', 1)[-1]}]
+Server = {repo}/
+""")
+        if not (self.gpgdir / "pubring.gpg").is_file() or not (self.gpgdir / "pubring.gpg").stat().st_size:
+            if not self.dist.keyring:
+                raise SysrootError(f"{self.name}: no keyring in the OS packages table")
+            self.init_keyring()
+
+    def init_keyring(self) -> None:
+        """What pacman-key --init and --populate <name> do, with gpg."""
+        url = self.dist.keyring.rstrip("/")
+        directory, base = url.rsplit("/", 1)
+        name = base.removesuffix("-keyring")
+        listing = _fetch(f"{directory}/").decode(errors="replace")
+        files = sorted(set(re.findall(rf'{re.escape(base)}-[^"<>/]*-any\.pkg\.tar\.zst(?=")', listing)),
+                       key=_version_key)
+        if not files:
+            raise SysrootError(f"keyring {base}: no package found in {directory}/")
+        self.out(f"keyring: {files[-1]}")
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp, files[-1])
+            pkg.write_bytes(_fetch(f"{directory}/{files[-1]}"))
+            _extract(pkg, tmp)
+            keys = Path(tmp, "usr", "share", "pacman", "keyrings")
+            shutil.rmtree(self.gpgdir, ignore_errors=True)
+            self.gpgdir.mkdir(parents=True, mode=0o700)
+            #  the file pacman looks for (a keybox is not)
+            (self.gpgdir / "pubring.gpg").touch()
+            gpg = ["gpg", "--batch", "--quiet", "--homedir", str(self.gpgdir)]
+            _run(gpg + ["--passphrase", "", "--quick-generate-key",
+                        "Pacman Keyring Master Key <pacman@localhost>", "ed25519", "sign", "never"])
+            _run(gpg + ["--import", str(keys / f"{name}.gpg")])
+            trusted = _lines(keys / f"{name}-trusted")
+            for line in trusted:
+                _run(gpg + ["--yes", "--quick-lsign-key", line.split(":", 1)[0]])
+            _run(gpg + ["--import-ownertrust", str(keys / f"{name}-trusted")])
+            for fpr in _lines(keys / f"{name}-revoked"):
+                #  deleted: a signature by a revoked key is rejected
+                subprocess.run(gpg + ["--yes", "--delete-keys", fpr], capture_output=True)
+            _run(gpg + ["--check-trustdb"])
+            self.out(f"keyring: {len(trusted)} trusted keys")
+
+    # ------------------------------------------------------------ pacman
+
+    def pacman(self, args: list[str]) -> int:
+        """pacman on the sysroot (under fakeroot when not root)."""
+        argv = (["fakeroot"] if os.geteuid() != 0 else []) + ["pacman", "--config", str(self.conf), *args]
+        help_text = subprocess.run(["pacman", "--help"], capture_output=True, text=True).stdout
+        if "--disable-sandbox" in help_text and any(a in ("-S", "-Sy", "-U", "-Syu") for a in args):
+            #  pacman 7 downloads in a sandbox (Landlock), not usable here
+            argv.insert(argv.index("--config"), "--disable-sandbox")
+        return subprocess.run(argv).returncode
+
+    def install(self, packages: list[str], refresh: bool = True) -> int:
+        """Install the packages (and their dependencies) not installed."""
+        if self.fake is not None:
+            return self._fake_install(packages)
+        if refresh and self.pacman(["--noconfirm", "-Sy"]) != 0:
+            return 1
+        if packages and self.pacman(["--noconfirm", "--needed", "--noscriptlet", "-S", *packages]) != 0:
+            return 1
+        return 0
+
+    def upgrade(self) -> int:
+        """Upgrade all the installed packages."""
+        if self.fake is not None:
+            return self._fake_install([n for n in self.installed() if n in self.fake], upgrade=True)
+        return self.pacman(["--noconfirm", "--noscriptlet", "-Syu"])
+
+    def install_lock(self, lock: Path) -> int:
+        """Install the packages of a lock list, at their version."""
+        if not lock.is_file():
+            raise SysrootError(f"{lock}: no such lock list")
+        wanted = {}
+        for line in _lines(lock):
+            f = line.split()
+            if len(f) == 2:
+                wanted[f[0]] = f[1]
+        have = self.installed()
+        todo = {n: v for n, v in wanted.items() if have.get(n) != v}
+        if not todo:
+            return 0
+        if self.fake is not None:
+            for n, v in todo.items():
+                if self.fake.get(n) != v:
+                    self.out(f"error: {n} {v}: not in the repository")
+                    return 1
+            return self._fake_install(list(todo))
+        repo = self.dist.repository.rstrip("/")
+        files = []
+        for n, v in sorted(todo.items()):
+            cached = self.cache / f"{n}-{v}-any.pkg.tar.zst"
+            files.append(str(cached) if cached.is_file() else f"{repo}/{n}-{v}-any.pkg.tar.zst")
+        return self.pacman(["--noconfirm", "--needed", "--noscriptlet", "-U", *files])
+
+    def _fake_install(self, packages: list[str], upgrade: bool = False) -> int:
+        assert self.fake is not None
+        have = self.installed()
+        missing = [p for p in packages if p not in self.fake]
+        if missing:
+            self.out(f"error: target not found: {' '.join(missing)}")
+            return 1
+        local = self.root / "var" / "lib" / "pacman" / "local"
+        for p in packages:
+            if p in have and not upgrade:
+                continue
+            for old in local.glob(f"{p}-*"):
+                if (old / "desc").is_file() and _raw_desc(old / "desc").get("%NAME%") == p:
+                    shutil.rmtree(old)
+            v = self.fake[p]
+            entry = local / f"{p}-{v}"
+            entry.mkdir(parents=True, exist_ok=True)
+            (entry / "desc").write_text(f"%NAME%\n{p}\n\n%VERSION%\n{v}\n")
+            self.out(f"installing {p} {v}")
+        return 0
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def _raw_desc(path: Path) -> dict[str, str]:
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return {lines[i]: lines[i + 1].strip() for i in range(len(lines) - 1)
+            if lines[i].startswith("%") and lines[i].endswith("%")}
+
+
+def _raw_packages(root: Path) -> dict[str, str]:
+    """The packages of a pacman database with their full version."""
+    pkgs: dict[str, str] = {}
+    local = root / "var" / "lib" / "pacman" / "local"
+    if not local.is_dir():
+        return pkgs
+    for entry in sorted(local.iterdir()):
+        desc = entry / "desc"
+        if desc.is_file():
+            fields = _raw_desc(desc)
+            if fields.get("%NAME%"):
+                pkgs[fields["%NAME%"]] = fields.get("%VERSION%", "")
+    return pkgs
+
+
+def _lines(path: Path) -> list[str]:
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return []
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+
+def _version_key(name: str) -> list:
+    return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", name)]
+
+
+def _fetch(url: str) -> bytes:
+    if urllib.parse.urlparse(url).scheme not in ("https", "http", "file"):
+        raise SysrootError(f"{url}: unsupported URL")
+    try:
+        with urllib.request.urlopen(url, timeout=TIMEOUT) as resp:  # noqa: S310 (scheme checked)
+            return resp.read()
+    except OSError as e:
+        raise SysrootError(f"{url}: {e}") from None
+
+
+def _extract(pkg: Path, dest: str) -> None:
+    """A .pkg.tar.zst (zstd: Python 3.14, else the zstd tool)."""
+    res = archives.extract_tar(str(pkg), dest)
+    if res is None:
+        if shutil.which("zstd") is None:
+            raise SysrootError("zstd missing, please install (or use Python 3.14)")
+        proc = subprocess.Popen(["zstd", "-dc", str(pkg)], stdout=subprocess.PIPE)
+        assert proc.stdout is not None
+        res = archives.extract_tar(None, dest, fileobj=proc.stdout)
+        proc.wait()
+    if res is None or res[0] != 0:
+        raise SysrootError(f"{pkg.name}: cannot extract{': ' + res[1].strip() if res else ''}")
+
+
+def _run(argv: list[str]) -> None:
+    proc = subprocess.run(argv, capture_output=True, text=True, errors="replace")
+    if proc.returncode != 0:
+        raise SysrootError(f"{' '.join(argv[:1] + argv[-3:])}: {proc.stderr.strip()}")

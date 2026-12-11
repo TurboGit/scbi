@@ -699,6 +699,9 @@ class Driver:
                 raise Exit(1)
             sysroot = self.get("SCBI_SYSROOT") or f"{self.get('SCBI_BDIR')}/sysroot/{target}"
             self.set("SCBI_SYSROOT", sysroot, export=True)
+            #  the directory of the packages in the sysroot (MSYS2: ucrt64)
+            prefix = self.ostable.distributions[name].prefix
+            self.set("SCBI_SYSROOT_PREFIX", f"{sysroot}/{prefix}" if prefix else sysroot, export=True)
             pkgs = setup.sysroot_packages(family, sysroot)
             alias = self.ostable.aliases(name, "", family)
             if f"target-{name}" not in self.discriminants:
