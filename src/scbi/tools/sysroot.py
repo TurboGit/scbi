@@ -132,6 +132,7 @@ def main(driver, args: list[str]) -> int:
             if missing or not lock:
                 status = sysroot.install(missing, refresh=not lock)
         sysroot.fixup()
+        sysroot.write_header_aliases()
         toolchain = sysroot.write_toolchain()
         sysroot.write_lock()
         count = len(sysroot.installed())

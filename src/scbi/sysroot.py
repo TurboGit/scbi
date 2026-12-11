@@ -44,6 +44,18 @@ from scbi import archives, setup
 
 TIMEOUT = 60
 
+#  The Windows headers included with capitals inside their name by the
+#  Windows sources (the initial capital alone is derived from the headers)
+HEADER_CASE_ALIASES = (
+    "AclAPI.h", "CommCtrl.h", "CommDlg.h", "DbgHelp.h", "IPHlpApi.h", "IPTypes.h",
+    "LMCons.h", "LMErr.h", "MMSystem.h", "MSWSock.h", "NTSecAPI.h", "ObjBase.h",
+    "OleAuto.h", "PowrProf.h", "SetupAPI.h", "ShellAPI.h", "ShlObj.h", "ShlwAPI.h",
+    "TlHelp32.h", "UserEnv.h", "VersionHelpers.h", "WS2tcpip.h", "WinBase.h",
+    "WinCrypt.h", "WinDef.h", "WinError.h", "WinIoCtl.h", "WinInet.h", "WinNT.h",
+    "WinReg.h", "WinSock.h", "WinSock2.h", "WinSvc.h", "WinUser.h", "WinVer.h",
+    "WtsApi32.h",
+)
+
 
 class SysrootError(Exception):
     pass
@@ -192,6 +204,42 @@ Server = {repo}/
                     pc.write_text(new)
         for la in (prefix / "lib").glob("*.la"):
             la.unlink()
+
+    def header_dirs(self) -> list[Path]:
+        """The include directories of the target: the one of the cross
+        compiler (<prefix>/<target>/include) and the one of the packages of
+        the sysroot."""
+        target = self.d.get("SCBI_TARGET")
+        dirs = []
+        gcc = shutil.which(f"{target}-gcc")
+        if gcc:
+            dirs.append(Path(os.path.dirname(os.path.dirname(gcc)), target, "include"))
+        dirs.append(self.prefix_dir() / "include")
+        return [d for d in dirs if d.is_dir()]
+
+    def write_header_aliases(self) -> Path | None:
+        """For a Windows target, ``$SCBI_SYSROOT/include-case``: the headers
+        of the target under the names with capitals the Windows sources use
+        (``Windows.h``, ``WinSock2.h``...: the file systems of Windows are
+        case-insensitive, the headers of mingw-w64 are lowercase). A link
+        for each header with its first letter in upper case, and for the
+        names of HEADER_CASE_ALIASES; only for an existing header, none
+        hiding a real one. None for another target."""
+        if not re.search(r"mingw|windows|cygwin", self.d.get("SCBI_TARGET")):
+            return None
+        headers: dict[str, Path] = {}
+        for d in self.header_dirs():
+            for h in sorted(d.glob("*.h")):
+                headers.setdefault(h.name, h)
+        out = self.root / "include-case"
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        names = {n[:1].upper() + n[1:] for n in headers} | set(HEADER_CASE_ALIASES)
+        for name in sorted(names):
+            real = headers.get(name.lower())
+            if real is not None and name not in headers:
+                (out / name).symlink_to(real)
+        return out
 
     def write_toolchain(self) -> Path:
         """``$SCBI_SYSROOT/toolchain.cmake``: the CMake toolchain file of the

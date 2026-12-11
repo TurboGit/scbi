@@ -158,7 +158,11 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 ''')
     # a cross compiler in PATH: the directory of its target (its headers
     # and libraries) is a root too
-    t.sh('''mkdir -p cc/bin cc/x86_64-w64-mingw32
+    t.sh('''mkdir -p cc/bin cc/x86_64-w64-mingw32/include
+touch cc/x86_64-w64-mingw32/include/windows.h cc/x86_64-w64-mingw32/include/winsock2.h
+touch cc/x86_64-w64-mingw32/include/_mingw.h cc/x86_64-w64-mingw32/include/Real.h
+mkdir -p .root/builds/sysroot/x86_64-w64-mingw32/xw64/include
+touch .root/builds/sysroot/x86_64-w64-mingw32/xw64/include/zlib.h
 printf '#!/bin/sh\\n' > cc/bin/x86_64-w64-mingw32-gcc
 chmod +x cc/bin/x86_64-w64-mingw32-gcc
 OLDPATH=$PATH
@@ -167,6 +171,16 @@ export PATH=$PWD/cc/bin:$PATH''')
     t.runs('grep "CMAKE_FIND_ROOT_PATH " .root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake')
     t.clean_diff('''\
 set(CMAKE_FIND_ROOT_PATH <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64 <pwd>/cc/x86_64-w64-mingw32 <pwd>/.root/builds)
+''')
+    # Windows target: the headers under the names with capitals of the
+    # Windows sources (links to the lowercase headers, none hiding a real one)
+    t.runs('cd .root/builds/sysroot/x86_64-w64-mingw32/include-case && '
+           'for f in *; do echo $f $(readlink $f); done')
+    t.clean_diff('''\
+WinSock2.h <pwd>/cc/x86_64-w64-mingw32/include/winsock2.h
+Windows.h <pwd>/cc/x86_64-w64-mingw32/include/windows.h
+Winsock2.h <pwd>/cc/x86_64-w64-mingw32/include/winsock2.h
+Zlib.h <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include/zlib.h
 ''')
     t.sh('export PATH=$OLDPATH')
 
