@@ -668,12 +668,45 @@ class Driver:
         pkgs, alias = setup.os_packages(self.ostable, self.get("SCBI_OS_NAME"), self.get)
         self.sv.arrays["SCBI_PKGS"] = ("A", pkgs)
         self.sv.arrays["SCBI_ALIAS"] = ("A", alias)
+        self.setup_target_os()
         #  _os_windows: the links of the Bash driver on MSYS were files
         #  with a .lnk extension (SCBI_LNK); the Python driver makes real
         #  links (a symbolic link, a junction or a copy): SCBI_LNK is empty
 
         #  the define-var of _os_windows
         env_mod.WINDOWS_DEFINE_VAR = self.get("SCBI_OS_MODULE") == "windows"
+
+    def setup_target_os(self) -> None:
+        """The target distribution of a cross build: the distribution
+        given by SCBI_TARGET_OS_NAME, else the one of the OS packages table
+        whose ``targets`` match the target triplet. Its packages
+        (SCBI_TARGET_PKGS) are the ones installed in the sysroot
+        (SCBI_SYSROOT, default $SCBI_BDIR/sysroot/$SCBI_TARGET), its aliases
+        SCBI_TARGET_ALIAS; it adds the discriminant target-<name>. None in a
+        native build or without such a distribution: all the OS packages
+        are then the ones of the host."""
+        from scbi import setup
+
+        host, target = self.get("SCBI_HOST"), self.get("SCBI_TARGET")
+        name = "" if host == target else (self.get("SCBI_TARGET_OS_NAME") or self.ostable.target(target))
+        family = ""
+        pkgs: dict[str, str] = {}
+        alias: dict[str, str] = {}
+        if name:
+            family = self.ostable.family(name)
+            if not family:
+                self.echo(f"error: unknown target distribution {name} (SCBI_TARGET_OS_NAME)")
+                raise Exit(1)
+            sysroot = self.get("SCBI_SYSROOT") or f"{self.get('SCBI_BDIR')}/sysroot/{target}"
+            self.set("SCBI_SYSROOT", sysroot, export=True)
+            pkgs = setup.sysroot_packages(family, sysroot)
+            alias = self.ostable.aliases(name, "", family)
+            if f"target-{name}" not in self.discriminants:
+                self.discriminants.append(f"target-{name}")
+        self.set("SCBI_TARGET_OS_NAME", name, export=True)
+        self.set("SCBI_TARGET_OS_FAMILY", family, export=True)
+        self.sv.arrays["SCBI_TARGET_PKGS"] = ("A", pkgs)
+        self.sv.arrays["SCBI_TARGET_ALIAS"] = ("A", alias)
 
     def load_os_table(self) -> None:
         """The OS packages table (scbi.ostable): the distributions and the
@@ -792,6 +825,10 @@ class Driver:
         self.echo(f"{'':<21}   {self.get('SCBI_HOST')}")
         if self.get("SCBI_HOST") != self.get("SCBI_TARGET"):
             row("target", self.get("SCBI_TARGET"))
+            if self.get("SCBI_TARGET_OS_NAME"):
+                npkgs = len(self.sv.arrays.get("SCBI_TARGET_PKGS", ("A", {}))[1])
+                row("target distribution", f"{self.get('SCBI_TARGET_OS_NAME')} "
+                    f"({npkgs} packages in {d(self.get('SCBI_SYSROOT'))})")
         for name, var in (("build dir", "SCBI_BDIR"), ("install prefix", "SCBI_PREFIX"),
                           ("archive dir", "SCBI_ARCHIVES"), ("patches dir", "SCBI_PATCH"),
                           ("user's Git repository", "SCBI_GIT_REPO"),
@@ -917,6 +954,12 @@ class Driver:
         #  the OS packages aliases decide the auto variants
         aliasmd5 = hashlib.md5("\n".join(
             f"{k} {v}" for k, v in sorted(self.sv.arrays.get("SCBI_ALIAS", ("A", {}))[1].items())).encode()).hexdigest()
+        #  and in a cross build the ones of the target distribution, with the
+        #  packages installed in its sysroot
+        if self.get("SCBI_TARGET_OS_NAME"):
+            aliasmd5 = md5_echo(aliasmd5 + self.get("SCBI_TARGET_OS_NAME") + "\n".join(
+                f"{k} {v}" for name in ("SCBI_TARGET_ALIAS", "SCBI_TARGET_PKGS")
+                for k, v in sorted(self.sv.arrays.get(name, ("A", {}))[1].items())))
         planmd5 = md5_echo(
             f"{planmd5} {osmd5} {self.get('SCBI_TARGET')} {self.get('SCBI_OS_ID')} "
             f"{self.get('SCBI_OS_NAME')} {self.get('SCBI_OS_VERSION')} "
@@ -1047,11 +1090,14 @@ class Driver:
         #  it is now (parallel jobs in Bash)
         from scbi import ospkg
         from scbi.build import Builder
+        from scbi.walker import target_side
 
         outputs: list[str] = []
         builder = Builder(self)
         for m in auto:
-            outputs += ospkg.OsPackages(self).plan_auto_variant(builder, m)
+            #  in a cross build with a target distribution, the OS packages
+            #  of the native variant are the ones of the target
+            outputs += ospkg.OsPackages(self, target_side(self)).plan_auto_variant(builder, m)
         assert self.log is not None
         for line in outputs:
             f = read_fields(line, 3)

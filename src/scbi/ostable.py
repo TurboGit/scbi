@@ -21,7 +21,10 @@ One YAML file per layer (``.os-packages.yaml``), organised per alias:
   ``SCBI_OS_FAMILY``), the os-release ``ID`` values it is detected by
   (``id``), a ``description``, and for ``scbi package`` the Repology
   repositories (``repology``, ``{major}`` / ``{minor}`` substituted by the
-  version, ``repology-version`` when it is not the running distribution).
+  version, ``repology-version`` when it is not the running distribution),
+  and the target triplets of a cross build whose OS packages are the
+  ones of the distribution (``targets``, shell patterns: the target
+  distribution, its packages installed in a sysroot).
 - ``packages``: for each alias the packages (words or a list) of a family,
   of a distribution or of a version of a distribution (``deb~12``,
   ``deb~12.4``); the most specific key wins. An empty value is no package.
@@ -40,6 +43,7 @@ of the distributions, else the first word of ``ID_LIKE`` which is.
 
 from __future__ import annotations
 
+import fnmatch
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -51,7 +55,7 @@ from scbi.plugin import yamlfmt, yamlwrite
 
 FILE = ".os-packages.yaml"
 TOP_KEYS = ("distributions", "packages")
-DIST_FIELDS = ("family", "id", "description", "repology", "repology-version")
+DIST_FIELDS = ("family", "id", "description", "repology", "repology-version", "targets")
 #  the families the driver knows how to query (scbi.ospkg.FAMILIES)
 FAMILIES = ("dpkg", "rpm", "pacman")
 ALIAS_RE = re.compile(r"^os@-\S+$")
@@ -70,6 +74,7 @@ class Distribution:
     description: str = ""
     repology: list[str] = field(default_factory=list)
     repology_version: str = ""
+    targets: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -113,6 +118,15 @@ class OsTable:
                     return name
         return "none"
 
+    def target(self, triplet: str) -> str:
+        """The distribution whose packages are the ones of the target
+        ``triplet`` of a cross build (a pattern of its ``targets``), ""
+        if none."""
+        for name, dist in self.distributions.items():
+            if any(fnmatch.fnmatchcase(triplet, pattern) for pattern in dist.targets):
+                return name
+        return ""
+
     def value(self, alias: str, name: str, version: str = "", family: str = "") -> str | None:
         """The packages of ``alias`` on distribution ``name`` (None: the
         alias is not in the table)."""
@@ -155,6 +169,8 @@ class OsTable:
                 dist.repology = _words(fields["repology"])
             if "repology-version" in fields:
                 dist.repology_version = fields["repology-version"]
+            if "targets" in fields:
+                dist.targets = _words(fields["targets"])
         for alias, entry in (data.get("packages") or {}).items():
             target = self.packages.setdefault(alias, {})
             for key, value in (entry or {}).items():
@@ -256,7 +272,7 @@ def check_data(data: dict, text: str = "", where: str = "", known: OsTable | Non
                 add(p + (k,), f"distribution {name}: unknown field {k!r} (expected: {', '.join(DIST_FIELDS)})")
             elif k in ("family", "description", "repology-version") and not isinstance(v, str):
                 add(p + (k,), f"distribution {name}: {k}: a string is expected")
-            elif k in ("id", "repology") and not isinstance(v, (str, list)):
+            elif k in ("id", "repology", "targets") and not isinstance(v, (str, list)):
                 add(p + (k,), f"distribution {name}: {k}: a list is expected")
         family = fields.get("family", names[name].family if name in names else "")
         if not family:

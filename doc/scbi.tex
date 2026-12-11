@@ -387,12 +387,18 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 	\item[KEEP\_LOG\_DAYS] The number of days the logs are kept in \code{\$SCBI\_LOGS}. \\Default is 120.
 
 	\item[SCBI\_OS\_NAME] The acronym of the distribution (\code{deb}, \code{ubt}, \code{fed}...), computed by the driver; it can be set to force a distribution (\seeref{os-distributions}).
+
+	\item[SCBI\_TARGET\_OS\_NAME] In a cross build, the target distribution: the distribution whose OS packages the modules built for the target use (\seeref{target-distribution}). \\Default is the distribution of the OS packages table whose \code{targets} match \code{\$SCBI\_TARGET}, none if no distribution does. Always empty in a native build.
+
+	\item[SCBI\_SYSROOT] In a cross build with a target distribution, the directory where its packages are installed (\seeref{target-distribution}). \\Default is \file{\$SCBI\_BDIR/sysroot/\$SCBI\_TARGET}.
 \end{description}
 
 The driver also sets the following variables, which the plug-ins can use:
 
 \begin{description}[before=\let\item\myitem]
 	\item[SCBI\_OS\_FAMILY] The family of the distribution: \code{dpkg}, \code{rpm}, \code{pacman}, empty if not known (\seeref{os-distributions}).
+
+	\item[SCBI\_TARGET\_OS\_FAMILY] The family of the target distribution of a cross build, empty without target distribution (\seeref{target-distribution}).
 
 	\item[SCBI\_OS\_VERSION, SCBI\_OS\_MAJOR\_VERSION] The version of the distribution, and its major version.
 
@@ -454,7 +460,8 @@ The discriminants are:
 	\item the architecture (e.g. \code{x86\_64}, \code{i686});
 	\item the words of the OS description (e.g. \code{debian}, \code{gnu}, \code{linux});
 	\item for a native build, the \code{native} discriminant;
-	\item for a cross build, the \code{cross} discriminant and each part of the target triplet prefixed with \code{target-} (e.g. \code{target-mingw32}, \code{target-arm}).
+	\item for a cross build, the \code{cross} discriminant and each part of the target triplet prefixed with \code{target-} (e.g. \code{target-mingw32}, \code{target-arm});
+	\item for a cross build with a target distribution (\seeref{target-distribution}), its acronym prefixed with \code{target-} (e.g. \code{target-mgw}).
 \end{itemize}
 
 The option \ddash{}stat displays the discriminants of the running machine.
@@ -3007,7 +3014,8 @@ packages:
 		\item [\code{family}] \code{dpkg}, \code{rpm} or \code{pacman} (mandatory);
 		\item [\code{id}] the os-release \code{ID} values detecting the distribution;
 		\item [\code{description}] a description;
-		\item [\code{repology}, \code{repology-version}] the repositories of the distribution in Repology, \code{\{major\}} and \code{\{minor\}} replaced by its version (the running one, else \code{repology-version}), used by \code{scbi package} (\seeref{package}).
+		\item [\code{repology}, \code{repology-version}] the repositories of the distribution in Repology, \code{\{major\}} and \code{\{minor\}} replaced by its version (the running one, else \code{repology-version}), used by \code{scbi package} (\seeref{package});
+		\item [\code{targets}] the target triplets (shell patterns) of the cross builds whose target distribution it is (\seeref{target-distribution}), e.g. \code{x86\_64-w64-mingw32ucrt} for \code{mgw}.
 	\end{description}
 	\item [\code{packages}] The \code{os@-} aliases. The value of an alias maps a family, a distribution or a version of a distribution (\code{<distrib>\textasciitilde{}<major>} or \code{<distrib>\textasciitilde{}<major>.<minor>}) to the packages (separated by spaces, or a list). For a distribution the most specific key is used: its version with major and minor, its major version, the distribution, its family. An empty value, or no value at all, means that no package is needed on the distribution: the dependency is known and always satisfied. An alias not in the table is an unknown dependency (see the \code{auto} variant, \seeref{variant}).
 \end{description}
@@ -3041,6 +3049,28 @@ An invalid file is an error. \code{scbi lint} checks a table file (unknown keys 
 \cmd{scbi format \ddash{}replace .os-packages.yaml}
 
 The former tables \file{.pkgs-<distrib>} and \file{.scbi-pkgs-<distrib>} are no longer read.
+
+\subsubsection{Cross builds: the target distribution}
+\label{target-distribution}
+\index{target distribution}\index{sysroot}\index{cross compilation!OS packages}
+
+In a cross build the libraries a module links with are libraries for the target, not the ones of the host: their OS packages come from a distribution of the target, the \emph{target distribution}, installed in a directory of the build machine, the \emph{sysroot}. The target distribution is the one given by \code{SCBI\_TARGET\_OS\_NAME}, else the distribution of the OS packages table whose \code{targets} match the target triplet:
+
+\begin{lstlisting}[language={yaml}]
+distributions:
+  mgw:
+    family: pacman
+    targets: [x86_64-w64-mingw32ucrt]
+\end{lstlisting}
+
+Without target distribution (a native build, or no distribution for the target) all the \code{os@-} dependencies are the packages of the host, as before. With a target distribution, an \code{os@-} dependency is resolved by its kind:
+
+\begin{itemize}
+	\item in \code{build-depends}: a package of the host. The build dependencies are the tools running during the build (\code{swig}, \code{doxygen}, a code generator...): the host programs are used and what they produce is built for the target;
+	\item in \code{depends} and \code{tests-depends}: a package of the target distribution, its alias looked up for this distribution (\code{mgw:} values of the table) and checked against the packages installed in the sysroot (\code{SCBI\_SYSROOT}, \file{\$SCBI\_BDIR/sysroot/\$SCBI\_TARGET} by default). The sysroot is read as the database of the package manager of the family (\code{pacman}: \file{var/lib/pacman/local}, \code{dpkg}: \file{var/lib/dpkg/status}); a package not installed there is reported as \code{should be installed in the sysroot}.
+\end{itemize}
+
+A library needed at build time only (a header-only library, a static library) is a package of the target: it is given in \code{depends}, or in a \code{build-depends} of the \code{cross} qualifier. The modules built for the host (\code{host@}, \seeref{host-deps}) always use the packages of the host. In a cross build the \code{auto} variant (\seeref{variant}) checks the packages of the target distribution; the versions of the packages installed in the sysroot are part of the build ids, as the build of the modules they are a dependency of depends on them. The \code{\ddash{}stat} option displays the target distribution and the number of packages of its sysroot; the discriminant \code{target-<acronym>} (e.g. \code{target-mgw}) is set (\seeref{discriminants}).
 
 \subsection{Private Store}
 \index{Private Store}

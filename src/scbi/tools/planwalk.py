@@ -80,7 +80,7 @@ def walk(driver, builder, roots: list[str], tests: bool = False,
     each module are added (kind "tests"), not walked. With
     ``skip_errors`` a root whose walk fails is skipped (status 0)."""
     from scbi.errors import Exit
-    from scbi.walker import Walker, get_pkg_name
+    from scbi.walker import Walker, get_pkg_name, target_side
 
     plan = driver.plan
     nodes: dict[str, Node] = {}
@@ -166,7 +166,8 @@ def walk(driver, builder, roots: list[str], tests: bool = False,
         if tests:
             for dep in builder.get_all_depends(node.module, node.variant, "tests-depends"):
                 if driver.registry.plugin_file(strip_host(dep)) is None:
-                    callback([node.module, *words(get_pkg_name(driver, dep)), "1", "tests", "true",
+                    callback([node.module, *words(get_pkg_name(driver, dep, target_side(driver, "tests"))),
+                              "1", "tests", "true",
                               "false", "false"])
                 else:
                     callback([node.module, dep, "1", "tests", "false", "false", "false"])
@@ -236,7 +237,9 @@ def rdepends(driver, builder, targets: list[str], full: bool) -> tuple[list[tupl
                 rev.setdefault(id(n), []).append((p, kind))
 
     #  an OS package alias (os@-...) is matched by its package names
-    wanted = [w for t in targets for w in ([t] if t[:4] != "os@-" else words(get_pkg_name(driver, t)))]
+    #  (in a cross build, its packages on the host and on the target)
+    wanted = [w for t in targets for w in ([t] if t[:4] != "os@-" else
+                                           words(get_pkg_name(driver, t)) + words(get_pkg_name(driver, t, True)))]
     matched = [n for n in nodes if any(_target_matches(n, t) for t in wanted)]
     targets_ids = {id(n) for n in matched}
     found: dict[int, set[str]] = {}

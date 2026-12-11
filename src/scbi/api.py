@@ -280,7 +280,7 @@ class Session:
                      kinds: Iterable[str] = ("depends", "build-depends", "tests-depends")) -> list[Dependency]:
         """The direct dependencies of ``module`` (variant: the one of the
         plan by default) given by the hooks ``kinds``, in order."""
-        from scbi.walker import array, get_pkg_name
+        from scbi.walker import array, get_pkg_name, target_side
 
         self.load(module)
         if variant is None:
@@ -295,8 +295,11 @@ class Session:
                     result.append(Dependency(name=ref.module, kind=kind, variant=ref.variant,
                                              version=ref.version, host=host, ref=dep))
                 else:
-                    packages = tuple(words(get_pkg_name(self.driver, dep)))
-                    pkgs = array(self.driver, "SCBI_PKGS")
+                    #  in a cross build, the packages of the target
+                    #  distribution, the host ones for the build-depends
+                    target = target_side(self.driver, hook)
+                    packages = tuple(words(get_pkg_name(self.driver, dep, target)))
+                    pkgs = array(self.driver, "SCBI_TARGET_PKGS" if target else "SCBI_PKGS")
                     installed = tuple(pkgs.get(p, "") for p in packages)
                     version = " ".join(installed) if all(installed) else ""
                     result.append(Dependency(name=dep.removesuffix(":[v]"), kind=kind, external=True,
