@@ -284,6 +284,19 @@ index 1111111..2222222 100644
 -line 15
 -line 16
 """),
+    #  a git diff of a file missing (in a missing directory): skipped, as
+    #  GNU patch, no reject file
+    "git-missing-file": ({"f.txt": LINES}, """\
+diff --git a/gone/g.txt b/gone/g.txt
+index 1111111..2222222 100644
+--- a/gone/g.txt
++++ b/gone/g.txt
+@@ -4,3 +4,3 @@
+ line 4
+-line 5
++LINE 5
+ line 6
+"""),
     "missing-file": ({}, """\
 --- a/nothere.txt
 +++ b/nothere.txt

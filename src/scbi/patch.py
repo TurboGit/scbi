@@ -447,6 +447,14 @@ def apply(data: bytes, cwd: str = ".", strip: int = 1) -> tuple[int, str, str]:
                 new = None if fp.deleted else _strip(fp.git_new, strip)
             target = new if new is not None else old
             source = old if old is not None else target
+            if not fp.created and fp.hunks and not os.path.isfile(path(source)):
+                #  as GNU patch: nothing to patch (no reject file)
+                out.append(f"can't find file to patch at input line {fp.lineno}\n"
+                           "No file to patch.  Skipping patch.\n")
+                n = len(fp.hunks)
+                out.append(f"{n} out of {n} hunk{'s' if n != 1 else ''} ignored\n")
+                status = max(status, 1)
+                continue
         else:
             old, new = _strip(fp.old_name, strip), _strip(fp.new_name, strip)
             idx = _strip(fp.index_name, strip) if fp.index_name else None
