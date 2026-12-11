@@ -172,7 +172,8 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   `output` / `output-words` (the output of a command), `command-path`,
   `uppercase`, `lowercase`, `replace`, `first-line`, `basename`, `dirname`,
   `timestamp [<format>]` (default `YYYY/MM/DD HH:MM:SS`),
-  `ls`, `last-modified-directory`, `get-os-lib`, `get-os-bin`...,
+  `calc <expression>` (integer arithmetic, replaces `expr`) and
+  `format <format> <args>...` (replaces `printf`), `ls`, `last-modified-directory`, `get-os-lib`, `get-os-bin`...,
   `store-key`, `hook-output`, `all-variants`, `all-modules`, and
   `module-dir <module> [install|src|build]` (a directory of a module of
   the build, as `${SCBI_MODULES_DIR[<module>@<kind>]}`).
