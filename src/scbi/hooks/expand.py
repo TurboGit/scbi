@@ -310,6 +310,7 @@ def _eval(segs, ctx: HookContext) -> str:
             args: list[str] = []
             for wsegs, glob in s.args:
                 value = _eval(wsegs, ctx)
+                glob = glob and s.name not in builtins.NO_GLOB
                 args += builtins.bash_glob(value, ctx.cwd) if glob else [value]
             result = builtins.call(ctx, s.name, args).rstrip("\n")
             out.append(" ".join(result.split()))

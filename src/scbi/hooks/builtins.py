@@ -5,7 +5,7 @@ get-version, get-build-type, is-enabled, last-modified-directory,
 get-os-inc-dir, and of the commands basename and ls. Each returns the
 standard output of the Bash version (without the trailing newline, as a
 command substitution would). Also the string functions uppercase and
-lowercase, timestamp; ``$(if <condition> then A [else B])`` is evaluated by
+lowercase, timestamp, format and the integer arithmetic calc; ``$(if <condition> then A [else B])`` is evaluated by
 scbi.hooks.expand.
 
 Arguments are given after expansion (including pathname expansion of
@@ -344,6 +344,127 @@ def format_line(literals: list[str], specs: list[str], line: str) -> str:
     return out.rstrip(" \t")
 
 
+#  Functions whose arguments are not globbed (``*`` is an operator of calc)
+NO_GLOB = ("calc",)
+
+
+def _int(word: str, fn: str) -> int:
+    """A decimal integer: leading zeros allowed, as expr (``0008`` is 8)."""
+    if not re.fullmatch(r"[+-]?[0-9]+", word.strip()):
+        raise BuiltinError(f"{fn}: '{word}': integer expected")
+    return int(word)
+
+
+_CALC_TOKEN = re.compile(r"\s*(?:([0-9]+)|([-+*/%()]))")
+
+
+def _div(a: int, b: int, op: str) -> int:
+    """Division and remainder truncated toward zero, as in C and expr."""
+    if b == 0:
+        raise BuiltinError("calc: division by zero")
+    q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+    return q if op == "/" else a - b * q
+
+
+def calc(ctx: HookContext, *args: str) -> str:
+    """``calc EXPRESSION``: the value of an integer expression (the words
+    joined with a space): ``+ - * / %``, unary ``+ -``, parentheses. ``/``
+    and ``%`` truncate toward zero; numbers with leading zeros are
+    decimal."""
+    text = " ".join(args)
+    tokens: list[str] = []
+    pos = 0
+    while pos < len(text.rstrip()):
+        m = _CALC_TOKEN.match(text, pos)
+        if not m:
+            bad = text[pos:].split()[0]
+            raise BuiltinError(f"calc: '{bad}': integer expected in '{text}'")
+        tokens.append(m.group(1) or m.group(2))
+        pos = m.end()
+    if not tokens:
+        raise BuiltinError("calc: an expression expected")
+    i = 0
+
+    def peek() -> str:
+        return tokens[i] if i < len(tokens) else ""
+
+    def take() -> str:
+        nonlocal i
+        i += 1
+        return tokens[i - 1]
+
+    def primary() -> int:
+        t = take() if i < len(tokens) else ""
+        if t in ("+", "-"):
+            v = primary()
+            return -v if t == "-" else v
+        if t == "(":
+            v = sum_()
+            if peek() != ")":
+                raise BuiltinError(f"calc: ')' expected in '{text}'")
+            take()
+            return v
+        if t.isdigit():
+            return int(t)
+        raise BuiltinError(f"calc: syntax error in '{text}'")
+
+    def product() -> int:
+        v = primary()
+        while peek() in ("*", "/", "%"):
+            op = take()
+            r = primary()
+            v = v * r if op == "*" else _div(v, r, op)
+        return v
+
+    def sum_() -> int:
+        v = product()
+        while peek() in ("+", "-"):
+            v = v + product() if take() == "+" else v - product()
+        return v
+
+    value = sum_()
+    if i != len(tokens):
+        raise BuiltinError(f"calc: syntax error in '{text}'")
+    return str(value)
+
+
+#  A conversion of format: %% or %[flags][width][.precision]type
+_FORMAT_SPEC = re.compile(r"%(?:%|[-0+ #]*[0-9]*(?:\.[0-9]+)?([diouxXs]))")
+
+
+def format_(ctx: HookContext, *args: str) -> str:
+    """``format FORMAT ARGS...``: the arguments formatted as printf does,
+    one argument per conversion (``%d %i %o %u %x %X %s``, with flags,
+    width and precision; ``%%``). The integers are decimal (leading zeros
+    allowed)."""
+    if not args:
+        raise BuiltinError("format: a format expected")
+    fmt, values = args[0], list(args[1:])
+    out, pos = [], 0
+    while (start := fmt.find("%", pos)) >= 0:
+        out.append(fmt[pos:start])
+        m = _FORMAT_SPEC.match(fmt, start)
+        if not m:
+            raise BuiltinError(f"format: unsupported conversion in '{fmt}'"
+                               " (only %d %i %o %u %x %X %s and %%)")
+        if m.group(0) == "%%":
+            out.append("%")
+        else:
+            if not values:
+                raise BuiltinError(f"format: missing argument for '{m.group(0)}' in '{fmt}'")
+            v = values.pop(0)
+            spec = m.group(0)
+            if m.group(1) == "s":
+                out.append(spec % v)
+            else:
+                out.append(spec.replace("u", "d") % _int(v, "format"))
+        pos = m.end()
+    out.append(fmt[pos:])
+    if values:
+        raise BuiltinError(f"format: too many arguments for '{fmt}': {' '.join(values)}")
+    return "".join(out)
+
+
 def call(ctx: HookContext, name: str, args: list[str]) -> str:
     """Run built-in ``name`` with ``args``, return its output."""
     if name == "get-version":
@@ -383,6 +504,10 @@ def call(ctx: HookContext, name: str, args: list[str]) -> str:
         return replace(ctx, *args)
     if name == "timestamp":
         return timestamp(ctx, *args)
+    if name == "calc":
+        return calc(ctx, *args)
+    if name == "format":
+        return format_(ctx, *args)
     if name == "uppercase":
         return " ".join(args).upper()
     if name == "lowercase":

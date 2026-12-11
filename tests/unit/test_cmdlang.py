@@ -907,6 +907,35 @@ def test_replace(tmp_path):
     assert status == 0 and "do not have the same length" in out
 
 
+def test_calc_and_format(tmp_path):
+    (tmp_path / "a").write_text("")
+    status, out, _ = run(tmp_path, "LAST = 0007\nNUM = format %04d $(calc $LAST + 1)\necho $NUM\n"
+                         "echo $(calc 2 + 3 * 4) $(calc (2+3)*4) $(calc -7 / 2) $(calc -7 % 2) $(calc - -3)\n"
+                         "echo $(calc $LAST+1) $(calc $LAST * 2)\nX = calc '(1 + 2) * 3'\necho $X\n"
+                         "echo $(format '%-4s|%x|%%|%+d|%05u' ab 255 3 42)")
+    assert (status, out) == (0, "0008\n14 20 -3 -1 3\n8 14\n9\nab  |ff|%|+3|00042\n")
+
+
+@pytest.mark.parametrize("text, error", [
+    ("echo $(calc 1 / 0)", "calc: division by zero"),
+    ("echo $(calc abc + 1)", "calc: 'abc': integer expected"),
+    ("echo $(calc 1.5 + 1)", "calc: '.5': integer expected"),
+    ("echo $(calc 1 +)", "calc: syntax error"),
+    ("echo $(calc 1 2)", "calc: syntax error"),
+    ("X = calc '(1 + 2'", "calc: ')' expected"),
+    ("echo $(calc)", "calc: an expression expected"),
+    ("echo $(format %d x)", "format: 'x': integer expected"),
+    ("echo $(format %d)", "format: missing argument for '%d'"),
+    ("echo $(format %d 1 2)", "format: too many arguments for '%d': 2"),
+    ("echo $(format %q 1)", "format: unsupported conversion"),
+    ("echo $(format)", "format: a format expected"),
+])
+def test_calc_and_format_errors(tmp_path, text, error):
+    #  an error stops the hook
+    status, out, _ = run(tmp_path, text + "\necho never")
+    assert status == 1 and error in out and "never" not in out
+
+
 def test_value_functions_in_assignments(tmp_path):
     (tmp_path / "f1").write_text("")
     status, out, _ = run(tmp_path, "Y = ls f1\necho [$Y]\nZ = dirname /a/b\necho [$Z]")

@@ -109,6 +109,10 @@ BODIES = [
     "mkdir -p d/e\ntouch d/f\nP = 'd/*'\ndelete $P\nls d\nQ = d/e\ndelete $Q || echo never\necho never",
     "mkdir -p d/e\nP = d/e\nA=1 ls $P",
     "echo $(replace 3.12 . _) $(replace a-b -)\nX = output echo 1.2\necho $(replace $X . _) $(replace $X .)",
+    #  integer arithmetic and printf formats, static and known when run
+    ("touch a b\necho $(calc 2 + 3 * 4) $(calc (2+3)*4) $(calc -7 / 2) $(calc -7 % 2)\n"
+     "L = output echo 0007\nN = format %04d $(calc $L + 1)\necho $N $(calc $L*2) $(calc 10 - $L)\n"
+     "echo $(format '%-4s|%x' $L 255)"),
     #  NAME += value
     "G = -g -m\nG += -x\nprintf '<%s>' $G\necho\nN += a b\nN += c\nprintf '<%s>' $N\necho",
     "O = -O2\nO += config-options\nprintf '<%s>' $O\necho\nS = one\nS += two\necho $S",

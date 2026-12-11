@@ -125,6 +125,8 @@ BUILTINS = (
     "uppercase",
     "lowercase",
     "timestamp",
+    "calc",
+    "format",
     "if",
 )
 

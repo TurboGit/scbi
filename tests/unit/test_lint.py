@@ -113,6 +113,7 @@ config-options:
     - BT = get-build-type CMAKE Release
     - -DA=$(if $BT == Debug then ON else OFF)
     - -DB=$(uppercase $VARIANT)
+    - -DC=$(format %04d $(calc 7 * 2))
 env:
   - L = lowercase $VARIANT
   - set-var LIBNAME lib$L

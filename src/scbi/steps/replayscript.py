@@ -655,6 +655,14 @@ class _Translator:
         if name in ("uppercase", "lowercase"):
             tr = "'[:lower:]' '[:upper:]'" if name == "uppercase" else "'[:upper:]' '[:lower:]'"
             return f'"$(echo {self.words_of(rest)} | tr {tr})"'
+        if name == "calc":
+            #  Bash arithmetic, the words not globbed (*), the leading zeros
+            #  of the numbers removed (decimal, not octal)
+            return ('"$(set -f; _e="$(echo ' + self.words_of(rest) + ')"; '
+                    "_e=$(printf %s \"$_e\" | sed -E 's/(^|[^0-9])0+([0-9])/\\1\\2/g'); "
+                    'echo $((_e)))"')
+        if name == "format":
+            return f'"$(printf {self.words_of(rest)})"'
         raise ScriptError(f"$({inner}): arguments only known when the hook runs")
 
     def static_function(self, name: str, inner: str):

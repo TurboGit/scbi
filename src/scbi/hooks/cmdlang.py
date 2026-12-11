@@ -72,7 +72,8 @@ from scbi.vercmp import check_versions
 FUNCTIONS = (
     "get-build-type", "config-options", "last-modified-directory", "is-enabled", "get-version",
     "output", "output-words", "first-line", "status", "basename", "dirname", "command-path",
-    "all-variants", "uppercase", "lowercase", "replace", "if", "all-modules", "hook-output",
+    "all-variants", "uppercase", "lowercase", "replace", "calc", "format", "if", "all-modules",
+    "hook-output",
     #  in the module-final-step of an environment file
     "env-actions", "module-ref", "module-name", "target-dir",
 )
@@ -945,7 +946,8 @@ class Runner:
                 self.error(state, step.line, str(e))
                 return ""
             return values[0] if len(values) == 1 else values
-        args = self.expand_words(step.words[1:], state)
+        #  the arguments of calc are not globbed: * is an operator
+        args = self.expand_words(step.words[1:], state, glob=name not in _builtins.NO_GLOB)
         ctx = self.hook_ctx(state)
         if name in self.extra:
             return self.extra[name](args)
@@ -982,6 +984,13 @@ class Runner:
             except _builtins.BuiltinError as e:
                 self.error(state, step.line, str(e))
                 return ""
+        if name in ("calc", "format"):
+            #  an error stops the hook (a wrong number is not let through)
+            try:
+                return _builtins.call(ctx, name, args)
+            except _builtins.BuiltinError as e:
+                self.error(state, step.line, str(e))
+                raise _Fatal(1, f"{self.where}: line {step.line}: {e}") from None
         if name == "all-modules":
             self.modules_status = dict(self.all_modules())
             return list(self.modules_status)

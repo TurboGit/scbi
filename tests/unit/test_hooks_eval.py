@@ -152,6 +152,11 @@ def test_string_functions_and_if(tmp_path):
     assert expand("$(if (variant == mpi and cross) or variant == x then 1 else $(uppercase no))", c) == "NO"
     #  then/else inside quotes are not keywords
     assert expand('$(if variant == mpi then "if then else")', c) == "if then else"
+    #  integer arithmetic (* not globbed) and printf formats
+    (tmp_path / "f").write_text("")
+    assert expand("$(calc 3 * 4) x$(calc (1+2)*3)y $(format %04d $(calc 0007 + 1))", c) == "12 x9y 0008"
+    with pytest.raises(ExpandError, match="calc: 'a': integer expected"):
+        expand("$(calc a)", c)
 
 
 @pytest.mark.parametrize("text", ["$(if variant == x)", "$(if then a)", "$(if variant == then a else b else c)",
