@@ -203,6 +203,14 @@ Server = {repo}/
         system = "Windows" if re.search(r"mingw|windows|cygwin", target) else \
             "Darwin" if "darwin" in target else "Linux"
         roots = [str(self.prefix_dir())]
+        #  the directory of the target of the cross compiler, its headers and
+        #  libraries (pthread...): <prefix>/<target> of <prefix>/bin/<target>-gcc
+        #  (e.g. /usr/x86_64-w64-mingw32ucrt of the Debian compilers)
+        gcc = shutil.which(f"{target}-gcc")
+        if gcc:
+            cdir = os.path.join(os.path.dirname(os.path.dirname(gcc)), target)
+            if os.path.isdir(cdir):
+                roots.append(cdir)
         for var in ("SCBI_BDIR", "SCBI_PREFIX"):
             path = self.d.get(var)
             if path and not any(path == r or path.startswith(r + "/") for r in roots[1:]):

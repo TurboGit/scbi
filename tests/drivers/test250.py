@@ -156,6 +156,20 @@ set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 
 ''')
+    # a cross compiler in PATH: the directory of its target (its headers
+    # and libraries) is a root too
+    t.sh('''mkdir -p cc/bin cc/x86_64-w64-mingw32
+printf '#!/bin/sh\\n' > cc/bin/x86_64-w64-mingw32-gcc
+chmod +x cc/bin/x86_64-w64-mingw32-gcc
+OLDPATH=$PATH
+export PATH=$PWD/cc/bin:$PATH''')
+    t.runs(f'./scbi {T} --plan=y250 sysroot yapp')
+    t.runs('grep "CMAKE_FIND_ROOT_PATH " .root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake')
+    t.clean_diff('''\
+set(CMAKE_FIND_ROOT_PATH <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64 <pwd>/cc/x86_64-w64-mingw32 <pwd>/.root/builds)
+''')
+    t.sh('export PATH=$OLDPATH')
+
     # a second time: the files already fixed are kept
     t.runs(f'./scbi {T} --plan=y250 sysroot yapp')
     t.runs('cat .root/builds/sysroot/x86_64-w64-mingw32/xw64/lib/pkgconfig/zlib.pc')
