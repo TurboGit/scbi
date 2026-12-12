@@ -50,10 +50,9 @@ def _select(items, ctx: HookContext) -> list:
             try:
                 ok = expr.evaluate(it.cond, guard)
             except Exception:  # noqa: BLE001 - not known here (dir(), a failing function...)
-                out.append(Guarded(it.cond, tuple(_select(it.items, ctx))))
+                out.append(Guarded(it.cond, tuple(_select(it.items, ctx)), tuple(_select(it.orelse, ctx))))
                 continue
-            if ok:
-                out += _select(it.items, ctx)
+            out += _select(it.items if ok else it.orelse, ctx)
             continue
         if isinstance(it, LocalAssign):
             try:

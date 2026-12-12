@@ -90,6 +90,16 @@ def test_env_md5(tmp_path):
     assert hashes(tmp_path, MOD + "  - if variant == other: set-var MOD_X 1\n") == ref
 
 
+def test_resolved_md5_else(tmp_path):
+    ref = hashes(tmp_path, MOD + "config-options: [--a]\n")
+    #  the branch selected only counts
+    assert hashes(tmp_path, MOD + "config-options:\n  - if variant == default: --a\n    else: --b\n") == ref
+    assert hashes(tmp_path, MOD + "config-options:\n  - if variant == other: --b\n    else: --a\n") == ref
+    assert hashes(tmp_path, MOD + "config-options:\n  - if variant == other: --b\n"
+                  "    elif cross: --c\n    else: --a\n") == ref
+    assert hashes(tmp_path, MOD + "config-options:\n  - if variant == other: --a\n    else: --b\n")[0] != ref[0]
+
+
 def test_resolved_md5_order(tmp_path):
     #  the order of the keys of the file has no meaning: hooks, vars,
     #  functions and qualifiers in another order give the same build id

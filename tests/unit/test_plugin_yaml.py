@@ -79,6 +79,10 @@ def test_load_yaml(tmp_path):
         ("config: {common: x}\n", "only allowed for cumulative"),
         ("depends: [{if version(: x}]\n", "condition"),
         ("vcs: {proxy: default, url: x}\n", "missing fields"),
+        ("depends: [{if cross: a, else: b, elif x: c}]\n", "'else' must be last"),
+        ("depends: [{if cross: a, other: b}]\n", "unexpected key 'other'"),
+        ("depends: [{else: b, if cross: a}]\n", "unexpected mapping"),
+        ("depends: [{if cross: a, elif version(: c}]\n", "condition"),
     ],
 )
 def test_format_errors(tmp_path, text, message):
@@ -86,6 +90,52 @@ def test_format_errors(tmp_path, text, message):
     p.write_text(text)
     with pytest.raises(yamlfmt.FormatError, match=message):
         yamlfmt.load(p)
+
+
+GUARDS = """\
+plugin: p
+depends:
+  - if cross: c-a
+    else: c-b
+config-options:
+  - --prefix=$PREFIX
+  - if target =~ ^x86_64: --disable-lib32
+    elif target =~ ^i686: --disable-lib64
+    else:
+      - --x
+      - if not cross: --y
+        else: --z
+env:
+  - if cross:
+      - set-var OS Windows_NT
+      - set-var A 1
+"""
+
+
+def test_guarded_elif_else(tmp_path):
+    p = tmp_path / "p.yaml"
+    p.write_text(GUARDS)
+    d = yamlfmt.load(p)
+    assert d.hooks[HookKey("depends")] == Values((Guarded("cross", ("c-a",), ("c-b",)),))
+    assert d.hooks[HookKey("config-options")] == Values((
+        "--prefix=$PREFIX",
+        Guarded("target =~ ^x86_64", ("--disable-lib32",), (
+            Guarded("target =~ ^i686", ("--disable-lib64",), (
+                "--x", Guarded("not cross", ("--y",), ("--z",)))),)),
+    ))
+    assert d.hooks[HookKey("env")] == EnvOps((
+        Guarded("cross", (EnvOp("set-var", ("OS", "Windows_NT")), EnvOp("set-var", ("A", "1")))),
+    ))
+    #  written back as read
+    out = yamlfmt.to_data(d)
+    assert out["config-options"][1] == {
+        "if target =~ ^x86_64": "--disable-lib32",
+        "elif target =~ ^i686": "--disable-lib64",
+        "else": ["--x", {"if not cross": "--y", "else": "--z"}],
+    }
+    assert out["depends"] == [{"if cross": "c-a", "else": "c-b"}]
+    assert out["env"] == [{"if cross": ["set-var OS Windows_NT", "set-var A 1"]}]
+    assert yamlfmt.from_data("p", out) == d
 
 
 def test_scalars_are_strings(tmp_path):

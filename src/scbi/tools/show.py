@@ -323,7 +323,7 @@ def definition_depends_hooks(module: str, path: Path, found: list[str], cache: d
     plug-in."""
     from scbi.modref import strip_host
     from scbi.plugin import formats
-    from scbi.plugin.model import PLAIN, Guarded, Values
+    from scbi.plugin.model import PLAIN, Guarded, Values, guarded_branches
 
     pdef = cache.get(path) if cache is not None else None
     if pdef is None:
@@ -338,7 +338,7 @@ def definition_depends_hooks(module: str, path: Path, found: list[str], cache: d
         out: list[str] = []
         for it in items:
             if isinstance(it, Guarded):
-                out += values(it.items)
+                out += values(guarded_branches(it))
             elif isinstance(it, str):
                 out.append(it)
         return out

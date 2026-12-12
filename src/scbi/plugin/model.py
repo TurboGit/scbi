@@ -29,10 +29,19 @@ PLAIN = ""
 
 @dataclass(frozen=True)
 class Guarded:
-    """Items applied only when ``cond`` (scbi.plugin.expr syntax) is true."""
+    """Items applied only when ``cond`` (scbi.plugin.expr syntax) is true,
+    ``orelse`` when it is false (an ``elif`` is an ``orelse`` of a single
+    Guarded)."""
 
     cond: str
     items: tuple
+    orelse: tuple = ()
+
+
+def guarded_branches(it: Guarded) -> tuple:
+    """The items of all the branches of a guarded item (for the walkers
+    which do not evaluate the conditions)."""
+    return it.items + it.orelse
 
 
 @dataclass(frozen=True)

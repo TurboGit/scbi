@@ -43,6 +43,8 @@ def test_plugins_valid(validator):
     {"depends": ["a", {"cross": "b"}]},               # a mapping item: guarded only
     {"functions": {"f": {"params": ["A"]}}},          # run is mandatory
     {"with-variants": {"native": {"package": ["x"]}}},
+    {"depends": [{"else": "b"}]},                     # no if
+    {"depends": [{"if cross": "a", "other": "b"}]},
 ])
 def test_invalid(validator, data):
     assert list(validator.iter_errors(data))
@@ -63,3 +65,8 @@ def test_archive_sha256(validator):
     for items in ([f"{sha}  gmp-6.3.0.tar.xz"], [f"{sha.upper()} *gmp-6.3.0.tar.xz"],
                   [{"if version(c-gmp) > 6": f"{sha}  gmp-6.3.0.tar.xz"}], ["$SUM  gmp-$V.tar.xz"]):
         assert list(validator.iter_errors({"archive-sha256": items})) == [], items
+
+
+def test_guarded_elif_else(validator):
+    items = [{"if cross": "a", "elif target =~ mingw": ["b", "c"], "else": "d"}]
+    assert list(validator.iter_errors({"depends": items})) == []

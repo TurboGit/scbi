@@ -84,8 +84,7 @@ def _select(items, ctx: HookContext):
     guard = GuardContext(ctx)
     for it in items:
         if isinstance(it, Guarded):
-            if expr.evaluate(it.cond, guard):
-                yield from _select(it.items, ctx)
+            yield from _select(it.items if expr.evaluate(it.cond, guard) else it.orelse, ctx)
         else:
             yield it
 

@@ -21,7 +21,7 @@ import yaml
 
 from scbi.modref import cli_prefix, strip_host
 from scbi.plugin import catalog, yamlfmt
-from scbi.plugin.model import Commands, EnvOp, EnvOps, Guarded, LocalAssign, SourceEntry, Values
+from scbi.plugin.model import Commands, EnvOp, EnvOps, Guarded, LocalAssign, SourceEntry, Values, guarded_branches
 
 ERROR = "error"
 WARNING = "warning"
@@ -259,7 +259,7 @@ class Linter:
         def entries(items):
             for it in items:
                 if isinstance(it, Guarded):
-                    yield from entries(it.items)
+                    yield from entries(guarded_branches(it))
                 elif isinstance(it, SourceEntry):
                     yield it
 
@@ -627,7 +627,7 @@ def env_vars(name: str, data: dict, keys) -> set[str]:
     def walk(items) -> None:
         for it in items:
             if isinstance(it, Guarded):
-                walk(it.items)
+                walk(guarded_branches(it))
             elif isinstance(it, EnvOp) and it.args and it.verb not in ("import", "make-dir"):
                 nm = _NAME.match(it.args[0])
                 if nm:
@@ -667,7 +667,7 @@ def _related(name: str, data: dict) -> tuple[list[str], list[str]]:
     def walk(items) -> None:
         for it in items:
             if isinstance(it, Guarded):
-                walk(it.items)
+                walk(guarded_branches(it))
             elif isinstance(it, str):
                 for w in it.split():
                     if "$" not in w and not w.startswith("os@-"):
@@ -753,7 +753,7 @@ def _texts(items) -> list[str]:
     out: list[str] = []
     for it in items:
         if isinstance(it, Guarded):
-            out += _texts(it.items)
+            out += _texts(guarded_branches(it))
         elif isinstance(it, EnvOp):
             out += [a for a in it.args if it.verb != "import"] or []
             if it.verb == "import" and it.args:
@@ -771,7 +771,7 @@ def _locals(items) -> list[LocalAssign]:
     out: list[LocalAssign] = []
     for it in items:
         if isinstance(it, Guarded):
-            out += _locals(it.items)
+            out += _locals(guarded_branches(it))
         elif isinstance(it, LocalAssign):
             out.append(it)
     return out

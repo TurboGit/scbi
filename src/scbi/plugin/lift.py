@@ -31,6 +31,7 @@ from scbi.plugin.model import (
     PluginDef,
     Values,
     WithVariant,
+    guarded_branches,
     unknown_builtins,
 )
 from scbi.plugin.registry import parse_inherit_args
@@ -450,7 +451,7 @@ def _words(text: str) -> list[str]:
 def _check_builtins(items) -> None:
     for it in items:
         if isinstance(it, Guarded):
-            _check_builtins(it.items)
+            _check_builtins(guarded_branches(it))
             continue
         text = " ".join(it.args) if isinstance(it, EnvOp) and it.verb != "import" else (
             it if isinstance(it, str) else "")

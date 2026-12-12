@@ -49,13 +49,14 @@ class DefinitionError(Exception):
     """An invalid plug-in definition (message without location)."""
 
 
-def guarded(cond: str, items: Iterable, convert: Callable) -> Guarded:
-    """Items applied only when the condition ``cond`` is true."""
+def guarded(cond: str, items: Iterable, convert: Callable, orelse: Iterable = ()) -> Guarded:
+    """Items applied only when the condition ``cond`` is true, the items
+    ``orelse`` when it is false."""
     try:
         parse(cond)
     except ExprError as e:
         raise DefinitionError(str(e)) from None
-    return Guarded(cond, tuple(convert(i) for i in items))
+    return Guarded(cond, tuple(convert(i) for i in items), tuple(convert(i) for i in orelse))
 
 
 def check_builtins(text: str) -> str:

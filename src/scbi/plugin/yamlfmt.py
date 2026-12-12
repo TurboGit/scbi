@@ -26,7 +26,8 @@ Bodies by hook kind:
              set-var, define-var, unset-var, export, make-dir, import).
 
 In value and env lists an item can be guarded: ``{"if <cond>": item}`` or
-``{"if <cond>": [items]}`` (see scbi.plugin.expr).
+``{"if <cond>": [items]}`` (see scbi.plugin.expr), followed by
+``elif <cond>`` keys and a last ``else`` key, each an item or a list.
 
 All scalars are read as strings (no YAML booleans or numbers). The driver
 only reads plug-ins; ``dump`` is used by the migration converter.
@@ -146,15 +147,41 @@ def _built(where: str, build, *args):
         raise _err(where, str(e)) from None
 
 
+def _is_guard(item) -> bool:
+    """A guarded item: a mapping whose first key is ``if <cond>``."""
+    return isinstance(item, dict) and bool(item) and str(next(iter(item))).startswith("if ")
+
+
 def _guarded(item: dict, where: str, convert) -> Guarded:
-    if len(item) != 1:
-        raise _err(where, f"a guarded item must have a single 'if <cond>' key: {item}")
-    (key, value), = item.items()
-    if not isinstance(key, str) or not key.startswith("if "):
+    """A guarded item: the keys ``if <cond>``, then ``elif <cond>`` keys,
+    then ``else``, each one an item or a list of items."""
+    if not _is_guard(item):
         raise _err(where, f"unexpected mapping in list: {item}")
-    cond = key[3:].strip()
-    _built(where, construct.guarded, cond, (), None)  # the condition first
-    return Guarded(cond, tuple(convert(i, where) for i in _as_list(value, where)))
+    branches: list[tuple[str | None, object]] = []  # (cond, value), None: else
+    for i, (key, value) in enumerate(item.items()):
+        key = str(key)
+        if i == 0:
+            cond: str | None = key[3:].strip()
+        elif key.startswith("elif "):
+            cond = key[5:].strip()
+        elif key.strip() == "else":
+            cond = None
+        else:
+            raise _err(where, f"unexpected key {key!r} in a guarded item"
+                       " (if <cond>, elif <cond>, else expected)")
+        if branches and branches[-1][0] is None:
+            raise _err(where, f"{key!r} after 'else' in a guarded item ('else' must be last)")
+        if cond is not None:
+            _built(where, construct.guarded, cond, (), None)  # the condition first
+        branches.append((cond, value))
+    orelse: tuple = ()
+    for cond, value in reversed(branches):
+        items = tuple(convert(i, where) for i in _as_list(value, where))
+        if cond is None:
+            orelse = items
+        else:
+            orelse = (Guarded(cond, items, orelse),)
+    return orelse[0]
 
 
 def _value_item(item, where: str):
@@ -170,7 +197,7 @@ def _value_item(item, where: str):
 def _source_item(item, where: str):
     """An entry of the source-tree hook (a mapping from/to/exclude) or a
     guarded list of entries."""
-    if isinstance(item, dict) and len(item) == 1 and str(next(iter(item))).startswith("if "):
+    if _is_guard(item):
         return _guarded(item, where, _source_item)
     if isinstance(item, dict):
         return _built(where, construct.source_entry, item)
@@ -223,7 +250,7 @@ def _is_qualifier_map(hook: str, value) -> bool:
     if construct.is_record(hook, value) or construct.is_source_entry(hook, value):
         return False
     #  a guarded single item is a list item, not a qualifier map
-    return not (len(value) == 1 and str(next(iter(value))).startswith("if "))
+    return not _is_guard(value)
 
 
 def _hooks(hook: str, value, where: str, cross: bool, out: dict) -> None:
@@ -333,12 +360,29 @@ def from_data(name: str, data: dict, where: str = "") -> PluginDef:
 # ------------------------------------------------------------------ dump
 
 
+def _dump_guarded(it: Guarded) -> dict:
+    """A guarded item: if, then elif for an orelse of a single Guarded,
+    else for any other orelse."""
+    def branch(items):
+        inner = _dump_items(items)
+        return inner[0] if len(inner) == 1 else inner
+
+    out: dict = {f"if {it.cond}": branch(it.items)}
+    while it.orelse:
+        if len(it.orelse) == 1 and isinstance(it.orelse[0], Guarded):
+            it = it.orelse[0]
+            out[f"elif {it.cond}"] = branch(it.items)
+        else:
+            out["else"] = branch(it.orelse)
+            break
+    return out
+
+
 def _dump_items(items) -> list:
     out = []
     for it in items:
         if isinstance(it, Guarded):
-            inner = _dump_items(it.items)
-            out.append({f"if {it.cond}": inner[0] if len(inner) == 1 else inner})
+            out.append(_dump_guarded(it))
         elif isinstance(it, EnvOp):
             out.append(" ".join((it.verb,) + it.args))
         elif isinstance(it, SourceEntry):

@@ -116,6 +116,22 @@ def test_values_and_env_actions(tmp_path):
     assert (tmp_path / "out" / "dir").is_dir()
 
 
+def test_values_elif_else(tmp_path):
+    def chain(ref):
+        c = ctx(tmp_path, params={"REF": ref})
+        vals = Values(("a", Guarded("ref =~ ^7", ("seven",), (
+            Guarded("ref =~ ^8", ("eight",), ("other", Guarded("ref == 9", ("nine",), ("not-nine",)))),))))
+        return eval_values(vals, c)
+
+    assert chain("7.1") == ["a", "seven"]
+    assert chain("8.0") == ["a", "eight"]
+    assert chain("9") == ["a", "other", "nine"]
+    assert chain("10") == ["a", "other", "not-nine"]
+    c = ctx(tmp_path, env=Environment(ShellVars({"SCBI_BDIR": str(tmp_path)}, set())))
+    apply_env(EnvOps((Guarded("cross", (EnvOp("set-var", ("C", "1")),), (EnvOp("set-var", ("C", "0")),)),)), c)
+    assert c.env.get("C") == "0"
+
+
 def test_env_make_dir_sandbox(tmp_path):
     from scbi.hooks.evaluate import EvalError
     from scbi.plugin.model import EnvOp

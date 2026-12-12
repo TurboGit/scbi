@@ -4,7 +4,8 @@ hover, structure checks.
 
 Generated from the catalog of the hooks (scbi.plugin.catalog) and the
 records (scbi.plugin.construct). It is permissive (the bodies are
-strings, the guarded items any mapping with an ``if`` key): the checks
+strings, the guarded items any mapping with an ``if`` key and
+``elif``/``else`` keys): the checks
 of the content are those of ``scbi lint``. Unknown keys are allowed too
 (``scbi lint`` reports them, with the closest hook name).
 """
@@ -17,12 +18,15 @@ SCHEMA_ID = "https://github.com/TurboGit/scbi/plugin.schema.json"
 
 _STRING_LIST = {"type": "array", "items": {"type": "string"}}
 
-#  an item guarded by a condition: {"if <condition>": item | [items]}
+#  an item guarded by a condition: {"if <condition>": item | [items]},
+#  then "elif <condition>" keys and an "else" key (their order is checked
+#  by scbi lint)
 _GUARDED = {
     "type": "object",
     "minProperties": 1,
-    "maxProperties": 1,
-    "propertyNames": {"pattern": "^if "},
+    "propertyNames": {"pattern": "^(if|elif) |^else$"},
+    #  an "if" key
+    "not": {"propertyNames": {"not": {"pattern": "^if "}}},
 }
 
 
