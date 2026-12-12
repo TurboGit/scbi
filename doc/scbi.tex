@@ -828,7 +828,7 @@ The following options are supported:
 
 	\label{force-prefix}\index{force prefix}To rebuild some modules only, give them on the command line with the \code{force@} prefix: \code{scbi \ddash{}deps force@c-gmp c-mpfr} rebuilds \code{c-gmp} (all its variants handled, or the one given: \code{force@c-gmp/shared}), \code{c-mpfr} is built only when it is not up to date. The module is rebuilt also when it is reached as a dependency of another module of the command line. A module rebuilt keeps its build id when nothing changed: the modules depending on it are not rebuilt. As with \ddash{}force, a \code{force@} module is not looked up in the binary stores.
 
-	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies, and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}, \code{tests-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits (or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
+	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies, and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}, \code{tests-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item or a branch (\code{elif}, \code{else}) not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits (or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
 
 	\item[-p | \ddash{}purge{[:only]}] Removes the build directory of the module, then builds it unless \code{only} is given. With \ddash{}deps all the modules handled (the dependencies too) are purged.
 
@@ -1405,6 +1405,36 @@ patches:
   - if version(lib2) > 1.9: [a.diff, b.diff]
 build-env:
   - if target =~ mingw32: set-var OS Windows_NT
+\end{lstlisting}
+
+Several items under the same condition are given as an indented list,
+rather than repeating the condition on each item:
+
+\begin{lstlisting}[language=yaml]
+config-options:
+  - if target =~ mingw32:
+      - --host=$TARGET
+      - --disable-shared
+      - --enable-static
+\end{lstlisting}
+
+\index{elif (in lists)}\index{else (in lists)}
+The same mapping may hold, after the \code{if <condition>} key, keys
+\code{elif <condition>} and a last key \code{else}, each with an item
+or a list of items: the items of the first branch whose condition is
+true are used, those of \code{else} when none is (nothing without
+\code{else}). The items of the branches may be guarded too:
+
+\begin{lstlisting}[language=yaml]
+config-options:
+  - if target =~ ^x86_64: --disable-lib32
+    elif target =~ ^i686: --disable-lib64
+    else:
+      - --disable-lib32
+      - if not cross: --enable-native
+build-env:
+  - if cross: set-var OS Windows_NT
+    else: set-var OS Linux
 \end{lstlisting}
 
 A condition compares two operands with \code{==}, \code{!=},
@@ -3368,7 +3398,7 @@ The following options are supported:
 
 	\item[\ddash{}rdepends:{[}direct|full|plugins{]}] Lists the modules depending on the given modules (the reverse dependencies): only the ones depending directly on them (\code{direct}, the default) or all of them, through other modules (\code{full}). The modules are looked for in the dependency graph of the build plan: its modules and their dependencies, with the variant and version of the plan (without a build plan, the plug-ins of the plug-ins directory with their default reference, the ones failing to be walked being ignored). The modules are listed as with \ddash{}depends (with their version, unless \ddash{}no-version), followed by the kinds of their dependencies in parentheses: \code{build} (\code{build-depends}), \code{test} (\code{tests-depends}), \code{modules} (the modules of a meta-module), none for \code{depends}, e.g. \code{c-foo:1.2 (build, test)}. The \code{tests-depends} are not transitive: \code{full} does not go through them. A variant or a version given on the command line restricts the modules looked for (\code{scbi show \ddash{}rdepends c-swig/mingw}) and does not change the build plan; without them all the variants and versions of the module in the graph are looked for. \code{host@<module>} looks for the build for the host of a cross build only. The name of an OS package (or an \code{os@-} alias) lists the modules depending on it.
 
-	With \code{plugins} (combined with \code{full} by giving \ddash{}rdepends:plugins \ddash{}rdepends:full) the plug-ins are searched instead of the build plan: the plug-ins whose \code{depends}, \code{build-depends}, \code{tests-depends} or \code{modules} hook (of any variant, guarded or not) lists the module, the variants of the hook displayed in brackets and the kind of dependency in parentheses. No plan and no version are involved: all the variants, cross hooks and guarded values count, so with \code{full} the list is usually much larger than the modules really depending on the module.
+	With \code{plugins} (combined with \code{full} by giving \ddash{}rdepends:plugins \ddash{}rdepends:full) the plug-ins are searched instead of the build plan: the plug-ins whose \code{depends}, \code{build-depends}, \code{tests-depends} or \code{modules} hook (of any variant, guarded or not, in any branch of a guard) lists the module, the variants of the hook displayed in brackets and the kind of dependency in parentheses. No plan and no version are involved: all the variants, cross hooks and guarded values count, so with \code{full} the list is usually much larger than the modules really depending on the module.
 
 	\item[\ddash{}externals:{[}only{]}] Lists the external and module dependencies recursively; with \code{only}, the external ones only.
 
