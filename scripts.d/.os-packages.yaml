@@ -675,6 +675,7 @@ packages:
   os@-pyqt-sip:
     dpkg: python3-pyqt5.sip
     rpm: python3-pyqt5-sip
+    mgw: mingw-w64-ucrt-x86_64-pyqt5-sip
   os@-pyqt5-dev:
     dpkg: pyqt5-dev
     rpm: python3-qt5-devel
@@ -783,6 +784,10 @@ packages:
     dpkg: python3-pyperclip
     rpm: python3-pyperclip
     mgw: mingw-w64-ucrt-x86_64-python-pyperclip
+  os@-python3-pyqt5:
+    dpkg: python3-pyqt5
+    rpm: python3-qt5
+    mgw: mingw-w64-ucrt-x86_64-python-pyqt5
   os@-python3-pyproj:
     dpkg: python3-pyproj
     rpm: python3-pyproj
