@@ -31,7 +31,7 @@ config-options:
   #  target, this also avoids dlltool temporary files clashes between the
   #  lib32 and lib64 libraries built in parallel (same --temp-prefix)
   - if target =~ ^x86_64: --disable-lib32
-  - if target =~ ^i686: --disable-lib64
+    elif target =~ ^i686: --disable-lib64
 
 config: ../src/mingw-w64-crt/configure $(config-options)
 
