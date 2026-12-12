@@ -44,6 +44,8 @@ def scripted(r: replay.Replay, inline: bool = False) -> tuple[int, str]:
     #  standard output and status (the error messages differ)
     proc = subprocess.run([_BASH, "-c", script(r, inline=inline)], capture_output=True, text=True, cwd="/",
                           env=_BASH_ENV)
+    #  shown with a failure (pytest captures it)
+    sys.stderr.write(proc.stderr)
     return proc.returncode, proc.stdout
 
 
