@@ -62,7 +62,7 @@ def _fstring_issues(text: str, tree) -> list[int]:
     return lines
 
 
-@pytest.mark.parametrize("path", SOURCES, ids=lambda p: str(p.relative_to(REPO_ROOT / "src")))
+@pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.relative_to(REPO_ROOT / "src").as_posix())
 def test_python39_compatible(path):
     text = path.read_text()
     ast.parse(text, filename=str(path), feature_version=(3, 9))  # match, except*...

@@ -11,6 +11,11 @@ import pytest
 from scbi import coreutils
 
 
+def _readlink(path) -> str:
+    """The target of a link with / separators (Windows: \\)."""
+    return os.readlink(path).replace(os.sep, "/")
+
+
 def _tree(root, *paths):
     for p in paths:
         path = root / p
@@ -44,7 +49,7 @@ def test_mv_symlink_not_followed(tmp_path):
     _tree(tmp_path, "vcs/f")
     os.symlink("vcs", tmp_path / "src")
     assert coreutils.mv(["src"], "rep", str(tmp_path)) == (0, "")
-    assert os.readlink(tmp_path / "rep") == "vcs" and (tmp_path / "vcs/f").is_file()
+    assert _readlink(tmp_path / "rep") == "vcs" and (tmp_path / "vcs/f").is_file()
 
 
 def test_mv_not_a_directory(tmp_path):
@@ -62,7 +67,7 @@ def test_mv_non_empty_directory(tmp_path):
 
 def test_ln_s(tmp_path):
     assert coreutils.ln_s("../target", "lnk", str(tmp_path)) == (0, "")
-    assert os.readlink(tmp_path / "lnk") == "../target"
+    assert _readlink(tmp_path / "lnk") == "../target"
     assert coreutils.ln_s("x", "lnk", str(tmp_path)) == (
         1, "ln: failed to create symbolic link 'lnk': File exists\n")
 
@@ -70,7 +75,7 @@ def test_ln_s(tmp_path):
 def test_ln_s_into_directory(tmp_path):
     _tree(tmp_path, "d/")
     assert coreutils.ln_s("../a/vcs", "d", str(tmp_path)) == (0, "")
-    assert os.readlink(tmp_path / "d/vcs") == "../a/vcs"
+    assert _readlink(tmp_path / "d/vcs") == "../a/vcs"
 
 
 # ---------------------------------------------------------- rmdir, mkdir
@@ -112,7 +117,7 @@ def test_find_delete_old(tmp_path):
     logs = str(tmp_path / "logs")
     #  ctime cannot be set: the files are now, find runs 3 days later
     coreutils.find_delete_old(logs, "1", now=time.time() + 3 * 86400)
-    left = sorted(str(p.relative_to(tmp_path)) for p in (tmp_path / "logs").rglob("*"))
+    left = sorted(p.relative_to(tmp_path).as_posix() for p in (tmp_path / "logs").rglob("*"))
     #  m and e/f are emptied/empty but changed now (+3 days): removed; e is
     #  changed by the removal of f, as with find
     assert left == ["logs/k", "logs/k/keep", "logs/x.txt"]
@@ -132,7 +137,7 @@ def test_find_delete_old_as_find(tmp_path):
         subprocess.run(["find", str(tmp_path / "real"), *args], capture_output=True)
 
     def files(root):
-        return sorted(str(p.relative_to(root)) for p in root.rglob("*")) if root.exists() else None
+        return sorted(p.relative_to(root).as_posix() for p in root.rglob("*")) if root.exists() else None
 
     assert files(tmp_path / "py") == files(tmp_path / "real")
 

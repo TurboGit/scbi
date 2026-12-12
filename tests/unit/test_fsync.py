@@ -10,6 +10,11 @@ import pytest
 
 from scbi import fsync
 
+
+def _readlink(path) -> str:
+    """The target of a link with / separators (Windows: \\)."""
+    return os.readlink(path).replace(os.sep, "/")
+
 HAS_RSYNC = shutil.which("rsync") is not None
 
 
@@ -57,9 +62,9 @@ def _tree(root, src=None):
         for n in sorted(dirnames + filenames):
             p = os.path.join(dirpath, n)
             st = os.lstat(p)
-            rel = os.path.relpath(p, root)
+            rel = Path(os.path.relpath(p, root)).as_posix()
             if stat.S_ISLNK(st.st_mode):
-                out.append((rel, "l", os.readlink(p)))
+                out.append((rel, "l", _readlink(p)))
             elif stat.S_ISDIR(st.st_mode):
                 out.append((rel, "d", stat.S_IMODE(st.st_mode), st.st_mtime_ns))
             else:
@@ -67,7 +72,8 @@ def _tree(root, src=None):
                 if src is not None:
                     sp = os.path.join(src, rel)
                     shared = os.path.exists(sp) and os.lstat(sp).st_ino == st.st_ino
-                out.append((rel, "f", stat.S_IMODE(st.st_mode), st.st_mtime_ns, Path(p).read_text(), shared))
+                text = Path(p).read_text(encoding="utf-8")
+                out.append((rel, "f", stat.S_IMODE(st.st_mode), st.st_mtime_ns, text, shared))
     return sorted(out)
 
 

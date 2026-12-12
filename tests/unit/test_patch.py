@@ -385,7 +385,7 @@ def _tree(root: Path) -> list:
     for p in sorted(root.rglob("*")):
         if p.name.startswith(".") or p.name == "the.patch":
             continue
-        rel = str(p.relative_to(root))
+        rel = p.relative_to(root).as_posix()
         if p.is_dir():
             out.append((rel, "d"))
         else:

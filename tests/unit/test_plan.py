@@ -192,7 +192,7 @@ _BARRIER_RE = re.compile(r"^\s*\[\s*/?=\s+(.*)$")
 def plan_variants(path: Path) -> list[str]:
     """Plan variants to try: none, and each word used in barriers."""
     found = set()
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         m = _BARRIER_RE.match(line)
         if m:
             for group in m.group(1).split():

@@ -173,4 +173,8 @@ def test_windows_kind():
     assert windows_kind("CYGWIN_NT-10.0 host 3.4 Cygwin x86_64", "cygwin") == "cygwin"
     assert windows_kind("MINGW64_NT-10.0 host 3.4 Msys x86_64", "msys") == "msys"
     assert windows_kind("Windows host 10 10.0.19045 AMD64 Intel64", "win32") == "native"
+    #  the MSYS2 Python: no "Msys" in os.uname
+    assert windows_kind("MINGW64_NT-10.0-26100 host 3.6.12 2026-10-30 x86_64", "cygwin") == "msys"
+    assert windows_kind("MSYS_NT-10.0-26100 host 3.6.12 2026-10-30 x86_64", "msys") == "msys"
+    assert windows_kind("CYGWIN_NT-10.0 host 3.5 2024-01-01 x86_64", "cygwin") == "cygwin"
     assert windows_kind("Linux host 6.1 #1 SMP x86_64", "linux") == ""

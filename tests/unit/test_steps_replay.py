@@ -18,7 +18,7 @@ def test_replay_round_trip(tmp_path, capsys):
         functions={"helper": {"params": ["X"], "run": "echo helper $X", "line": 30}})
     path = str(tmp_path / "build.cmd")
     replay.write(path, r)
-    assert Path(path).read_text().split("\n")[0] == f"# scbi replay {path}"
+    assert Path(path).read_text(encoding="utf-8").split("\n")[0] == f"# scbi replay {path}"
     assert replay.load(path) == r
     assert replay.replay(path) == 0
     assert capsys.readouterr().out == "build /inst static debug\nhelper one\n-DA=1 -DB=2 3\n"

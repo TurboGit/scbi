@@ -28,7 +28,7 @@ def make_tree(root: str, files: int) -> None:
         d = os.path.join(root, f"d{i // 100:04d}")
         if i % 100 == 0:
             os.makedirs(d)
-        with open(os.path.join(d, f"f{i:06d}.txt"), "w") as f:
+        with open(os.path.join(d, f"f{i:06d}.txt"), "w", encoding="utf-8") as f:
             f.write(f"file {i}\n" * 20)
     big = os.path.join(root, "big")
     os.makedirs(big)
@@ -44,7 +44,7 @@ def touch_some(root: str, every: int) -> None:
         for name in filenames:
             n += 1
             if n % every == 0:
-                with open(os.path.join(dirpath, name), "a") as f:
+                with open(os.path.join(dirpath, name), "a", encoding="utf-8") as f:
                     f.write("changed\n")
 
 

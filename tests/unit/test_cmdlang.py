@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import stat
+import sys
 
 import pytest
 
@@ -11,6 +12,11 @@ from scbi.bashenv import ShellVars
 from scbi.env import Environment
 from scbi.hooks.cmdlang import CmdSyntaxError, Runner, State, parse, tokenize
 from scbi.hooks.context import HookContext
+
+
+def _readlink(path) -> str:
+    """The target of a link with / separators (Windows: \\)."""
+    return os.readlink(path).replace(os.sep, "/")
 
 
 def make(tmp_path, env=None, **kw):
@@ -328,7 +334,7 @@ copy d newdir
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["a.h", "b.h", "d", "one.h"]
     #  recursive, links kept as links, an existing directory is merged
     assert (tmp_path / "out" / "d" / "sub" / "f").read_text() == "f"
-    assert os.readlink(tmp_path / "out" / "d" / "lnk") == "sub/f"
+    assert _readlink(tmp_path / "out" / "d" / "lnk") == "sub/f"
     #  as cp -r: the first copy creates newdir, the second one copies into it
     assert (tmp_path / "newdir" / "sub" / "f").is_file() and (tmp_path / "newdir" / "d" / "sub" / "f").is_file()
     #  existing file replaced
@@ -346,7 +352,7 @@ def test_copy_only_in_the_sandbox(tmp_path):
     #  sources and destination in the sandbox: fine
     assert run(sandbox, "copy a.h b.h", env=env)[0] == 0 and (sandbox / "b.h").read_text() == "a"
     #  destination outside the sandbox (also through ..): error, nothing copied
-    for dest in (str(tmp_path / "outside.h"), "../escape.h"):
+    for dest in ((tmp_path / "outside.h").as_posix(), "../escape.h"):
         status, out, _ = run(sandbox, f"copy a.h {dest}", env=env)
         assert status == 1 and "not in the sandbox" in out and "nothing copied" in out
     assert not (tmp_path / "outside.h").exists() and not (tmp_path / "escape.h").exists()
@@ -395,7 +401,7 @@ sync-tree src/* flat
     assert (status, out) == (0, "")
     #  the contents of src/., the others deleted (not the excluded ones)
     assert sorted(p.name for p in (tmp_path / "install").iterdir()) == ["a.c", "keep.o", "lnk", "sub"]
-    assert os.readlink(tmp_path / "install" / "lnk") == "a.c"
+    assert _readlink(tmp_path / "install" / "lnk") == "a.c"
     #  without the trailing /: the directory itself
     assert (tmp_path / "copy" / "src" / "sub" / "f").read_text() == "f"
     #  several sources (a glob pattern)
@@ -463,7 +469,8 @@ edit-file 's/CFLAGS/LDFLAGS/' c.txt out.txt
     assert (tmp_path / "out.txt").read_text() == "LDFLAGS = -O3\ny\n"
     #  in place: a new file (its hard links not changed), the mode kept
     assert (tmp_path / "linked.txt").read_text() == "CFLAGS = -O2\nx\n"
-    assert stat.S_IMODE(os.stat(tmp_path / "c.txt").st_mode) == 0o640
+    #  no permission bits on Windows
+    assert sys.platform == "win32" or stat.S_IMODE(os.stat(tmp_path / "c.txt").st_mode) == 0o640
     #  nothing changed: the file not written again
     ino = os.stat(tmp_path / "c.txt").st_ino
     assert run(tmp_path, "edit-file s/nothere/x/ c.txt", env=sb)[0] == 0 and os.stat(tmp_path / "c.txt").st_ino == ino
@@ -639,7 +646,7 @@ def test_delete_only_in_the_sandbox(tmp_path):
     assert not (sandbox / "m" / "link").exists() and (outside / "keep" / "f").exists()
     (sandbox / "m" / "link").symlink_to(outside / "keep")
     #  outside the sandbox: refused, nothing deleted
-    for path in (str(outside / "keep"), "../../outside/keep", "link/f", "link/../keep", "..",
+    for path in ((outside / "keep").as_posix(), "../../outside/keep", "link/f", "link/../keep", "..",
                  str(sandbox), f"{sandbox}/m/..", "/"):
         status, out = go(f"delete-tree install {path}")
         assert status == 1 and "is not in the sandbox" in out and "nothing deleted" in out, path
@@ -677,7 +684,7 @@ def test_make_dir_only_in_the_sandbox(tmp_path):
     assert (prefix / "lib" / "x").is_dir()
     #  outside the sandbox (also through a link, ..): refused, nothing
     #  created, the hook stops
-    for path in (str(outside / "d"), "link/d", "../../outside/d", "../..", "/tmp/scbi-x"):
+    for path in ((outside / "d").as_posix(), "link/d", "../../outside/d", "../..", "/tmp/scbi-x"):
         status, out = go(f"make-dir new {path} || echo never\necho never")
         assert status == 1 and "is not in the sandbox" in out and "nothing created" in out, path
         assert "never" not in out and not (sandbox / "m" / "new").exists(), path
@@ -712,15 +719,15 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     #  a relative target is relative to the directory of the link, kept
     #  as written; an existing link is replaced (ln -sfn)
     assert go("link-dir t l\nlink-dir ../t d/l\nlink-dir $PREFIX pl") == (0, "")
-    assert os.readlink(sandbox / "m" / "l") == "t" and (sandbox / "m" / "l" / "f").is_file()
-    assert os.readlink(sandbox / "m" / "d" / "l") == "../t" and (sandbox / "m" / "d" / "l" / "sub").is_dir()
-    assert os.readlink(sandbox / "m" / "pl") == str(prefix)
-    assert go("link-dir t/sub l") == (0, "") and os.readlink(sandbox / "m" / "l") == "t/sub"
+    assert _readlink(sandbox / "m" / "l") == "t" and (sandbox / "m" / "l" / "f").is_file()
+    assert _readlink(sandbox / "m" / "d" / "l") == "../t" and (sandbox / "m" / "d" / "l" / "sub").is_dir()
+    assert _readlink(sandbox / "m" / "pl") == str(prefix)
+    assert go("link-dir t/sub l") == (0, "") and _readlink(sandbox / "m" / "l") == "t/sub"
     assert go("link-dir ../bdir/m/t $PREFIX/src") == (0, "") and (prefix / "src" / "f").is_file()
     #  the target or the link outside the sandbox (also through a link,
     #  ..): refused, nothing linked, the hook stops
-    for args in (f"{outside} x", "out x", "../../outside x", "/tmp x", "t out/x", "t ../../x", "t /tmp/scbi-x",
-                 "t ../..", f"t {sandbox}"):
+    for args in (f"{outside.as_posix()} x", "out x", "../../outside x", "/tmp x", "t out/x", "t ../../x",
+                 "t /tmp/scbi-x", "t ../..", f"t {sandbox.as_posix()}"):
         status, out = go(f"link-dir {args} || echo never\necho never")
         assert status == 1 and "nothing linked" in out and "never" not in out, args
     assert list(outside.iterdir()) == [] and not (sandbox / "m" / "x").exists()
@@ -740,24 +747,25 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     #  each target, a file or a directory, relative to DIR as written
     (sandbox / "m" / "into").mkdir()
     assert go(f"link-dir {sandbox}/m/t/* into/") == (0, "")
-    assert os.readlink(sandbox / "m" / "into" / "f") == f"{sandbox}/m/t/f" and (sandbox / "m" / "into" / "sub").is_dir()
+    assert _readlink(sandbox / "m" / "into" / "f") == f"{sandbox}/m/t/f" and (sandbox / "m" / "into" / "sub").is_dir()
     assert (
         go(f"link-dir {sandbox}/m/t/sub {prefix}/") == (0, "")
-        and os.readlink(prefix / "sub") == f"{sandbox}/m/t/sub"
+        and _readlink(prefix / "sub") == f"{sandbox}/m/t/sub"
     )
-    assert go("link-dir ../t/sub into/") == (0, "") and os.readlink(sandbox / "m" / "into" / "sub") == "../t/sub"
+    assert go("link-dir ../t/sub into/") == (0, "") and _readlink(sandbox / "m" / "into" / "sub") == "../t/sub"
     #  a file or directory in the way, a missing target: that one not
     #  linked, the others are, the hook goes on
     (sandbox / "m" / "d" / "f").write_text("x")
     status, out = go("link-dir ../t/sub ../nope ../t/f ../file d/ || echo failed")
     assert status == 0 and "'d/f' exists and is a file, '../t/f' not linked" in out and "failed" in out
-    assert "'../nope' (" in out and "does not exist" in out and os.readlink(sandbox / "m" / "d" / "sub") == "../t/sub"
-    assert os.readlink(sandbox / "m" / "d" / "file") == "../file" and (sandbox / "m" / "d" / "f").read_text() == "x"
+    assert "'../nope' (" in out and "does not exist" in out and _readlink(sandbox / "m" / "d" / "sub") == "../t/sub"
+    assert _readlink(sandbox / "m" / "d" / "file") == "../file" and (sandbox / "m" / "d" / "f").read_text() == "x"
     status, out = go("link-dir t . || echo failed")
     assert status == 0 and "'./t' exists and is a directory" in out and "failed" in out
     assert go("link-dir t nodir/ || echo failed")[1].count("is not a directory") == 1
     #  refused: all checked first, nothing linked, the hook stops
-    for args in (f"t {outside}/", f"{outside} .", "t/sub out/", "t/sub /tmp/", "t/.. .", f"t/sub {outside} into"):
+    for args in (f"t {outside.as_posix()}/", f"{outside.as_posix()} .", "t/sub out/", "t/sub /tmp/", "t/.. .",
+                 f"t/sub {outside.as_posix()} into"):
         status, out = go(f"link-dir {args} || echo never\necho never")
         assert status == 1 and "nothing linked" in out and "never" not in out, args
     assert list(outside.iterdir()) == [] and not os.path.lexists(sandbox / "m" / "into" / "t")
@@ -786,7 +794,7 @@ def test_read_from_the_module_sources(tmp_path):
 
     assert go("link-dir ../../src/.git ../src/.git\ncopy ../../src/f g\nsync-tree ../../src/. ../s\n"
               "edit-file s/1/2/ ../../src/f h") == (0, "")
-    assert os.readlink(sandbox / "m" / "tv" / "src" / ".git") == "../../src/.git"
+    assert _readlink(sandbox / "m" / "tv" / "src" / ".git") == "../../src/.git"
     assert (sandbox / "m" / "tv" / "build" / "g").read_text() == "a=1\n"
     assert (sandbox / "m" / "tv" / "s" / "f").is_file()
     assert (sandbox / "m" / "tv" / "build" / "h").read_text() == "a=2\n"
@@ -856,7 +864,7 @@ def test_link_dir_windows_fallbacks(tmp_path, monkeypatch):
 
     #  elsewhere: a symbolic link only
     assert sandbox.make_dir_link("t", real, str(tmp_path / "a"), platform="linux") == "symlink"
-    assert os.readlink(tmp_path / "a") == "t"
+    assert _readlink(tmp_path / "a") == "t"
     #  Windows: a symbolic link (backslashes), else a junction (absolute
     #  target), else a copy (links followed)
     (tmp_path / "t" / "lnk").symlink_to("sub")
@@ -1010,7 +1018,8 @@ def test_write_breaks_hard_links(tmp_path, text, expected):
     assert (tmp_path / "f").read_text() == expected
     assert src.read_text() == "orig\n"
     assert (tmp_path / "f").stat().st_nlink == 1
-    assert (tmp_path / "f").stat().st_mode & 0o777 == 0o640
+    #  no permission bits on Windows
+    assert sys.platform == "win32" or (tmp_path / "f").stat().st_mode & 0o777 == 0o640
 
 
 def test_append_assignment(tmp_path):
@@ -1069,7 +1078,7 @@ def test_move(tmp_path):
     assert run(sandbox, "move a2 b d/", env=env)[:2] == (0, "")
     assert sorted(p.name for p in (sandbox / "d").iterdir()) == ["a2", "b", "tree"]
     assert run(sandbox, "move lnk lnk2", env=env)[:2] == (0, "")
-    assert os.readlink(sandbox / "lnk2") == "tree"
+    assert _readlink(sandbox / "lnk2") == "tree"
     #  refusals: nothing moved, the hook stops
     (sandbox / "c").write_text("c")
     for text, msg in (("move c ../out", "is not in the sandbox"),
@@ -1098,7 +1107,7 @@ def test_make_link_windows(tmp_path, monkeypatch):
     (tmp_path / "file").write_text("x")
     #  elsewhere: a symbolic link, even dangling
     sandbox.make_link("nope", str(tmp_path / "l0"), platform="linux")
-    assert os.readlink(tmp_path / "l0") == "nope"
+    assert _readlink(tmp_path / "l0") == "nope"
 
     def symlink(target, link, target_is_directory=False):
         raise OSError(1314, "A required privilege is not held by the client")
@@ -1118,11 +1127,13 @@ def test_windows_command(tmp_path):
 
     bindir = tmp_path / "bin"
     bindir.mkdir()
+    #  Windows: shutil.which finds the programs with a PATHEXT suffix
+    exe = ".exe" if sys.platform == "win32" else ""
     for name in ("sh", "bash", "python"):
-        (bindir / name).write_text("")
-        (bindir / name).chmod(0o755)
+        (bindir / f"{name}{exe}").write_text("")
+        (bindir / f"{name}{exe}").chmod(0o755)
     path = str(bindir)
-    sh, bash, python = (str(bindir / n) for n in ("sh", "bash", "python"))
+    sh, bash, python = (str(shutil.which(n, path=path)) for n in ("sh", "bash", "python"))
     script = tmp_path / "configure"
     #  a #! line: its interpreter (env NAME, /bin/NAME, an argument kept)
     script.write_text("#!/bin/sh\r\necho\n")

@@ -99,7 +99,7 @@ def pytest_pyfunc_call(pyfuncitem):
     counts = os.environ.get("SCBI_TEST_COUNTS")
     if counts and isinstance(driver, Driver):
         #  the number of checks of each driver (to compare two runs)
-        with open(counts, "a") as f:
+        with open(counts, "a", encoding="utf-8") as f:
             f.write(f"{Path(driver.test_file).stem} {driver.checks}\n")
     if isinstance(driver, Driver) and driver.failures:
         raise pytest.fail.Exception(driver.report(), pytrace=False)
