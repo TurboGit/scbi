@@ -14,7 +14,11 @@ from scbi import coreutils
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
+    target = os.readlink(path)
+    if sys.platform != "win32":
+        return target
+    #  an absolute target is read back as \\?\D:\x
+    return target.removeprefix("\\\\?\\").replace("\\", "/")
 
 
 def _tree(root, *paths):

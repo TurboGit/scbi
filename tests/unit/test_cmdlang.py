@@ -16,7 +16,11 @@ from scbi.hooks.context import HookContext
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
+    target = os.readlink(path)
+    if sys.platform != "win32":
+        return target
+    #  an absolute target is read back as \\?\D:\x
+    return target.removeprefix("\\\\?\\").replace("\\", "/")
 
 
 def make(tmp_path, env=None, **kw):
@@ -104,7 +108,8 @@ printf '<%s>' $OPTS
 """
     _status, out, state = run(tmp_path, text, config_options=lambda: ["-DA=1", "-DB=2 3"])
     assert out == "Debug Release d1 x1 c.txt\n<-DA=1><-DB=2 3>"
-    assert state.vars["P"].endswith("/printf")
+    #  Windows: D:\x/printf.EXE
+    assert state.vars["P"].replace("\\", "/").lower().removesuffix(".exe").endswith("/printf")
     assert state.vars["V"] == "x1\nx2"
 
 
@@ -646,8 +651,9 @@ def test_delete_only_in_the_sandbox(tmp_path):
     assert not (sandbox / "m" / "link").exists() and (outside / "keep" / "f").exists()
     (sandbox / "m" / "link").symlink_to(outside / "keep")
     #  outside the sandbox: refused, nothing deleted
-    for path in ((outside / "keep").as_posix(), "../../outside/keep", "link/f", "link/../keep", "..",
-                 str(sandbox), f"{sandbox}/m/..", "/"):
+    #  link/../keep: m/keep on Windows (.. removed before the link is read)
+    for path in ((outside / "keep").as_posix(), "../../outside/keep", "link/f",
+                 *(["link/../keep"] if sys.platform != "win32" else []), "..", str(sandbox), f"{sandbox}/m/..", "/"):
         status, out = go(f"delete-tree install {path}")
         assert status == 1 and "is not in the sandbox" in out and "nothing deleted" in out, path
         assert (outside / "keep" / "f").exists() and (sandbox / "m" / "install").exists(), path
@@ -897,8 +903,10 @@ def test_delete_glob_skips_directories(tmp_path):
     assert [p.name for p in (sandbox / "d").iterdir()] == ["sub"]
     assert (sandbox / "d" / "sub" / "f").exists()
     #  a directory written as such (or from a variable) is still refused
-    for text in ("delete d/sub", "D = d/sub\ndelete $D", "delete 'd/*'"):
-        (sandbox / "d" / "*").mkdir(exist_ok=True)
+    #  Windows: no * in a file name
+    for text in ("delete d/sub", "D = d/sub\ndelete $D", *(["delete 'd/*'"] if sys.platform != "win32" else [])):
+        if sys.platform != "win32":
+            (sandbox / "d" / "*").mkdir(exist_ok=True)
         status, out, _ = run(sandbox, f"{text}\necho never", env=env)
         assert status == 1 and "is a directory (use delete-tree)" in out and "never" not in out, text
     #  a glob matching only directories: nothing deleted, no error
@@ -1168,3 +1176,29 @@ def test_drain_threads():
     assert proc.wait() == 0
     assert "".join(out).split() == [str(i) for i in range(2000)]
     assert "".join(err).splitlines() == [f"e {i}" for i in range(2000)]
+
+
+def test_windows_argv(tmp_path, monkeypatch):
+    """On Windows, a program by the path found in PATH (not searched again
+    by CreateProcess: System32 first), a script given to its interpreter."""
+    import types
+
+    from scbi import winexec
+
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "prog.exe").write_bytes(b"MZ\x90\x00")
+    (bindir / "sh.exe").write_bytes(b"MZ\x90\x00")
+    #  sh as shutil.which finds sh.exe on Windows (PATHEXT)
+    (bindir / "sh").write_bytes(b"MZ\x90\x00")
+    (bindir / "tool").write_text("#!/bin/sh\necho\n")
+    for name in ("prog.exe", "sh.exe"):
+        (bindir / name).chmod(0o755)
+    #  winexec as on Windows (not the rest: shutil.which keeps its rules)
+    monkeypatch.setattr(winexec, "sys", types.SimpleNamespace(platform="win32"))
+    path = str(bindir)
+    exe, sh, tool = (str(bindir / n) for n in ("prog.exe", "sh", "tool"))
+    assert winexec.windows_argv(["prog.exe", "a"], path, str(tmp_path)) == [exe, "a"]
+    #  a script without extension (found as bash does), run by sh
+    assert winexec.windows_argv(["tool", "a"], path, str(tmp_path)) == [sh, tool, "a"]
+    assert winexec.windows_argv(["nope", "a"], path, str(tmp_path)) == ["nope", "a"]

@@ -14,7 +14,11 @@ from scbi import fsync
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
+    target = os.readlink(path)
+    if sys.platform != "win32":
+        return target
+    #  an absolute target is read back as \\?\D:\x
+    return target.removeprefix("\\\\?\\").replace("\\", "/")
 
 #  Windows: rsync of MSYS2 cannot be compared (other paths, no permissions)
 HAS_RSYNC = shutil.which("rsync") is not None and sys.platform != "win32"
