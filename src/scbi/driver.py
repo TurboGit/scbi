@@ -36,7 +36,7 @@ from scbi.modref import parse_module_ref
 from scbi.plan import PlanError, PlanLoader, PlanState, load_ref
 from scbi.plugin import formats
 from scbi.textio import write_text
-from scbi.winexec import which
+from scbi.winexec import native_path, which
 
 #  Replaced by the installation (as in the Bash driver)
 SCBI_VERSION = "@VERSION@"
@@ -721,6 +721,8 @@ class Driver:
         log = logs.get(name)
         if log is None:
             return ""
+        #  Windows: the log of pacman in the MSYS2 tree
+        log = native_path(log)
         if os.access(log, os.R_OK):
             return hashlib.md5(Path(log).read_bytes()).hexdigest()
         return md5_echo(str(int(time.time())))

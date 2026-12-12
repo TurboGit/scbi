@@ -1180,7 +1180,8 @@ def _windows_path(env: dict[str, str]) -> list[str]:
     separated) converted for bash of MSYS2."""
     if sys.platform != "win32" or "PATH" not in env:
         return []
-    return ['PATH=$(cygpath -u -p "$PATH")']
+    #  cygpath by its path: PATH cannot be searched before
+    return ['PATH=$(/usr/bin/cygpath -u -p "$PATH")']
 
 
 def _exported(name: str) -> bool:

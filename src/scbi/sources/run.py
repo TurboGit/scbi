@@ -43,7 +43,16 @@ class Run:
         return False
 
     def run(self, *args: str) -> int:
-        """A command, its output (stdout and stderr) to the log."""
+        """A command, its output (stdout and stderr) to the log; ``ln -s
+        TARGET NAME`` without the tool (scbi.coreutils: on Windows, ln of
+        MSYS2 copies the directory)."""
+        if len(args) == 4 and args[:2] == ("ln", "-s"):
+            from scbi import coreutils
+
+            status, msgs = coreutils.ln_s(args[2], args[3], self.cwd)
+            self.log.write(msgs)
+            self.log.flush()
+            return status
         self.log.flush()
         try:
             return subprocess.run(list(args), cwd=self.cwd, env=self.env, stdin=subprocess.DEVNULL,
