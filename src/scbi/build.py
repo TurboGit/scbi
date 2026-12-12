@@ -1007,7 +1007,8 @@ class Builder:
 
             for hook in hooks:
                 for dmodule in self.get_all_depends(fmodule, fvariant, hook):
-                    if d.registry.plugin_file(dmodule) is None:
+                    #  a host@ module is a plug-in, not an OS package
+                    if d.registry.plugin_file(strip_host(dmodule)) is None:
                         #  os@-<name>:[v]: the version of the module in the plan
                         #  shown, not checked (as when building)
                         dep, shown = plan_version(dmodule, finfo[3])
