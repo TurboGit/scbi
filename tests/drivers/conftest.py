@@ -77,6 +77,21 @@ def t(request, tmp_path) -> Iterator[Driver]:
         raise pytest.fail.Exception(message, pytrace=False)
 
 
+#  The drivers building the C sources of the test repositories with the
+#  Linux conventions of the test plug-ins (lib*.so, LIBRARY_PATH and
+#  LD_LIBRARY_PATH lists separated by :, -l of a .so): skipped on Windows
+#  (MinGW gcc links neither a .so nor these lists)
+LINUX_C_BUILDS = frozenset((
+    "test004", "test005", "test006", "test007", "test008", "test010", "test012", "test014", "test024",
+    "test033", "test035", "test036", "test043", "test044", "test045", "test046", "test066", "test076",
+    "test083", "test089", "test091", "test098", "test113", "test117", "test118", "test119", "test120",
+    "test122", "test125", "test129", "test135", "test136", "test138", "test140", "test143", "test144",
+    "test147", "test148", "test153", "test154", "test155", "test156", "test157", "test158", "test159",
+    "test160", "test165", "test166", "test178", "test181", "test182", "test184", "test210", "test214",
+    "test216", "test217",
+))
+
+
 def pytest_configure(config):
     config.addinivalue_line(
         "markers", "requires(*tools): skip the driver if an external tool (hg, svn...) is not installed"
@@ -85,6 +100,8 @@ def pytest_configure(config):
 
 def pytest_collection_modifyitems(config, items):
     for item in items:
+        if sys.platform == "win32" and item.path.stem in LINUX_C_BUILDS:
+            item.add_marker(pytest.mark.skip(reason="Linux C build of the test plug-ins (.so, : lists)"))
         for marker in item.iter_markers(name="requires"):
             missing = [tool for tool in marker.args if shutil.which(tool) is None]
             if missing:

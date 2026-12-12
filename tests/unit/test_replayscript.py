@@ -2,7 +2,9 @@
 interpreter does (same output, files and status)."""
 
 import os
+import shutil
 import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -32,10 +34,15 @@ def interpreted(r: replay.Replay) -> tuple[int, str]:
     return status, "".join(out)
 
 
+#  Windows: bash of MSYS2 (from PATH), with the variables Windows needs
+_BASH = (shutil.which("bash") or "bash") if sys.platform == "win32" else "/bin/bash"
+_BASH_ENV = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ} if sys.platform == "win32" else {}
+
+
 def scripted(r: replay.Replay, inline: bool = False) -> tuple[int, str]:
     #  standard output and status (the error messages differ)
-    proc = subprocess.run(["/bin/bash", "-c", script(r, inline=inline)], capture_output=True, text=True, cwd="/",
-                          env={})
+    proc = subprocess.run([_BASH, "-c", script(r, inline=inline)], capture_output=True, text=True, cwd="/",
+                          env=_BASH_ENV)
     return proc.returncode, proc.stdout
 
 

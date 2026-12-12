@@ -98,7 +98,9 @@ def test_tar_as_gnu_tar(tmp_path):
         stored as a hard link by either)."""
         dest = tmp_path / f"x-{name}"
         dest.mkdir()
-        subprocess.run(["tar", "xf", str(tmp_path / name)], cwd=dest, check=True)
+        #  Windows: D:/x is not a remote archive (host:file)
+        subprocess.run(["tar", "xf", str(tmp_path / name), *(["--force-local"] if sys.platform == "win32" else [])],
+                       cwd=dest, check=True)
         return sorted((p.relative_to(dest).as_posix(), stat.S_IMODE(os.lstat(p).st_mode),
                        p.read_bytes() if p.is_file() else b"") for p in dest.rglob("*"))
 

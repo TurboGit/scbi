@@ -172,3 +172,18 @@ def test_grep_as_grep(pattern):
     real = subprocess.run(["grep", pattern], input=tags, capture_output=True, text=True,
                           env={"LANG": "C", "PATH": os.environ["PATH"]})
     assert coreutils.grep([pattern], tags) == (real.returncode, real.stdout, real.stderr)
+
+
+def test_ln_s_rm_ln_s(tmp_path):
+    """The vcs link of a module made again after its removal (each build):
+    on Windows a symbolic link, a junction or a copy, removed as such."""
+    from scbi import build
+
+    _tree(tmp_path, ".vcs/repo/f", "m/")
+    m = str(tmp_path / "m")
+    assert coreutils.ln_s("../.vcs/repo", "vcs", m) == (0, "")
+    assert (tmp_path / "m" / "vcs" / "f").is_file()
+    build._rm(os.path.join(m, "vcs"))
+    assert not os.path.lexists(os.path.join(m, "vcs")) and (tmp_path / ".vcs" / "repo" / "f").is_file()
+    assert coreutils.ln_s("../.vcs/repo", "vcs", m) == (0, "")
+    assert sorted(os.listdir(tmp_path / ".vcs" / "repo")) == ["f"]

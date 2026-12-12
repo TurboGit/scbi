@@ -54,11 +54,14 @@ SCRIPTS = [
 
 #  the sed of the system (Windows: of MSYS2, from the PATH)
 _PATH = os.environ.get("PATH", "") if sys.platform == "win32" else "/usr/bin:/bin"
+#  MSYS2 converts the arguments looking like paths (the script) given by
+#  a Windows program: not here
+_NO_CONV = {"MSYS2_ARG_CONV_EXCL": "*"} if sys.platform == "win32" else {}
 
 
 def _gnu(script: str, text: str) -> str:
     return subprocess.run(["sed", "-e", script], input=text, capture_output=True, text=True, check=True,
-                          env={"LANG": "C.UTF-8", "PATH": _PATH}).stdout
+                          env={"LANG": "C.UTF-8", "PATH": _PATH, **_NO_CONV}).stdout
 
 
 @pytest.mark.parametrize("script", SCRIPTS)

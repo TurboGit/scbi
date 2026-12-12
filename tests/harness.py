@@ -33,6 +33,7 @@ the end, with their line in the driver.
 from __future__ import annotations
 
 import difflib
+import functools
 import inspect
 import io
 import json
@@ -59,6 +60,38 @@ _WINDOWS_ENV = ("SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "PATHEXT", 
 def _posix(path) -> str:
     """A path given to the drivers: C:/x/y on Windows."""
     return Path(path).as_posix() if WINDOWS else str(path)
+
+
+def _cygpath(option: str, values: list[str]) -> list[str]:
+    """``cygpath OPTION VALUE...``: the values converted (unchanged when
+    cygpath fails)."""
+    if not values:
+        return []
+    proc = subprocess.run(["cygpath", option, *values], capture_output=True, text=True)
+    out = proc.stdout.split("\n")
+    return out[:len(values)] if proc.returncode == 0 and len(out) > len(values) else list(values)
+
+
+@functools.cache
+def _msys_path(path: str) -> str:
+    """The MSYS2 form of a Windows path (/tmp/x, /c/x)."""
+    return _cygpath("-u", [path])[0]
+
+
+def _windows_env(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
+    """The environment printed by bash (MSYS2) for a Windows Python: the
+    paths given to bash come back in the MSYS2 form (/tmp/x for D:/...):
+    a value bash did not change is the one given, a new or changed
+    absolute path is converted (as MSYS2 does for a Windows program)."""
+    wpaths = [k for k, v in old.items() if k in new and re.match(r"^[A-Za-z]:[\\/]", v)]
+    for k, msys in zip(wpaths, _cygpath("-u", [old[k] for k in wpaths])):
+        if new[k] == msys:
+            new[k] = old[k]
+    changed = [k for k, v in new.items() if old.get(k) != v and v.startswith("/") and k != "PATH"
+               and ":" not in v and not k.startswith("BASH_FUNC_")]
+    for k, win in zip(changed, _cygpath("-m", [new[k] for k in changed])):
+        new[k] = win
+    return new
 
 
 #  characters needing bash to expand a command line
@@ -302,7 +335,7 @@ class Driver:
                 name, sep, value = item.partition("=")
                 if sep and name not in ("TEST_OUTPUT", "PWD", "OLDPWD", "SHLVL", "_", "__status"):
                     env[name] = value
-            self.env = env
+            self.env = _windows_env(self.env, env) if WINDOWS else env
         return proc.returncode
 
     # -------------------------------------------------------- running
@@ -446,8 +479,7 @@ class Driver:
         home = self.env.get("HOME", "")
         pwd2 = self.cwd.replace(home, "~") if home else self.cwd
         #  Windows: the directory also as C:\x\y and /c/x/y
-        pwds = [self.cwd.replace("/", "\\"), "/" + self.cwd[0].lower() + self.cwd[2:]] \
-            if WINDOWS and self.cwd[1:3] == ":/" else []
+        pwds = [self.cwd.replace("/", "\\"), _msys_path(self.cwd)] if WINDOWS else []
         lines = []
         for ln in _split(self.output):
             ln = _TS.sub("xxxx/xx/xx xx:xx:xx :", ln)
