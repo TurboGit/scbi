@@ -160,7 +160,10 @@ class Walker:
 
         nextl = str(_int(level) + 1)
 
-        if module in self.rectree:
+        #  host@ in a cross build: the build for the host, a distinct build
+        #  (a module may need its own build for the host: a compiler, a
+        #  code generator), its dependencies not walked here
+        if module in self.rectree and not self.b.is_host_dep(modref):
             log = self.d.log
             log.elog(module, "recursive", "dependencies", "detected")
             tree = self.rectree
