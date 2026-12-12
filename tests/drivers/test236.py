@@ -5,13 +5,17 @@ def test(t):
     # printed after it, its first line repeated (continued)
 
     # qt -> qa, qb: qa goes live first; its config waits for the build of
-    # qb (holding the build slot), then its build waits for the slot
+    # qb (holding the build slot), then its build waits for the slot; its
+    # build waits for the end of qb (in the timeline), otherwise qa may end
+    # before qb (not live, its output deferred) and never go live again
     t.sh('''cat > scripts.d/qa.yaml <<'XEOF'
 plugin: qa
 config: |-
   sh $SCBI_PLUGINS/wait.sh $SCBI_BDIR/qb.building
   echo config qa
-build: echo build qa
+build: |-
+  sh $SCBI_PLUGINS/wait.sh $SCBI_BDIR/.logs/x86_64-linux-gnu-parallel.log ' qb +done$'
+  echo build qa
 XEOF
 cat > scripts.d/qb.yaml <<'XEOF'
 plugin: qb
@@ -29,7 +33,11 @@ XEOF
 cat > scripts.d/wait.sh <<'XEOF'
 n=0
 while [ $n -lt 100 ]; do
-  [ -e "$1" ] && exit 0
+  if [ -z "$2" ]; then
+    [ -e "$1" ] && exit 0
+  else
+    grep -Eq "$2" "$1" 2>/dev/null && exit 0
+  fi
   sleep 0.1
   n=$((n+1))
 done
