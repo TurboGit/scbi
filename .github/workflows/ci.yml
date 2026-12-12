@@ -8,9 +8,10 @@
 #   tests            pytest unit tests + regression drivers, one job per
 #                    Python version (3.9 to 3.14) - must pass
 #   tests-windows    the same on Windows, MSYS2 providing bash and the
-#                    tools: with the MSYS2 Python (flavor msys2) and with
-#                    a Windows Python (flavor native) - warns, does not
-#                    fail (continue-on-error) until it passes
+#                    tools: with the Python of MSYS2 UCRT64 (flavor
+#                    ucrt64) and with the Windows Python of python.org
+#                    (flavor native) - warns, does not fail
+#                    (continue-on-error) until it passes
 #   lint             ruff check - warns, does not fail
 #   static-analysis  ty check - warns, does not fail
 #
@@ -101,7 +102,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [msys2, native]
+        #  ucrt64: the Python of MSYS2 UCRT64 (mingw-w64-ucrt-x86_64-python);
+        #  native: the Windows Python of python.org; both sys.platform win32
+        flavor: [ucrt64, native]
 
     defaults:
       run:
@@ -116,50 +119,51 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Set up MSYS2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          update: true
-          #  the native flavor finds the Windows Python first in PATH
-          path-type: ${{ matrix.flavor == 'native' && 'inherit' || 'minimal' }}
-          install: >-
-            git subversion mercurial rsync make zip unzip patch diffutils
-            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
-            ${{ matrix.flavor == 'msys2' && 'python python-pip python-yaml' || '' }}
-
       - name: Set up the Windows Python
         if: matrix.flavor == 'native'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install the Python packages
+      - name: Install the Python packages (Windows Python)
         if: matrix.flavor == 'native'
         shell: pwsh
         run: python -m pip install pyyaml pytest pytest-xdist jsonschema
 
-      #  pure Python packages (jsonschema needs Rust here: test_schema
-      #  skipped)
-      - name: Install the Python packages (MSYS2)
-        if: matrix.flavor == 'msys2'
-        run: python -m pip install --break-system-packages pytest pytest-xdist
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git subversion mercurial rsync make zip unzip patch diffutils
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+          pacboy: >-
+            ${{ matrix.flavor == 'ucrt64' && 'python:p python-yaml:p python-pytest:p python-pytest-xdist:p python-jsonschema:p' || '' }}
 
-      - name: Show the setup
+      #  the Python of the flavor by its path: /usr/bin/python (the MSYS
+      #  Python, a dependency of mercurial) is also installed
+      - name: Select the Python
         run: |
+          if [[ ${{ matrix.flavor }} == native ]]; then
+            py=$(cygpath -u "$pythonLocation")/python.exe
+          else
+            py=$MINGW_PREFIX/bin/python.exe
+          fi
+          echo "PY=$py" >> "$(cygpath -u "$GITHUB_ENV")"
           uname -a
-          command -v python python3 bash sh gcc || true
-          python -c "import sys, platform; print(sys.platform, platform.uname())"
+          command -v bash sh gcc cygpath
+          "$py" -c "import sys, platform, yaml; print(sys.executable, sys.platform, platform.uname())"
 
       - name: Run the unit tests
         run: |
-          python -m pytest -q -p no:cacheprovider -n auto \
+          "$PY" -m pytest -q -p no:cacheprovider -n auto \
             --junitxml=tests/junit-unit-win-${{ matrix.flavor }}.xml tests/unit
 
       - name: Run the regression drivers
         if: always()
         run: |
-          python -m pytest -q -p no:cacheprovider -n auto \
+          "$PY" -m pytest -q -p no:cacheprovider -n auto \
             --junitxml=tests/junit-win-${{ matrix.flavor }}.xml tests/drivers
 
       - name: Upload the JUnit reports
