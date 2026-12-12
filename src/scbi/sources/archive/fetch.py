@@ -23,6 +23,7 @@ from typing import Protocol
 
 from scbi import coreutils
 from scbi.bashcompat import words
+from scbi.hooks import sandbox
 from scbi.sources.archive import extract, registry
 from scbi.sources.data import archive_data
 from scbi.sources.run import command_env
@@ -383,7 +384,10 @@ def _same_file(a: str, b: str) -> bool:
 
 def _rm_f(path: str) -> None:
     try:
-        if os.path.isdir(path) and not os.path.islink(path):
+        if sandbox.is_link(path):
+            sandbox.remove_link(path)
+            return
+        if os.path.isdir(path):
             return
         os.unlink(path)
     except OSError:
@@ -391,7 +395,10 @@ def _rm_f(path: str) -> None:
 
 
 def _rm_rf(path: str) -> None:
-    if os.path.islink(path) or os.path.isfile(path):
+    if sandbox.is_link(path):
+        #  a symbolic link or (Windows) a junction: not its target
+        sandbox.remove_link(path)
+    elif os.path.isfile(path):
         os.unlink(path)
     elif os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)

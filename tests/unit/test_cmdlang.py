@@ -1049,3 +1049,95 @@ def test_store_set_key(tmp_path):
     status, out, _ = run(tmp_path, "store-set-key 'A B' x", env=env)
     assert status == 1 and "not a key" in out
     assert sorted((plugins / ".store").read_text().splitlines()) == ["LICKEY 1234", "OTHER x"]
+
+
+def test_move(tmp_path):
+    sandbox = tmp_path / "bdir"
+    (sandbox / "d").mkdir(parents=True)
+    (sandbox / "a").write_text("a")
+    (sandbox / "b").write_text("b")
+    (sandbox / "tree" / "sub").mkdir(parents=True)
+    (sandbox / "tree" / "sub" / "f").write_text("f")
+    (sandbox / "lnk").symlink_to("tree")
+    env = {"SCBI_BDIR": str(sandbox)}
+    #  renamed; moved into a directory; several into a directory; a link
+    #  moved, not its target
+    assert run(sandbox, "move a a2", env=env)[:2] == (0, "")
+    assert (sandbox / "a2").read_text() == "a" and not (sandbox / "a").exists()
+    assert run(sandbox, "move tree d", env=env)[:2] == (0, "")
+    assert (sandbox / "d" / "tree" / "sub" / "f").read_text() == "f"
+    assert run(sandbox, "move a2 b d/", env=env)[:2] == (0, "")
+    assert sorted(p.name for p in (sandbox / "d").iterdir()) == ["a2", "b", "tree"]
+    assert run(sandbox, "move lnk lnk2", env=env)[:2] == (0, "")
+    assert os.readlink(sandbox / "lnk2") == "tree"
+    #  refusals: nothing moved, the hook stops
+    (sandbox / "c").write_text("c")
+    for text, msg in (("move c ../out", "is not in the sandbox"),
+                      ("move ../x c2", "is not in the sandbox"),
+                      ("move nope c2", "cannot stat 'nope'"),
+                      ("move c d/b c3", "is not a directory"),
+                      ("move d d/tree", "subdirectory of itself")):
+        status, out, _ = run(sandbox, f"{text}\necho never", env=env)
+        assert status == 1 and msg in out and "never" not in out, text
+        assert (sandbox / "c").exists()
+    #  errors: options, operands
+    for text, msg in (("move -f c d", "no option supported: -f"),
+                      ("move c", "SRC and DEST expected"),
+                      ("move", "missing operand")):
+        status, out, _ = run(sandbox, f"{text} || echo failed", env=env)
+        assert status == 0 and msg in out and "failed" in out, text
+    #  no sandbox
+    status, out, _ = run(sandbox, "move c c2")
+    assert status == 1 and "no sandbox" in out
+
+
+def test_make_link_windows(tmp_path, monkeypatch):
+    from scbi.hooks import sandbox
+
+    (tmp_path / "dir").mkdir()
+    (tmp_path / "file").write_text("x")
+    #  elsewhere: a symbolic link, even dangling
+    sandbox.make_link("nope", str(tmp_path / "l0"), platform="linux")
+    assert os.readlink(tmp_path / "l0") == "nope"
+
+    def symlink(target, link, target_is_directory=False):
+        raise OSError(1314, "A required privilege is not held by the client")
+
+    monkeypatch.setattr(os, "symlink", symlink)
+    monkeypatch.setattr(sandbox, "_junction", lambda target, link: os.mkdir(link))
+    #  Windows: a directory by make_dir_link, a file copied
+    assert sandbox.make_link("dir", str(tmp_path / "l1"), platform="win32") == "junction"
+    assert sandbox.make_link("file", str(tmp_path / "l2"), platform="win32") == "copy"
+    assert (tmp_path / "l2").read_text() == "x"
+    with pytest.raises(OSError):
+        sandbox.make_link("nope", str(tmp_path / "l3"), platform="win32")
+
+
+def test_windows_command(tmp_path):
+    from scbi.winexec import windows_command
+
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name in ("sh", "bash", "python"):
+        (bindir / name).write_text("")
+        (bindir / name).chmod(0o755)
+    path = str(bindir)
+    sh, bash, python = (str(bindir / n) for n in ("sh", "bash", "python"))
+    script = tmp_path / "configure"
+    #  a #! line: its interpreter (env NAME, /bin/NAME, an argument kept)
+    script.write_text("#!/bin/sh\r\necho\n")
+    assert windows_command(["./configure", "-x"], str(script), path) == ([sh, str(script), "-x"], sh)
+    script.write_text("#! /usr/bin/env bash -e\n")
+    assert windows_command(["c"], str(script), path)[0] == [bash, "-e", str(script)]
+    #  python3 not found: python
+    script.write_text("#!/usr/bin/env python3\n")
+    assert windows_command(["c"], str(script), path)[0] == [python, str(script)]
+    #  no #! line: sh
+    script.write_text("echo\n")
+    assert windows_command(["c"], str(script), path)[0] == [sh, str(script)]
+    #  a program, a batch file, an interpreter not found: unchanged
+    script.write_bytes(b"MZ\x90\x00")
+    assert windows_command(["c"], str(script), path) == (["c"], str(script))
+    assert windows_command(["npm"], "C:/n/npm.CMD", path) == (["npm"], "C:/n/npm.CMD")
+    script.write_text("#!/usr/bin/perl\n")
+    assert windows_command(["c"], str(script), path) == (["c"], str(script))

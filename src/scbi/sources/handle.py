@@ -17,6 +17,7 @@ import shutil
 import time
 
 from scbi.bashcompat import read_lines_escaped, words
+from scbi.hooks import sandbox
 from scbi.sources import buildid
 from scbi.sources.archive.fetch import STAMP, check_tool, get_archive, read_stamp, sha1_value, verify_sha256
 from scbi.sources.data import archive_data, archive_exists, display_ref, user_co_dir, vcs_data
@@ -378,14 +379,19 @@ def handle_sources(builder, formodule: str, modref: str) -> int:
 
 def _rm_f(path: str) -> None:
     try:
-        if not (os.path.isdir(path) and not os.path.islink(path)):
+        if sandbox.is_link(path):
+            sandbox.remove_link(path)
+        elif not os.path.isdir(path):
             os.unlink(path)
     except OSError:
         pass
 
 
 def _rm_rf(path: str) -> None:
-    if os.path.islink(path) or os.path.isfile(path):
+    if sandbox.is_link(path):
+        #  a symbolic link or (Windows) a junction: not its target
+        sandbox.remove_link(path)
+    elif os.path.isfile(path):
         os.unlink(path)
     elif os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)

@@ -165,3 +165,12 @@ setup-discriminants
 printf '%s\n' "$SCBI_OS_NAME" "$SCBI_OS_VERSION" "$SCBI_OS_CODENAME" "$SCBI_OS_MAJOR_VERSION" "$SCBI_OS_ID"
 echo "${!SCBI_OS_DISCRIMINANTS[@]}"
 """
+
+
+def test_windows_kind():
+    from scbi.discriminants import windows_kind
+
+    assert windows_kind("CYGWIN_NT-10.0 host 3.4 Cygwin x86_64", "cygwin") == "cygwin"
+    assert windows_kind("MINGW64_NT-10.0 host 3.4 Msys x86_64", "msys") == "msys"
+    assert windows_kind("Windows host 10 10.0.19045 AMD64 Intel64", "win32") == "native"
+    assert windows_kind("Linux host 6.1 #1 SMP x86_64", "linux") == ""

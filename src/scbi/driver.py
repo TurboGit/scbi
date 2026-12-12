@@ -28,7 +28,7 @@ from scbi import env as env_mod
 from scbi import envyaml
 from scbi.bashcompat import assoc_keys, read_fields, read_lines, words
 from scbi.bashenv import ShellVars
-from scbi.discriminants import forced_discriminants, probe_host, setup_discriminants
+from scbi.discriminants import forced_discriminants, probe_host, setup_discriminants, windows_kind
 from scbi.errors import Exit
 from scbi.ini import IniDB, expand_value
 from scbi.log import Logger
@@ -212,12 +212,14 @@ class Driver:
         #  the driver runs no sed, diff, rsync... (built-ins of the command
         #  language and Python): only gcc is required (the host)
         missing = []
-        uname = " ".join(os.uname())
-        if re.search("Cygwin", uname):
+        kind = windows_kind()
+        if kind == "cygwin":
             s("SCBI_IS_WINDOWS", "yes", export=True)
             s("SCBI_HOST", "x86_64-cygwin", export=True)
             s("SCBI_OS_MODULE", "windows")
-        elif re.search("Msys", uname):
+        elif kind in ("msys", "native"):
+            #  MSYS2 or a Windows Python (sys.platform win32, no os.uname):
+            #  the same MinGW host
             s("SCBI_IS_WINDOWS", "yes", export=True)
             s("SCBI_HOST", "x86_64-mingw64", export=True)
             s("SCBI_OS_MODULE", "windows")

@@ -13,6 +13,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import stat
+import sys
 import tarfile
 import time
 import zipfile
@@ -241,6 +242,7 @@ def extract_zip(path: str, dest: str) -> tuple[int, str]:
     try:
         with zipfile.ZipFile(path) as zf:
             dirs = []
+            links: list[tuple[str, str]] = []
             for info in zf.infolist():
                 name = _safe_name(info.filename)
                 if not name:
@@ -256,7 +258,13 @@ def extract_zip(path: str, dest: str) -> tuple[int, str]:
                 if os.path.lexists(target) and not os.path.isdir(target):
                     os.unlink(target)
                 if stat.S_ISLNK(mode):
-                    os.symlink(zf.read(info).decode("utf-8", "surrogateescape"), target)
+                    link = zf.read(info).decode("utf-8", "surrogateescape")
+                    if sys.platform == "win32":
+                        #  made at the end: a junction or a copy of its
+                        #  target, which must exist
+                        links.append((link, target))
+                    else:
+                        os.symlink(link, target)
                     continue
                 with zf.open(info) as src, open(target, "wb") as f:
                     while True:
@@ -267,6 +275,11 @@ def extract_zip(path: str, dest: str) -> tuple[int, str]:
                 if mode & 0o777:
                     os.chmod(target, mode & 0o777)
                 os.utime(target, (mtime, mtime))
+            if links:
+                from scbi.hooks.sandbox import make_link
+
+                for link, target in links:
+                    make_link(link, target)
             for target, mode, mtime in reversed(dirs):
                 if mode & 0o777:
                     os.chmod(target, mode & 0o777 | 0o700)

@@ -53,6 +53,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -67,6 +68,7 @@ from scbi.hooks.expand import ExpandError, _split_if, expand
 from scbi.plugin import expr
 from scbi.plugin.model import BUILTINS
 from scbi.vercmp import check_versions
+from scbi.winexec import windows_command
 
 #  Functions usable in an assignment (VAR = <function> args)
 FUNCTIONS = (
@@ -79,7 +81,7 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "format-line",
+            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "move", "format-line",
             "delete", "delete-tree", "store-set-key", "apply-var", "log")
 
 
@@ -88,6 +90,8 @@ def _builtin(argv: list[str], functions) -> bool:
     return argv[0] in COMMANDS or argv[0] in functions
 
 _inside = sandbox.inside
+_is_link = sandbox.is_link
+_remove_link = sandbox.remove_link
 
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -1153,6 +1157,8 @@ class Runner:
                 return self.make_dir(args, state, self._reporter(err, line, name))
             if name == "link-dir":
                 return self.link_dir(args, state, self._reporter(err, line, name))
+            if name == "move":
+                return self.move(args, state, self._reporter(err, line, name))
             if name == "format-line":
                 return self.format_line(args, state, out, self._reporter(err, line, name))
             if name in ("delete", "delete-tree"):
@@ -1222,7 +1228,7 @@ class Runner:
                 real = os.path.join(os.path.realpath(os.path.dirname(p)), name)
             if not _inside(real, roots):
                 error(f"'{a}' ({real}) is not in the sandbox {sandbox}, nothing deleted", refuse=True)
-            if not tree and os.path.isdir(real) and not os.path.islink(real):
+            if not tree and os.path.isdir(real) and not _is_link(real):
                 if isinstance(a, _Globbed):
                     continue
                 error(f"'{a}' is a directory (use delete-tree), nothing deleted", refuse=True)
@@ -1230,13 +1236,84 @@ class Runner:
         status = 0
         for a, real in paths:
             try:
-                if os.path.isdir(real) and not os.path.islink(real):
+                if _is_link(real):
+                    #  a symbolic link or (Windows) a junction: not its target
+                    _remove_link(real)
+                elif os.path.isdir(real):
                     shutil.rmtree(real)
                 elif os.path.lexists(real):
                     os.unlink(real)
             except OSError as e:
                 error(f"cannot delete '{a}': {e.strerror or e}")
                 status = 1
+        return status
+
+    def move(self, args: list[str], state: State, error) -> int:
+        """``move SRC DEST``: SRC renamed DEST (as ``mv``), ``move SRC...
+        DIR`` (more than two arguments, or DIR an existing directory): each
+        SRC moved into DIR. A symbolic link is moved, not its target; an
+        existing file DEST is replaced, an existing directory DEST must be
+        empty. Across file systems: copied then deleted. Only in the sandbox
+        ($SCBI_BDIR, the install prefix): the location of each SRC (as
+        ``delete``) and of the destination (its directory resolved, then
+        its name) must be in the sandbox; all are checked first, a refusal
+        stops the hook and nothing is moved."""
+        if any(a.startswith("-") for a in args):
+            error(f"no option supported: {' '.join(a for a in args if a.startswith('-'))}")
+            return 1
+        if len(args) < 2:
+            error("SRC and DEST expected" if args else "missing operand")
+            return 1
+        roots = self._sandbox()
+        if not roots:
+            error("no sandbox (SCBI_BDIR not set), nothing moved", refuse=True)
+
+        def location(a: str) -> str:
+            p = self._path(a, state).rstrip(os.sep) or os.sep
+            name = os.path.basename(p)
+            if name in ("", ".", ".."):
+                return os.path.realpath(p)
+            return os.path.join(os.path.realpath(os.path.dirname(p)), name)
+
+        dest_arg = args[-1]
+        dest = location(dest_arg)
+        into = len(args) > 2 or (os.path.isdir(dest) and not _is_link(dest))
+        if len(args) > 2 and not os.path.isdir(dest):
+            error(f"target '{dest_arg}' is not a directory, nothing moved", refuse=True)
+        moves = []
+        for a in args[:-1]:
+            src = location(a)
+            if not _inside(src, roots):
+                error(f"'{a}' ({src}) is not in the sandbox {roots[0]}, nothing moved", refuse=True)
+            if not os.path.lexists(src):
+                error(f"cannot stat '{a}': No such file or directory, nothing moved", refuse=True)
+            dst = os.path.join(dest, os.path.basename(src)) if into else dest
+            if not _inside(dst, roots):
+                error(f"'{dest_arg}' ({dst}) is not in the sandbox {roots[0]}, nothing moved", refuse=True)
+            if dst == src or dst.startswith(src + os.sep):
+                error(f"cannot move '{a}' to a subdirectory of itself, '{dest_arg}', nothing moved",
+                      refuse=True)
+            moves.append((a, src, dst))
+        status = 0
+        for a, src, dst in moves:
+            try:
+                os.replace(src, dst)
+            except OSError as e:
+                if e.errno != errno.EXDEV:
+                    error(f"cannot move '{a}' to '{dest_arg}': {e.strerror or e}")
+                    status = 1
+                    continue
+                try:
+                    #  another file system: copied (links kept) then deleted
+                    if os.path.isdir(src) and not _is_link(src):
+                        shutil.copytree(src, dst, symlinks=True)
+                        shutil.rmtree(src)
+                    else:
+                        shutil.copy2(src, dst, follow_symlinks=False)
+                        os.unlink(src)
+                except OSError as e2:
+                    error(f"cannot move '{a}' to '{dest_arg}': {e2.strerror or e2}")
+                    status = 1
         return status
 
     def make_dir(self, args: list[str], state: State, error) -> int:
@@ -1628,9 +1705,11 @@ class Runner:
                 env = dict(state.env)
                 env["PWD"] = state.cwd
                 env.update(env_extra)
-                if "/" in argv[0]:
-                    #  relative to the directory of the hook
-                    exe = argv[0] if os.path.exists(self._path(argv[0], state)) else None
+                if "/" in argv[0] or (sys.platform == "win32" and "\\" in argv[0]):
+                    #  relative to the directory of the hook (absolute on
+                    #  Windows: Popen does not resolve it in cwd)
+                    path = self._path(argv[0], state)
+                    exe = (path if sys.platform == "win32" else argv[0]) if os.path.exists(path) else None
                 else:
                     exe = shutil.which(argv[0], path=env.get("PATH"))
                 if exe is None:
@@ -1654,6 +1733,8 @@ class Runner:
                 try:
                     #  argv[0] as written (as a shell does), the program found
                     run_argv, run_exe = argv, exe
+                    if sys.platform == "win32":
+                        run_argv, run_exe = windows_command(argv, exe, env.get("PATH"))
                     if EXEC_WRAPPER is not None:
                         if not _is_script(exe):
                             run_argv, run_exe = EXEC_WRAPPER(argv, exe)

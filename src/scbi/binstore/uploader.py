@@ -30,7 +30,6 @@ lists them.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import shutil
@@ -38,6 +37,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows Python
+    fcntl = None  # type: ignore[assignment]
+    import msvcrt
 
 SPOOL = ".binstore-spool"
 JOB = "job.json"
@@ -136,7 +141,20 @@ def _lock(base: Path, wait: bool):
     base.mkdir(parents=True, exist_ok=True)
     f = open(base / ".lock", "a")  # noqa: SIM115
     try:
-        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        if fcntl is not None:
+            fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        else:
+            #  the first byte of the file (msvcrt.LK_LOCK retries for 10 s
+            #  only: loop for wait)
+            f.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if not wait:
+                        raise
+                    time.sleep(0.1)
     except OSError:
         f.close()
         return None
@@ -145,7 +163,11 @@ def _lock(base: Path, wait: bool):
 
 def _unlock(f) -> None:
     with contextlib.suppress(OSError):
-        fcntl.flock(f, fcntl.LOCK_UN)
+        if fcntl is not None:
+            fcntl.flock(f, fcntl.LOCK_UN)
+        else:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
     f.close()
 
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
@@ -22,6 +23,7 @@ from pathlib import Path
 
 from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
+from scbi.winexec import native_path
 
 ACTIONS = {
     "SET": "SET", "S": "SET",
@@ -150,6 +152,10 @@ class Environment:
     def _define_var(self, action: str, var: str, value: str = "") -> None:
         windows = self.windows or WINDOWS_DEFINE_VAR
         sep = ";" if windows else ":"
+        if windows and var == "PATH" and sys.platform == "win32":
+            #  a Windows Python: PATH in the Windows form (the MSYS2 path
+            #  /ucrt64/bin given to cygpath)
+            value = native_path(value)
 
         #  If adding to PATH, do so only if VALUE exists
         if var == "PATH" and not os.path.isdir(value):
@@ -161,7 +167,7 @@ class Environment:
             with open(self.record, "a") as f:
                 f.write(line + "\n")
 
-        if windows and var == "PATH":
+        if windows and var == "PATH" and sys.platform != "win32":
             sep = ":"
             value = self.cygpath(value) if self.windows else cygpath(value)
 

@@ -163,6 +163,39 @@ _scbi_make_dir()
 }
 """
 
+#  move: mv only when each source and the destination (their directory
+#  real, then their name) are in the sandbox ($SCBI_BDIR, the install
+#  prefix), as the built-in (a refusal stops the hook: exit)
+_MOVE_HELPER = """\
+_scbi_move()
+{
+    local bdir=@SANDBOX@ prefix=@PREFIX@ sandbox p real r ok dest
+    local roots=()
+    [[ -n $bdir ]] || { echo "move: no sandbox, nothing moved" >&2; exit 1; }
+    for p in "$@"; do [[ $p != -* ]] || { echo "move: no option supported: $p" >&2; return 1; }; done
+    [[ $# -ge 2 ]] || { echo "move: SRC and DEST expected" >&2; return 1; }
+    sandbox=$(realpath -m -- "$bdir") || return 1
+    roots=("$sandbox")
+    [[ -z $prefix ]] || roots+=("$(realpath -m -- "$prefix")")
+    dest=${!#}
+    if [[ $# -gt 2 && ! -d $dest ]]; then
+        echo "move: target '$dest' is not a directory, nothing moved" >&2
+        exit 1
+    fi
+    for p in "$@"; do
+        p=${p%/}
+        real=$(realpath -m -- "$(dirname -- "$p")")/$(basename -- "$p") || return 1
+        ok=no
+        for r in "${roots[@]}"; do [[ $real != "$r"/* ]] || ok=yes; done
+        if [[ $ok == no ]]; then
+            echo "move: '$p' ($real) is not in the sandbox $sandbox, nothing moved" >&2
+            exit 1
+        fi
+    done
+    mv -- "$@"
+}
+"""
+
 #  format-line: the lines of the files with their words laid out by the
 #  format (%s specs only, %% a literal %), as the built-in
 _FORMAT_LINE_HELPER = r"""_scbi_format_line()
@@ -707,6 +740,9 @@ class _Translator:
         elif first == "link-dir":
             self.helpers.add("link-dir")
             words[0] = "_scbi_link_dir"
+        elif first == "move":
+            self.helpers.add("move")
+            words[0] = "_scbi_move"
         elif first == "format-line":
             self.helpers.add("format-line")
             words[0] = "_scbi_format_line"
@@ -1099,6 +1135,8 @@ class _Translator:
             helpers += self._sandboxed(_MAKE_DIR_HELPER, r)
         if "link-dir" in self.helpers:
             helpers += self._sandboxed(_LINK_DIR_HELPER, r)
+        if "move" in self.helpers:
+            helpers += self._sandboxed(_MOVE_HELPER, r)
         if "format-line" in self.helpers:
             helpers += _FORMAT_LINE_HELPER.rstrip("\n").split("\n")
         if "delete" in self.helpers:

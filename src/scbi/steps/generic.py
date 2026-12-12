@@ -22,6 +22,7 @@ import sys
 
 from scbi import coreutils
 from scbi.bashcompat import read_lines_escaped, words
+from scbi.hooks import sandbox
 from scbi.sources import buildid
 
 #  steps with a generic implementation
@@ -127,7 +128,7 @@ class Generic:
     def ln(self, target: str, link: str) -> None:
         """``ln -s TARGET LINK``."""
         try:
-            os.symlink(target, link)
+            sandbox.make_link(target, link)
         except OSError as e:
             self.say(f"ln: failed to create symbolic link '{link}': {e.strerror}\n")
 
@@ -320,8 +321,8 @@ class Generic:
             if "mingw64" in self.get("SCBI_HOST"):
                 if os.path.isdir(f"{tvdir}/build"):
                     _rm_rf(f"{tvdir}/build")
-            elif os.path.islink(f"{tvdir}/build"):
-                os.unlink(f"{tvdir}/build")
+            elif sandbox.is_link(f"{tvdir}/build"):
+                sandbox.remove_link(f"{tvdir}/build")
             try:
                 os.makedirs(f"{tvdir}/build", exist_ok=True)
             except OSError as e:
@@ -495,12 +496,17 @@ def _md5(data: bytes) -> str:
 
 
 def _rm_f(path: str) -> None:
-    if os.path.lexists(path) and not os.path.isdir(path) or os.path.islink(path):
+    if sandbox.is_link(path):
+        sandbox.remove_link(path)
+    elif os.path.lexists(path) and not os.path.isdir(path):
         os.unlink(path)
 
 
 def _rm_rf(path: str) -> None:
-    if os.path.islink(path) or os.path.isfile(path):
+    if sandbox.is_link(path):
+        #  a symbolic link or (Windows) a junction: not its target
+        sandbox.remove_link(path)
+    elif os.path.isfile(path):
         os.unlink(path)
     elif os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)

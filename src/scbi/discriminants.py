@@ -13,9 +13,26 @@ import platform
 import re
 import shlex
 import socket
+import sys
 from dataclasses import dataclass
 
 OS_NAMES = ("deb", "ubt", "cos", "rhl", "fed", "win", "mingw")
+
+
+def windows_kind(uname: str = "", plat: str = "") -> str:
+    """The kind of Windows the driver runs on: ``cygwin`` or ``msys`` (a
+    Python of these environments, ``uname`` says so), ``native`` (a
+    Windows Python, ``sys.platform`` win32), empty when not on Windows.
+    Defaults: ``platform.uname()`` and ``sys.platform``."""
+    if not uname:
+        uname = " ".join(platform.uname())
+    if re.search("Cygwin", uname):
+        return "cygwin"
+    if re.search("Msys", uname):
+        return "msys"
+    if (plat or sys.platform) == "win32":
+        return "native"
+    return ""
 
 
 @dataclass
@@ -196,8 +213,7 @@ def _hostnames() -> tuple[str, str]:
 
 def probe_host() -> HostInfo:
     """Gather the information about the running machine."""
-    uname = " ".join(platform.uname())
-    is_windows = bool(re.search(r"Cygwin|Msys", uname))
+    is_windows = bool(windows_kind())
     lsb = LsbInfo()
     if not is_windows:
         lsb = lsb_from_os_release(read_os_release())

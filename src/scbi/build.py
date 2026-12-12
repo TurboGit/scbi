@@ -25,6 +25,7 @@ from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
 from scbi.env import Environment
 from scbi.errors import Exit
+from scbi.hooks import sandbox
 from scbi.hooks.context import HookContext
 from scbi.modref import is_host_prefixed, strip_host
 from scbi.plugin.model import Commands
@@ -180,7 +181,7 @@ class Builder:
             val = self.flatdir.get(key, "")
             if val:
                 pass
-            elif os.path.islink(tdf):
+            elif sandbox.is_link(tdf):
                 val = os.path.realpath(tdf)
                 self.flatdir[key] = val
             elif os.path.isfile(tdf + lnk):
@@ -192,14 +193,16 @@ class Builder:
                 val = f"{bdir}/{self.ftdir}"
                 os.makedirs(f"{bdir}/{module}", exist_ok=True)
                 shutil.rmtree(tdf, ignore_errors=True)
-                os.symlink(f"../{self.ftdir}", tdf)
+                #  Windows: a junction to an existing directory
+                os.makedirs(val, exist_ok=True)
+                sandbox.make_link(f"../{self.ftdir}", tdf)
                 self.flatdir[key] = val
         else:
             val = tdf
-            if os.path.islink(tdf):
+            if sandbox.is_link(tdf):
                 real = os.path.realpath(tdf)
                 shutil.rmtree(real, ignore_errors=True)
-                os.unlink(tdf)
+                sandbox.remove_link(tdf)
         return val + (f"/{file}" if file else "")
 
     def is_host_dep(self, modref: str) -> bool:
@@ -211,7 +214,7 @@ class Builder:
         """The target directory of the build of ``module`` for the host (no
         change made, the flat link followed)."""
         tdf = f"{self.get('SCBI_BDIR')}/{module}/{self.get('SCBI_HOST')}-{variant}"
-        val = os.path.realpath(tdf) if os.path.islink(tdf) else tdf
+        val = os.path.realpath(tdf) if sandbox.is_link(tdf) else tdf
         return val + (f"/{file}" if file else "")
 
     def hook_value(self, module: str, variant: str, hook: str) -> str | None:
@@ -1171,13 +1174,13 @@ class Builder:
         #  the build link points to the variant
         os.chdir(f"{bdir}/{module}") if os.path.isdir(f"{bdir}/{module}") else None
         lnk = self.get("SCBI_LNK")
-        if os.path.isdir("build") and not os.path.islink("build"):
+        if os.path.isdir("build") and not sandbox.is_link("build"):
             shutil.rmtree("build")
-        elif os.path.islink("build"):
-            os.unlink("build")
+        elif sandbox.is_link("build"):
+            sandbox.remove_link("build")
         elif os.path.isfile(f"build{lnk}") and lnk:
             os.unlink(f"build{lnk}")
-        os.symlink(os.path.relpath(os.path.realpath(tvdir), os.getcwd()), "build")
+        sandbox.make_link(os.path.relpath(os.path.realpath(tvdir), os.getcwd()), "build")
 
         if is_uptodate == "yes":
             if msg:
@@ -1349,7 +1352,10 @@ def _append_file(src: Path, dst: Path) -> None:
 
 
 def _rm(path: str) -> None:
-    if os.path.islink(path) or os.path.isfile(path):
+    if sandbox.is_link(path):
+        #  a symbolic link or (Windows) a junction: not its target
+        sandbox.remove_link(path)
+    elif os.path.isfile(path):
         os.unlink(path)
     elif os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)

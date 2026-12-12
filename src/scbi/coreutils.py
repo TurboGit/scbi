@@ -17,6 +17,8 @@ import re
 import shutil
 import time
 
+from scbi.hooks.sandbox import make_link
+
 
 def _join(cwd: str | None, path: str) -> str:
     return os.path.join(cwd, path) if cwd else path
@@ -66,7 +68,7 @@ def ln_s(target: str, name: str, cwd: str | None = None) -> tuple[int, str]:
         name = os.path.join(name, os.path.basename(target.rstrip("/")))
         dname = _join(cwd, name)
     try:
-        os.symlink(target, dname)
+        make_link(target, dname)
     except OSError as e:
         return 1, f"ln: failed to create symbolic link '{name}': {_strerror(e)}\n"
     return 0, ""

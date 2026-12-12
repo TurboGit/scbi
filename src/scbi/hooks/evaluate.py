@@ -14,6 +14,7 @@ from scbi.hooks.context import HookContext
 from scbi.hooks.expand import expand
 from scbi.plugin import expr
 from scbi.plugin.model import EnvOp, EnvOps, Guarded, LocalAssign, SourceEntry, Values
+from scbi.winexec import windows_argv
 
 
 class EvalError(Exception):
@@ -193,7 +194,8 @@ def _import(command: str, ctx: HookContext, base_env: dict[str, str] | None) -> 
         raise EvalError(f"import {command}: {e}") from None
     env = {**(base_env or {}), **ctx.env.vars.environ()}
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, cwd=ctx.cwd, env=env)
+        proc = subprocess.run(windows_argv(argv, env.get("PATH"), str(ctx.cwd)), capture_output=True,
+                              text=True, cwd=ctx.cwd, env=env)
     except OSError as e:
         raise EvalError(f"import {command}: {e.strerror}") from None
     #  unquoted $(...): the output words joined with a space, then parsed

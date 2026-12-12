@@ -152,6 +152,38 @@ def make_file_link(target: str, real_target: str, link: str, platform: str | Non
     return "copy"
 
 
+def make_link(target: str, link: str, platform: str | None = None) -> str:
+    """``ln -s TARGET LINK`` made by the driver (the build link, the flat
+    directories, the links of the sources and of the archives): a symbolic
+    link; on Windows (``platform`` win32), when a symbolic link cannot be
+    created, a junction or a copy of the directory, a copy of the file
+    (`make_dir_link`, `make_file_link`). The target, relative to the
+    directory of ``link``, must exist on Windows. Returns how."""
+    import sys
+
+    if (platform or sys.platform) != "win32":
+        os.symlink(target, link)
+        return "symlink"
+    real = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(link)), target))
+    if os.path.isdir(real):
+        return make_dir_link(target, real, link, platform)
+    if os.path.exists(real):
+        return make_file_link(target, real, link, platform)
+    #  dangling: a symbolic link or the error
+    os.symlink(target.replace("/", "\\"), link)
+    return "symlink"
+
+
+def is_link(path: str) -> bool:
+    """``path`` is a symbolic link or (Windows) a directory junction."""
+    return _is_link(path)
+
+
+def remove_link(path: str) -> None:
+    """Removes the symbolic link or junction ``path`` (not its target)."""
+    _remove_link(path)
+
+
 def is_link_dir_dest(args: list[str]) -> bool:
     """The arguments of ``link-dir`` are ``TARGET... DIR`` (the links made
     in DIR, as ``ln -s TARGET... DIR``): more than two arguments, or the
