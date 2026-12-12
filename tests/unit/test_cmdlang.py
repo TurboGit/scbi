@@ -1198,7 +1198,8 @@ def test_windows_argv(tmp_path, monkeypatch):
     monkeypatch.setattr(winexec, "sys", types.SimpleNamespace(platform="win32"))
     path = str(bindir)
     exe, tool = str(bindir / "prog.exe"), str(bindir / "tool")
-    sh = shutil.which("sh", path=path)
+    #  Windows: sh.EXE (PATHEXT); elsewhere the file sh (not executable)
+    sh = shutil.which("sh", path=path) or str(bindir / "sh")
     assert winexec.windows_argv(["prog.exe", "a"], path, str(tmp_path)) == [exe, "a"]
     #  a script without extension (found as bash does), run by sh
     assert winexec.windows_argv(["tool", "a"], path, str(tmp_path)) == [sh, tool, "a"]
