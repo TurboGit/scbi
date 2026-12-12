@@ -63,11 +63,11 @@ def _posix(path) -> str:
 
 
 def _cygpath(option: str, values: list[str]) -> list[str]:
-    """``cygpath OPTION VALUE...``: the values converted (unchanged when
+    """``cygpath OPTION... VALUE...``: the values converted (unchanged when
     cygpath fails)."""
     if not values:
         return []
-    proc = subprocess.run(["cygpath", option, *values], capture_output=True, text=True)
+    proc = subprocess.run(["cygpath", *option.split(), *values], capture_output=True, text=True)
     out = proc.stdout.split("\n")
     return out[:len(values)] if proc.returncode == 0 and len(out) > len(values) else list(values)
 
@@ -91,6 +91,12 @@ def _windows_env(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
                and ":" not in v and not k.startswith("BASH_FUNC_")]
     for k, win in zip(changed, _cygpath("-m", [new[k] for k in changed])):
         new[k] = win
+    #  PATH: the one given if bash did not change it, else converted
+    if "PATH" in new and "PATH" in old:
+        if new["PATH"] == _cygpath("-u -p", [old["PATH"]])[0]:
+            new["PATH"] = old["PATH"]
+        else:
+            new["PATH"] = _cygpath("-w -p", [new["PATH"]])[0]
     return new
 
 
@@ -315,10 +321,8 @@ class Driver:
             path = f.name
         mark = "__SCBI_TEST_STATE__"
         pwd = '"$(cygpath -m "$PWD")"' if WINDOWS else '"$PWD"'
-        #  Windows: PATH given back in the Windows form
-        winpath = 'PATH=$(cygpath -w -p "$PATH")\n' if WINDOWS else ""
         script = (f"set -a\n{code}\n__status=$?\nprintf '\\0{mark}\\0%s\\0' {pwd}\n"
-                  f"{winpath}printenv -0\nexit $__status\n")
+                  "printenv -0\nexit $__status\n")
         try:
             env = dict(self.env, TEST_OUTPUT=path)
             proc = subprocess.run(["bash", "-c", script], cwd=self.cwd, env=env, stdin=subprocess.DEVNULL,

@@ -1197,7 +1197,8 @@ def test_windows_argv(tmp_path, monkeypatch):
     #  winexec as on Windows (not the rest: shutil.which keeps its rules)
     monkeypatch.setattr(winexec, "sys", types.SimpleNamespace(platform="win32"))
     path = str(bindir)
-    exe, sh, tool = (str(bindir / n) for n in ("prog.exe", "sh", "tool"))
+    exe, tool = str(bindir / "prog.exe"), str(bindir / "tool")
+    sh = shutil.which("sh", path=path)
     assert winexec.windows_argv(["prog.exe", "a"], path, str(tmp_path)) == [exe, "a"]
     #  a script without extension (found as bash does), run by sh
     assert winexec.windows_argv(["tool", "a"], path, str(tmp_path)) == [sh, tool, "a"]
