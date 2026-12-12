@@ -50,6 +50,26 @@ cat > scripts.d/.plan-x248 <<'XEOF'
         xgen/win
 ]
 XEOF
+cat > scripts.d/xa.yaml <<'XEOF'
+plugin: xa
+
+with-variants:
+  native:
+    packages:
+      - os@-zlib
+    env:
+      - set-var XA_ROOT_DIR /usr/xa
+
+build: echo build xa
+XEOF
+cat > scripts.d/xenv.yaml <<'XEOF'
+plugin: xenv
+
+depends:
+  - xa/native
+
+build: echo XA_ROOT_DIR=$XA_ROOT_DIR > $SCBI_BDIR/xenv-$TARGET
+XEOF
 cat > scripts.d/xtool.yaml <<'XEOF'
 plugin: xtool
 
@@ -88,3 +108,14 @@ build x86_64-w64-mingw32
     t.diff('.root/builds/xgen/x86_64-linux-gnu-default\n')
     t.runs('cat .root/builds/xuse-xgen')
     t.diff('default\n')
+
+    # the environment of a with-variant applies in a cross build too
+    t.set('SCBI_OS_NAME', 'test')
+    t.set('SCBI_TEST_PKGS', 'zlibpkg=1.2')
+    t.runs(f'./scbi {T} xenv')
+    t.runs('./scbi xenv')
+    t.runs('cat .root/builds/xenv-x86_64-w64-mingw32 .root/builds/xenv-x86_64-linux-gnu')
+    t.diff('''\
+XA_ROOT_DIR=/usr/xa
+XA_ROOT_DIR=/usr/xa
+''')

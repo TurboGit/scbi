@@ -58,6 +58,8 @@ def with_variants_functions(plugin: str, variant: WithVariant) -> dict[str, obje
     funcs[f"{plugin}-{vname}-prefix"] = Values(("NONE",))
     funcs[f"{plugin}-{vname}-depends"] = Values(variant.packages)
     funcs[f"{plugin}-{vname}-env"] = EnvOps(variant.env)
+    #  a cross build looks for the cross-env hook first: it is the same
+    funcs[f"{plugin}-{vname}-cross-env"] = funcs[f"{plugin}-{vname}-env"]
     return funcs
 
 
@@ -149,6 +151,9 @@ def with_variant_functions(plugin: str, vname: str, args: list[str]) -> dict[str
         else:
             body += f" {prefix}{a};"
     define(hook, f"{body} true; }}")
+    #  a cross build looks for the cross-env hook first: it is the same
+    if hook == "env":
+        define("cross-env", f"{body} true; }}")
     return funcs
 
 
