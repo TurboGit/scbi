@@ -103,7 +103,7 @@ class Session:
             if _int(level) < max_level or meta == "true" or is_ext == "true":
                 return
             m, v = (d.plan.module_ref(ref, formodule) + ["", ""])[:2]
-            path = (b.host_dir(m, v, KEY_FILE) if b.is_host_dep(ref)
+            path = (b.host_dir(m, b.host_variant(ref, m, v), KEY_FILE) if b.is_host_dep(ref)
                     else os.path.join(b.target_dir(m, v), KEY_FILE))
             try:
                 with open(path) as f:

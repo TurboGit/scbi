@@ -78,6 +78,8 @@ class Builder:
         self.handled: set[str] = set()
         #  the host@ dependencies built for the host in this run
         self.host_built: set[str] = set()
+        #  the variant of the build for the host of the host@ dependencies
+        self.host_variants: dict[str, str] = {}
         self.modules_dir: dict[str, str] = {}
         #  the value hooks see the directories of the modules too
         driver.runner().modules_dir = lambda: self.modules_dir
@@ -868,6 +870,7 @@ class Builder:
         """Without --deps: the host@ dependencies must be built for the host."""
         for modref in self.host_depends(module, variant):
             hmodule, hvariant = (self.d.plan.module_ref(modref, module) + ["", ""])[:2]
+            hvariant = self.host_variant(modref, hmodule, hvariant)
             if not os.path.isfile(self.host_dir(hmodule, hvariant, "build-id")):
                 self.elog(module, f"{modref}: not built for {self.get('SCBI_HOST')},",
                           f"run scbi {strip_host(modref)} or use --deps")
@@ -885,7 +888,7 @@ class Builder:
             if self.run_host_build(strip_host(modref)) != 0:
                 self.elog(module, "build for the host failed")
                 return 1
-        bid = Path(self.host_dir(module, variant, "build-id"))
+        bid = Path(self.host_dir(module, self.host_variant(modref, module, variant), "build-id"))
         if bid.is_file():
             with open(drefs, "a") as f:
                 f.write(f"{_read_first_line(bid)} {module}\n")
@@ -894,33 +897,60 @@ class Builder:
             return 1
         return 0
 
-    def run_host_build(self, modref: str) -> int:
-        """``scbi --deps MODREF`` for the host: the options of this run
-        that select what is built (plug-ins, build directory, environment,
-        plan, jobs, update...), without the target and the ini sections
-        (their modules). Its output is the one of this run."""
+    def host_run(self, *args: str) -> tuple[list[str], dict[str, str]]:
+        """The command and the environment of a run of the driver for the
+        host: the options of this run that select what is built (plug-ins,
+        build directory, environment, plan), without the target and the
+        ini sections (their modules), then ``args``."""
         import scbi
 
         d = self.d
-        args = [sys.executable, "-m", "scbi", "--deps", "--progress:no",
-                f"--plugins={self.get('SCBI_PLUGINS')}", f"--build-dir={self.get('SCBI_BDIR')}",
-                f"--jobs={self.get('SCBI_JOBS')}", f"--color:{self.get('DO_COLOR') or 'no'}"]
+        argv = [sys.executable, "-m", "scbi", f"--plugins={self.get('SCBI_PLUGINS')}",
+                f"--build-dir={self.get('SCBI_BDIR')}"]
         if d.cmdline.get("ENV_NAME"):
-            args.append(f"--env={d.cmdline['ENV_NAME']}")
+            argv.append(f"--env={d.cmdline['ENV_NAME']}")
         if self.get("SCBI_PLAN"):
-            args.append(f"--plan={self.get('SCBI_PLAN')}")
-        if self.get("DO_UPDATE") == "yes":
-            args.append("--update")
-        if self.get("DO_WARNING_EXTERNAL") == "yes":
-            args.append("--deps:warning")
-        if self.get("DRY_RUN") == "yes":
-            args.append("--dry-run")
-        args.append(modref)
+            argv.append(f"--plan={self.get('SCBI_PLAN')}")
         env = dict(os.environ)
         pkg = str(Path(scbi.__file__).resolve().parent.parent)
         env["PYTHONPATH"] = pkg + (f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
         #  a nested run: no ini modules, no stats
         env["SCBI_NESTED"] = "yes"
+        return argv + list(args), env
+
+    def host_variant(self, modref: str, module: str, variant: str) -> str:
+        """The variant of the build for the host of a host@ dependency: the
+        one of the plan of the run for the host, which may differ from the
+        one of this plan (a group of the plan for the target discriminants,
+        e.g. target-<distribution>, gives the module another variant); asked
+        to the driver for the host, ``variant`` (this plan) if it fails."""
+        ref = strip_host(modref)
+        if ref not in self.host_variants:
+            argv, env = self.host_run("show", "--module-ref:variant", ref)
+            try:
+                out = subprocess.run(argv, capture_output=True, text=True, errors="replace",
+                                     cwd=os.getcwd(), env=env)
+                lines = [w for w in out.stdout.split() if w]
+                self.host_variants[ref] = lines[-1] if out.returncode == 0 and lines else variant
+            except OSError:
+                self.host_variants[ref] = variant
+        return self.host_variants[ref] or variant
+
+    def run_host_build(self, modref: str) -> int:
+        """``scbi --deps MODREF`` for the host: the options of this run
+        that select what is built (plug-ins, build directory, environment,
+        plan, jobs, update...), without the target and the ini sections
+        (their modules). Its output is the one of this run."""
+        d = self.d
+        opts = ["--deps", "--progress:no", f"--jobs={self.get('SCBI_JOBS')}",
+                f"--color:{self.get('DO_COLOR') or 'no'}"]
+        if self.get("DO_UPDATE") == "yes":
+            opts.append("--update")
+        if self.get("DO_WARNING_EXTERNAL") == "yes":
+            opts.append("--deps:warning")
+        if self.get("DRY_RUN") == "yes":
+            opts.append("--dry-run")
+        args, env = self.host_run(*opts, modref)
         #  its steps are part of this run (scbi.steptime)
         env["SCBI_RUN_ID"] = steptime.run_id(d)
         sys.stdout.flush()

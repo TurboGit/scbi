@@ -78,7 +78,9 @@ def depends_build_id(builder, modref: str) -> str:
             else:
                 path = f"{d.get('SCBI_BDIR')}/{m}/build-id-{v}"
                 if builder.is_host_dep(ref):
-                    #  host@ in a cross build: the build for the host
+                    #  host@ in a cross build: the build for the host (its
+                    #  variant in the plan for the host)
+                    v = builder.host_variant(ref, m, v)
                     path = builder.host_dir(m, v, "build-id")
                 if os.path.isfile(path):
                     with open(path, "rb") as f:

@@ -25,6 +25,31 @@ build-depends:
 
 build: echo build $TARGET > $SCBI_BDIR/xself-$TARGET
 XEOF
+cat > scripts.d/xgen.yaml <<'XEOF'
+plugin: xgen
+
+env:
+  _:
+    - set-var XGEN_VARIANT default
+  win:
+    - set-var XGEN_VARIANT win
+
+build: echo build $TARGET
+XEOF
+cat > scripts.d/xuse.yaml <<'XEOF'
+plugin: xuse
+
+build-depends:
+  - host@xgen
+
+build: echo $XGEN_VARIANT > $SCBI_BDIR/xuse-xgen
+XEOF
+#  a group for cross builds only: the variant win of xgen
+cat > scripts.d/.plan-x248 <<'XEOF'
+[ = cross
+        xgen/win
+]
+XEOF
 cat > scripts.d/xtool.yaml <<'XEOF'
 plugin: xtool
 
@@ -50,3 +75,16 @@ XEOF''')
 build x86_64-linux-gnu
 build x86_64-w64-mingw32
 ''')
+
+    # the variant of a host@ module is the one of the plan for the host: the
+    # group for cross builds does not apply to it (the OS of the machine: the
+    # discriminants of the fake OS have no cross)
+    t.unset('SCBI_OS_NAME')
+    t.runs(f'./scbi {T} --plan=x248 show --module-ref:variant xgen')
+    t.diff('win')
+    t.runs(f'./scbi {T} --plan=x248 --deps xuse')
+    t.ngrep('not built for')
+    t.runs('ls -d .root/builds/xgen/x86_64-linux-gnu-*')
+    t.diff('.root/builds/xgen/x86_64-linux-gnu-default\n')
+    t.runs('cat .root/builds/xuse-xgen')
+    t.diff('default\n')
