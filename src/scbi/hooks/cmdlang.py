@@ -1864,12 +1864,20 @@ def _drain_threads(readers: list[tuple[IO[bytes], Callable[[str], object]]]) -> 
     for stream, sink in readers:
         threading.Thread(target=read, args=(stream, sink), daemon=True).start()
     open_streams = len(readers)
+    #  the \r\n of the Windows programs as \n (as the MSYS2 terminal
+    #  shows them; a \r ending a chunk kept for the next one)
+    pending: dict[Callable[[str], object], bytes] = {}
     while open_streams:
         item = chunks.get()
         if item is None:
             open_streams -= 1
             continue
         sink, data = item
+        data = pending.pop(sink, b"") + data
+        if data.endswith(b"\r"):
+            data, pending[sink] = data[:-1], b"\r"
+        sink(data.replace(b"\r\n", b"\n").decode(errors="replace"))
+    for sink, data in pending.items():
         sink(data.decode(errors="replace"))
 
 
