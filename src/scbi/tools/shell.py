@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 from scbi.bashcompat import words
+from scbi.errors import strerror
 from scbi.getopt import error_text, getopt
 
 USAGE = """
@@ -162,6 +163,6 @@ def _spawn(argv: list[str], environ: dict[str, str], cwd: str) -> int:
     try:
         subprocess.run(argv, env=environ, cwd=cwd)
     except OSError as e:
-        print(f"{argv[0]}: {e.strerror}")
+        print(f"{argv[0]}: {strerror(e)}")
         return 1
     return 0

@@ -65,7 +65,7 @@ def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
     config = os.path.join(cwd, ".git", "config")
     names = {path}
     try:
-        with open(modules, errors="surrogateescape") as f:
+        with open(modules, encoding="utf-8", errors="surrogateescape") as f:
             for _, name, key, value in _sections(f.read().splitlines(keepends=True)):
                 if name is not None and key == "path" and value.strip() == path:
                     names.add(name)
@@ -73,7 +73,7 @@ def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
         return
     for file in (modules, config):
         try:
-            with open(file, errors="surrogateescape") as f:
+            with open(file, encoding="utf-8", errors="surrogateescape") as f:
                 lines = f.read().splitlines(keepends=True)
         except OSError:
             continue
@@ -86,7 +86,7 @@ def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
                 changed = True
             out.append(line)
         if changed:
-            with open(file, "w", errors="surrogateescape") as f:
+            with open(file, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
                 f.write("".join(out))
 
 

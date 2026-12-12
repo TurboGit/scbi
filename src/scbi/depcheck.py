@@ -222,7 +222,7 @@ class Owners:
             idfile = os.path.join(bdir, module, f"install-{target}-id")
             installs: list[tuple[str, str]] = []
             try:
-                with open(idfile, errors="surrogateescape") as f:
+                with open(idfile, encoding="utf-8", errors="surrogateescape") as f:
                     lines = f.read().splitlines()
                 variant, idir = (lines + ["", ""])[:2]
                 tv = os.path.join(bdir, module, f"{target}-{variant}", "install")
@@ -288,7 +288,7 @@ def used_files(driver, build_dir: str) -> tuple[list[str], bool]:
             if _DEPFILE.match(name):
                 found = True
                 try:
-                    with open(os.path.join(dirpath, name), errors="surrogateescape") as f:
+                    with open(os.path.join(dirpath, name), encoding="utf-8", errors="surrogateescape") as f:
                         used += _make_deps(f.read())
                 except OSError:
                     pass
@@ -503,7 +503,7 @@ def _traced_all(tvdir: str) -> tuple[list[str], list[str], list[str], bool]:
     for name in names:
         tests = name.startswith("tests.")
         try:
-            with open(os.path.join(tdir, name), errors="surrogateescape") as f:
+            with open(os.path.join(tdir, name), encoding="utf-8", errors="surrogateescape") as f:
                 for line in f:
                     if line.startswith("connect("):
                         addr = None if tests else _network(line)

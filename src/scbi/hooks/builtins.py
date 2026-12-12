@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 from scbi.bashcompat import GLOB_CHARS, glob_in, words
+from scbi.errors import strerror
 from scbi.hooks.context import HookContext
 from scbi.winexec import native_path, windows_argv
 
@@ -196,7 +197,7 @@ def output(ctx: HookContext, *argv: str) -> str:
         proc = subprocess.run(windows_argv(list(argv), env.get("PATH"), str(ctx.cwd)), capture_output=True,
                               text=True, cwd=ctx.cwd, env=env)
     except OSError as e:
-        raise BuiltinError(f"output {argv[0]}: {e.strerror}") from None
+        raise BuiltinError(f"output {argv[0]}: {strerror(e)}") from None
     return proc.stdout.rstrip("\n")
 
 

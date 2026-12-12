@@ -183,7 +183,7 @@ def _handle(driver, builder, modref, cdir, clean, lower, sha) -> None:
 
     if sha != "no":
         _, sums, err = coreutils.checksum(sha, words(archive_name), cdir)
-        with open(os.path.join(cdir, f"{archive_name}.{sha}"), "w") as f:
+        with open(os.path.join(cdir, f"{archive_name}.{sha}"), "w", encoding="utf-8", newline="\n") as f:
             f.write(sums)
         _write(sys.stderr, err)
 

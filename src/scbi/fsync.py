@@ -23,6 +23,8 @@ import shutil
 import stat
 import sys
 
+from scbi.errors import strerror
+
 _O_BINARY = getattr(os, "O_BINARY", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _FD_CHMOD = os.chmod in os.supports_fd
@@ -142,7 +144,7 @@ class _Sync:
     # ------------------------------------------------------------ helpers
 
     def error(self, what: str, path: str, e: OSError) -> None:
-        self.out(f'rsync: [receiver] {what} "{path}" failed: {e.strerror or e} ({e.errno})\n')
+        self.out(f'rsync: [receiver] {what} "{path}" failed: {strerror(e)} ({e.errno})\n')
         self.status = PARTIAL
 
     def excluded(self, name: str, isdir: bool) -> bool:
@@ -395,7 +397,7 @@ class _Sync:
         try:
             sst = os.lstat(src)
         except OSError as e:
-            self.out(f'rsync: [sender] change_dir "{src}" failed: {e.strerror} ({e.errno})\n')
+            self.out(f'rsync: [sender] change_dir "{src}" failed: {strerror(e)} ({e.errno})\n')
             self.status = PARTIAL
             return self.end()
         try:

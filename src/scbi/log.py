@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TextIO
 
+from scbi.textio import write_text
+
 COLOR_CODES = {"%B": "CBOLD", "%t": "CTEXT", "%r": "CRED", "%g": "CGREEN", "%b": "CBLUE", "%c": "CCLEAR"}
 
 _ESCAPES = {
@@ -137,7 +139,7 @@ class Logger:
     def _append(self, module: str, text: str) -> None:
         path = self.report(module)
         try:
-            with open(path, "a") as f:
+            with open(path, "a", encoding="utf-8", newline="\n") as f:
                 f.write(text)
         except OSError:
             #  Bash prints an error for a missing log directory and goes on
@@ -148,7 +150,7 @@ class Logger:
 
     def _set_sep(self, value: str) -> None:
         try:
-            self.line_sep_file.write_text(value)
+            write_text(self.line_sep_file, value)
         except OSError:
             pass
 
@@ -170,7 +172,7 @@ class Logger:
             self.stdout.write(line)
             self.stdout.flush()
             if tee and Path(tee) != self.report(module):
-                with open(tee, "a") as f:
+                with open(tee, "a", encoding="utf-8", newline="\n") as f:
                     f.write(plain)
         self._append(module, plain)
         self._set_sep("0")
@@ -278,7 +280,7 @@ def log_stat_file(path: Path) -> list[tuple[str, int]]:
     result = []
     start = 0
     try:
-        lines = path.read_text(errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return result
     for line in lines:

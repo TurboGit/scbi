@@ -47,7 +47,7 @@ class _Io:
 
     def run(self, args: list[str], cwd: str, stdout_to_stderr: bool = False) -> int:
         """A command, its output appended to the log."""
-        with open(self.log, "a") as f:
+        with open(self.log, "a", encoding="utf-8", newline="\n") as f:
             try:
                 return subprocess.run(args, cwd=cwd, env=self.env, stdin=subprocess.DEVNULL,
                                       stdout=f, stderr=subprocess.STDOUT).returncode
@@ -59,7 +59,7 @@ class _Io:
         """The messages of a file command (scbi.coreutils) to the log."""
         status, msgs = result
         if msgs:
-            with open(self.log, "a") as f:
+            with open(self.log, "a", encoding="utf-8", newline="\n") as f:
                 f.write(msgs)
         return status
 
@@ -89,7 +89,7 @@ def get_archive(builder, module: str, variant: str, version: str, log: str,
     #  already downloaded by the prefetch (--update:prefetch): its result
     prefetcher = getattr(builder, "prefetcher", None)
     done = prefetcher.archive_result(f"{archives}/{tarsrc}", tarurl, log) if prefetcher else None
-    with open(log, "a") as errlog:
+    with open(log, "a", encoding="utf-8", newline="\n") as errlog:
         logger = dataclasses.replace(d.log, stderr=errlog)
         return _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, tarsrc, tardir,
                             archives, bdir, log, logger, out,
@@ -179,14 +179,14 @@ STAMP = "archive-src-id"
 def read_stamp(mdir: str) -> list[str] | None:
     """The lines of the stamp of ``mdir``, None without one."""
     try:
-        with open(os.path.join(mdir, STAMP), errors="surrogateescape") as f:
+        with open(os.path.join(mdir, STAMP), encoding="utf-8", errors="surrogateescape") as f:
             return f.read().split("\n")[:3]
     except OSError:
         return None
 
 
 def write_stamp(mdir: str, tarsrc: str, tardir: str, digest: str) -> None:
-    with open(os.path.join(mdir, STAMP), "w", errors="surrogateescape") as f:
+    with open(os.path.join(mdir, STAMP), "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
         f.write(f"{tarsrc}\n{tardir}\n{digest}\n")
 
 
@@ -299,7 +299,7 @@ def verify_sha256(builder, module: str, variant: str, version: str, archives: st
     stamp = f"{expected} {tarsrc} {st.st_size} {st.st_mtime_ns}\n"
     checked = os.path.join(mdir, _CHECKED)
     try:
-        with open(checked) as f:
+        with open(checked, encoding="utf-8") as f:
             if f.read() == stamp:
                 return True
     except OSError:
@@ -308,7 +308,7 @@ def verify_sha256(builder, module: str, variant: str, version: str, archives: st
     if actual == expected:
         with contextlib.suppress(OSError):
             os.makedirs(mdir, exist_ok=True)
-            with open(checked, "w") as f:
+            with open(checked, "w", encoding="utf-8", newline="\n") as f:
                 f.write(stamp)
         return True
     elog("archive", *words(tarsrc), "SHA-256", "mismatch", f"(expected {expected},", f"got {actual})")

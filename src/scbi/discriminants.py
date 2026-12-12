@@ -26,11 +26,15 @@ def windows_kind(uname: str = "", plat: str = "") -> str:
     Defaults: ``platform.uname()`` and ``sys.platform``."""
     if not uname:
         uname = " ".join(platform.uname())
-    if re.search("Cygwin", uname):
+    plat = plat or sys.platform
+    #  the system of uname: CYGWIN_NT-10.0, MSYS_NT-10.0, MINGW64_NT-10.0
+    #  (os.uname of the MSYS2 Python, sys.platform cygwin or msys: the
+    #  "Msys" of ``uname -o`` is not given)
+    if re.search("Cygwin", uname) or (uname.startswith("CYGWIN") and plat in ("cygwin", "msys")):
         return "cygwin"
-    if re.search("Msys", uname):
+    if re.search("Msys", uname) or re.match(r"(MSYS|MINGW|UCRT|CLANG)", uname):
         return "msys"
-    if (plat or sys.platform) == "win32":
+    if plat == "win32":
         return "native"
     return ""
 

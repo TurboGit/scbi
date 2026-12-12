@@ -112,7 +112,7 @@ class _JobIo:
         self.procs = procs
 
     def run(self, args: list[str], cwd: str, stdout_to_stderr: bool = False) -> int:
-        with open(self.log, "a") as f:
+        with open(self.log, "a", encoding="utf-8", newline="\n") as f:
             try:
                 rc, _ = self.procs.run(args, cwd=cwd, env=self.env, stdin=subprocess.DEVNULL,
                                        stdout=f, stderr=subprocess.STDOUT)
@@ -224,7 +224,7 @@ class Prefetcher:
     def _git_job(self, env: dict[str, str], url: str, options: str, path: str, log_path: str) -> Result:
         """Git.checkout without the link of the module: the clone, or the
         update of the existing clone (fetch); the tags of a new clone too."""
-        with open(log_path, "w") as log:
+        with open(log_path, "w", encoding="utf-8", newline="\n") as log:
             #  the messages of the commands to the log of the job (as Run.to_log)
             logger = dataclasses.replace(self.d.log, stdout=log, stderr=log)
             r = _JobRun(env, self.bdir, log, logger, procs=self.procs)
@@ -247,11 +247,11 @@ class Prefetcher:
     def _archive_job(self, env: dict[str, str], tarcp: str, options: str, tarurl: str, tarsrc: str,
                      log_path: str, tmp: str) -> Result:
         """fetch._download into the archive store."""
-        open(log_path, "w").close()
+        open(log_path, "w", encoding="utf-8", newline="\n").close()
         io = _JobIo(log_path, env, self.procs)
 
         def elog(*msg: str) -> None:
-            with open(log_path, "a") as f:
+            with open(log_path, "a", encoding="utf-8", newline="\n") as f:
                 f.write(" ".join(msg) + "\n")
 
         downloaded = _download(io, self.dir, tarcp, options, tarurl, tarsrc, self.archives, elog, tmp_dir=tmp)
@@ -275,7 +275,8 @@ class Prefetcher:
         if not res.ok or res.url != url:
             return None
         try:
-            with open(res.log, errors="surrogateescape") as src, open(log, "a") as dst:
+            with open(res.log, encoding="utf-8", errors="surrogateescape") as src, \
+                    open(log, "a", encoding="utf-8", newline="\n") as dst:
                 dst.write(src.read())
         except OSError:
             pass

@@ -124,7 +124,7 @@ def _entries(driver, store, module: str) -> list[dict]:
             path = os.path.join(tmp, name)
             try:
                 if store.get(flow.entry_path(target, module, name), path):
-                    with open(path) as f:
+                    with open(path, encoding="utf-8") as f:
                         out.append(json.load(f))
             except Exception:  # noqa: BLE001 - an entry not readable: skipped
                 continue
@@ -201,7 +201,7 @@ def explain(driver) -> int:
     variant = variant or "default"
     tvdir = builder.target_dir(module, variant)
     try:
-        with open(os.path.join(tvdir, f"{flow.KEY_FILE}.json")) as f:
+        with open(os.path.join(tvdir, f"{flow.KEY_FILE}.json"), encoding="utf-8") as f:
             local = json.load(f)
     except (OSError, ValueError):
         print(f"{module}: no binary key recorded (not built with a binary store)")
@@ -336,14 +336,14 @@ def show_keys(driver) -> int:
         name = node.module if node.variant == "default" else f"{node.module}/{node.variant}"
         tvdir = builder.target_dir(node.module, node.variant)
         try:
-            with open(os.path.join(tvdir, flow.KEY_FILE)) as f:
+            with open(os.path.join(tvdir, flow.KEY_FILE), encoding="utf-8") as f:
                 kr = f.read().strip()
         except OSError:
             print(f"{name}: no binary key")
             continue
         comps = None
         try:
-            with open(os.path.join(tvdir, f"{flow.KEY_FILE}.json")) as f:
+            with open(os.path.join(tvdir, f"{flow.KEY_FILE}.json"), encoding="utf-8") as f:
                 comps = json.load(f)
         except (OSError, ValueError):
             pass

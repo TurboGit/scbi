@@ -109,7 +109,7 @@ def entries(store: stores.Store) -> list[Entry]:
                 path = os.path.join(tmp, "entry.json")
                 try:
                     if store.get(e.json, path):
-                        with open(path) as f:
+                        with open(path, encoding="utf-8") as f:
                             e.meta = json.load(f)
                 except (OSError, ValueError, stores.StoreError):
                     pass

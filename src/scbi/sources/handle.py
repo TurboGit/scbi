@@ -28,7 +28,7 @@ from scbi.sources.vcs import registry
 def read_content(path: str) -> str:
     """``read-content VAR FILE``: first line (``read`` without -r)."""
     try:
-        with open(path, errors="surrogateescape") as f:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
             text = f.read()
     except OSError:
         return ""
@@ -110,7 +110,7 @@ class Sources:
         if kind == "DEV":
             return 0
         log_path = self.get("log")
-        with open(log_path, "a") as log:
+        with open(log_path, "a", encoding="utf-8", newline="\n") as log:
             if impl.branch(self.run(log, proxy), options, self.module, ref, dir, fetch=fetch) != 0:
                 ilog("error: cannot switch to the default branch" if ref == "NONE"
                      else f"error: cannot switch to branch {ref}")
@@ -138,7 +138,7 @@ class Sources:
             and prefetcher.vcs_result(dir, url, log_path) is not None
         repo = dir or _basename(url, ".git")
         fetch = not prefetched and not os.path.isdir(f"{self.get('SCBI_BDIR')}/.vcs/{repo}")
-        with open(log_path, "a") as log:
+        with open(log_path, "a", encoding="utf-8", newline="\n") as log:
             rc = impl.checkout(self.run(log, proxy), url, options, self.module, dir, fetch=not prefetched)
         if rc != 0:
             if check_tool(impl.tool, self.d.base_env()):
@@ -166,7 +166,7 @@ class Sources:
             vid = buildid.string_md5(self.epoch())
         impl = registry.detect(vcsdir)
         if impl is not None:
-            with open(os.devnull, "w") as null:
+            with open(os.devnull, "w", encoding="utf-8", newline="\n") as null:
                 r = Run.to_log(command_env(self.b, self.module, self.variant, ""), self.get("SCBI_BDIR"),
                                null, self.d.log)
                 r.cwd = os.path.abspath(vcsdir)
@@ -249,7 +249,7 @@ class Sources:
                     if get_archive(self.b, module, variant, ref, log, tee) != 0:
                         #  grep FAILED $log
                         try:
-                            with open(log, errors="replace") as f:
+                            with open(log, encoding="utf-8", errors="replace") as f:
                                 for line in f:
                                     if "FAILED" in line:
                                         self.out(line.rstrip("\n"))
@@ -329,7 +329,7 @@ class Sources:
                     impl = registry.get(name)
                     if impl is not None and impl.names[0] == "svn":
                         #  svn-branch "" "" $module $ref "": messages to the console
-                        with open(os.devnull, "w") as null:
+                        with open(os.devnull, "w", encoding="utf-8", newline="\n") as null:
                             r = Run(self.d.base_env(), self.get("SCBI_BDIR"), null, self.d.log)
                             impl.link_src(r, module, ref)
                     else:

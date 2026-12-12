@@ -35,6 +35,7 @@ from scbi.log import Logger
 from scbi.modref import parse_module_ref
 from scbi.plan import PlanError, PlanLoader, PlanState, load_ref
 from scbi.plugin import formats
+from scbi.textio import write_text
 
 #  Replaced by the installation (as in the Bash driver)
 SCBI_VERSION = "@VERSION@"
@@ -237,6 +238,10 @@ class Driver:
         #  the Bash driver is patched with sed for the same purpose)
         if self.testsuite and self.environ.get("SCBI_OS_MODULE"):
             s("SCBI_OS_MODULE", self.environ["SCBI_OS_MODULE"])
+        #  Testsuite only: the host triplet can be forced (the expected
+        #  outputs name x86_64-linux-gnu: the same on Windows)
+        if self.testsuite and self.environ.get("SCBI_TEST_HOST"):
+            s("SCBI_HOST", self.environ["SCBI_TEST_HOST"], export=True)
         s("SCBI_TARGET", self.get("SCBI_HOST"), export=True)
         s("SCBI_TARGET_SPECIFIED", "no")
         s("SCBI_ENV_DIR", "", export=True)
@@ -1046,13 +1051,13 @@ class Driver:
     def store_cached_plan(self, path: Path) -> None:
         import json
 
-        path.write_text(json.dumps({"modver": self.plan.modver, "hist": self.plan.plan_hist}))
+        write_text(path, json.dumps({"modver": self.plan.modver, "hist": self.plan.plan_hist}))
 
     def load_cached_plan(self, path: Path) -> None:
         import json
 
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             return
         self.plan.modver.update(data.get("modver", {}))

@@ -22,6 +22,7 @@ import sys
 
 from scbi import coreutils
 from scbi.bashcompat import read_lines_escaped, words
+from scbi.errors import strerror
 from scbi.hooks import sandbox
 from scbi.sources import buildid
 
@@ -52,13 +53,13 @@ class Tee:
         try:
             open(path, "a" if append else "w").close()
         except OSError as e:
-            sys.stderr.write(f"tee: {path}: {e.strerror}\n")
+            sys.stderr.write(f"tee: {path}: {strerror(e)}\n")
 
     def write(self, text: str) -> int:
         sys.stdout.write(text)
         sys.stdout.flush()
         try:
-            with open(self.path, "a") as f:
+            with open(self.path, "a", encoding="utf-8", newline="\n") as f:
                 f.write(text)
         except OSError:
             pass
@@ -121,7 +122,7 @@ class Generic:
         try:
             shutil.copyfile(src, os.path.join(dst, os.path.basename(src)) if os.path.isdir(dst) else dst)
         except OSError as e:
-            self.say(f"cp: cannot create regular file '{dst}': {e.strerror}\n")
+            self.say(f"cp: cannot create regular file '{dst}': {strerror(e)}\n")
             return False
         return True
 
@@ -130,7 +131,7 @@ class Generic:
         try:
             sandbox.make_link(target, link)
         except OSError as e:
-            self.say(f"ln: failed to create symbolic link '{link}': {e.strerror}\n")
+            self.say(f"ln: failed to create symbolic link '{link}': {strerror(e)}\n")
 
     def realpath_relative(self, path: str, base: str) -> str | None:
         """``realpath --relative-to=BASE PATH`` (all components but the
@@ -326,7 +327,7 @@ class Generic:
             try:
                 os.makedirs(f"{tvdir}/build", exist_ok=True)
             except OSError as e:
-                self.say(f"mkdir: cannot create directory '{tvdir}/build': {e.strerror}\n")
+                self.say(f"mkdir: cannot create directory '{tvdir}/build': {strerror(e)}\n")
         else:
             _rm_rf(f"{tvdir}/build")
             if hassrc:
@@ -372,7 +373,7 @@ class Generic:
         manifest = os.path.join(os.path.dirname(os.path.normpath(mprefix)), "manifest")
         if not os.path.isfile(manifest):
             return 0
-        with open(manifest, errors="surrogateescape") as f:
+        with open(manifest, encoding="utf-8", errors="surrogateescape") as f:
             files = read_lines_escaped(f.read())
         dirs = set()
         for file in files:
@@ -384,7 +385,7 @@ class Generic:
                     if os.path.lexists(path) and not os.path.isdir(path):
                         os.unlink(path)
                 except OSError as e:
-                    self.say(f"rm: cannot remove '{path}': {e.strerror}\n")
+                    self.say(f"rm: cannot remove '{path}': {strerror(e)}\n")
             dirs.add(file.rsplit("/", 1)[0] if "/" in file else file)
         for dname in sorted(dirs):
             coreutils.rmdir_parents(f"{idir}/{dname}")
@@ -411,12 +412,12 @@ class Generic:
                 #  the time, so that a purge does not change it (and
                 #  rebuild the modules depending on it)
                 bid = buildid.build_id(self.b, prefix, target, self.formodule, self.module, "no-sources")
-            with open(f"build-id-{variant}", "w") as f:
+            with open(f"build-id-{variant}", "w", encoding="utf-8", newline="\n") as f:
                 #  get-build-id prints no newline, md5sum | cut does
                 f.write(bid if os.path.isdir("src") else bid + "\n")
         if os.path.isdir("build/install"):
             #  find . -type f > ../manifest (in build/install)
-            with open("build/manifest", "w") as f:
+            with open("build/manifest", "w", encoding="utf-8", newline="\n") as f:
                 f.write("".join(p + "\n" for p in _find_files("build/install", ".")))
         if self.get("DO_BUILD") != "no":
             tvdir = self.tvdir
@@ -441,7 +442,7 @@ class Generic:
                 with open(e, "rb") as f:
                     data += f.read()
             except OSError as err:
-                self.say(f"cat: {e}: {err.strerror}\n")
+                self.say(f"cat: {e}: {strerror(err)}\n")
         return data
 
     # ------------------------------------------------------------ driver

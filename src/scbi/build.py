@@ -37,6 +37,7 @@ from scbi.steps import generic as generic_steps
 from scbi.steps import interp
 from scbi.steps import wrapper as step_wrapper
 from scbi.steps.final import FinalStep
+from scbi.textio import write_text
 from scbi.vercmp import VERSION_ERROR, VERSION_OK, check_versions, get_version_number
 from scbi.walker import Walker
 
@@ -58,7 +59,7 @@ UPTODATE_MESSAGES = {
 def _read_first_line(path: Path) -> str:
     """read-content: first line of a file ("" if missing)."""
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             return f.readline().rstrip("\n")
     except OSError:
         return ""
@@ -322,19 +323,19 @@ class Builder:
         from scbi.planview import list_build_plan
 
         path = Path(self.target_dir(module, variant)) / "logs" / "build-plan"
-        path.write_text("# build plan\n" + "".join(f"{ln}\n" for ln in list_build_plan(self.d.plan)))
+        write_text(path, "# build plan\n" + "".join(f"{ln}\n" for ln in list_build_plan(self.d.plan)))
 
     def record_module_env(self, module: str, variant: str) -> None:
         """Port of ``record-module-env``."""
         log = Path(self.get("SCBI_LOGS"), self.get("TODAY"),
                    f"{self.get('SCBI_TARGET')}-{module}-{variant}-env.log")
         env = self.d.base_env()
-        with open(log, "w") as f:
+        with open(log, "w", encoding="utf-8", newline="\n") as f:
             f.write("==================== env \n")
             f.writelines(f"{k}={v}\n" for k, v in env.items())
         for tool, args in (("gprls", ["-v"]), ("gcc", ["-v"])):
             if shutil.which(tool, path=env.get("PATH")):
-                with open(log, "a") as f:
+                with open(log, "a", encoding="utf-8", newline="\n") as f:
                     f.write(f"==================== {tool} \n")
                     f.flush()
                     subprocess.run([tool, *args], stdout=f, stderr=f if tool == "gcc" else subprocess.DEVNULL,
@@ -359,7 +360,7 @@ class Builder:
                     line = f"export {name}='{value}'"
                 out.append(" ".join(words(line)))
         text = "\n".join(out) + ("\n" if out else "")
-        text += envtmp.read_text() if envtmp.exists() else ""
+        text += envtmp.read_text(encoding="utf-8") if envtmp.exists() else ""
         target, bdir = self.get("SCBI_TARGET"), self.get("SCBI_BDIR")
         lines = ["", "# SCBI_MODULES_DIR", "declare -A SCBI_MODULES_DIR=("]
         for key, v in self.modules_dir.items():
@@ -367,15 +368,15 @@ class Builder:
             v = v.removeprefix(bdir)
             lines.append(f'  ["{key}"]="$SCBI_BDIR{v}"')
         lines.append(")")
-        path.write_text(text + "\n".join(lines) + "\n")
+        write_text(path, text + "\n".join(lines) + "\n")
 
     def triggered_by(self, module: str, drefs: Path, build_deps: Path) -> None:
         """Port of ``triggered-by``: dependencies whose build id changed."""
         if not (drefs.is_file() and build_deps.is_file()):
             return
-        old = {ln.split()[0] for ln in build_deps.read_text().splitlines() if ln.split()}
+        old = {ln.split()[0] for ln in build_deps.read_text(encoding="utf-8").splitlines() if ln.split()}
         changed = []
-        for ln in drefs.read_text().splitlines():
+        for ln in drefs.read_text(encoding="utf-8").splitlines():
             f = ln.split()
             if f and f[0] not in old:
                 changed.append(f)
@@ -401,7 +402,7 @@ class Builder:
             idest = idir.replace(bdir, "<sandbox>", 1) if bdir else idir
             idest = idest.replace(home, "$HOME", 1) if home else idest
             self.ilog(module, "copy install into", idest)
-            Path(bdir, module, f"install-{self.get('SCBI_TARGET')}-id").write_text(f"{variant}\n{idir}\n")
+            write_text(Path(bdir, module, f"install-{self.get('SCBI_TARGET')}-id"), f"{variant}\n{idir}\n")
             sudo = []
             try:
                 os.makedirs(idir, exist_ok=True)
@@ -422,7 +423,7 @@ class Builder:
             #  run with sudo when needed
             from scbi import fsync
 
-            with lock, open(log, "a") as f:
+            with lock, open(log, "a", encoding="utf-8", newline="\n") as f:
                 if self.install_conflicts(module, tvdir, idir):
                     raise Exit(1)
                 if sudo:
@@ -485,7 +486,7 @@ class Builder:
         if any(h.startswith(key) for h in self.handled):
             return
         self.handled.add(key)
-        with open(self.get("SCBI_HANDLED"), "a") as f:
+        with open(self.get("SCBI_HANDLED"), "a", encoding="utf-8", newline="\n") as f:
             f.write(key + "\n")
         #  the second scope of the functions and variables of its hooks
         d.registry.agg_scope[module] = self.agg_metas if is_aggregated not in ("", "no") else ()
@@ -764,8 +765,8 @@ class Builder:
         is_utd = "no"
         tvdir = self.target_dir(meta, variant)
         os.chdir(mdir)
-        Path(f"build-id-{variant}").write_text(
-            build_id(self, self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), formodule, meta, variant))
+        write_text(Path(f"build-id-{variant}"),
+                   build_id(self, self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), formodule, meta, variant))
         forced = d.is_forced(meta, variant)
         if _same(Path(f"build-id-{variant}"), Path(tvdir, "build-id")) and not forced:
             is_utd = "yes"
@@ -890,7 +891,7 @@ class Builder:
                 return 1
         bid = Path(self.host_dir(module, variant, "build-id"))
         if bid.is_file():
-            with open(drefs, "a") as f:
+            with open(drefs, "a", encoding="utf-8", newline="\n") as f:
                 f.write(f"{_read_first_line(bid)} {module}\n")
         elif self.get("DRY_RUN") != "yes":
             self.elog(module, f"not built for {self.get('SCBI_HOST')}")
@@ -955,7 +956,7 @@ class Builder:
         """Port of ``record-dref``."""
         biv = Path(self.get("SCBI_BDIR"), module, f"build-id-{variant}")
         if biv.is_file():
-            with open(file, "a") as f:
+            with open(file, "a", encoding="utf-8", newline="\n") as f:
                 f.write(f"{_read_first_line(biv)} {module}\n")
 
     def module_name(self, modref: str, formodule: str) -> str:

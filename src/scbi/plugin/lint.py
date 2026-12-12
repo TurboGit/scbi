@@ -707,7 +707,7 @@ def dependency_vars(name: str, data: dict, find) -> frozenset[str]:
         if path is None:
             return None
         try:
-            d = yaml.load(Path(path).read_text(errors="replace"), Loader=yamlfmt._Loader)
+            d = yaml.load(Path(path).read_text(encoding="utf-8", errors="replace"), Loader=yamlfmt._Loader)
         except (OSError, yaml.YAMLError):
             return None
         return d if isinstance(d, dict) else None

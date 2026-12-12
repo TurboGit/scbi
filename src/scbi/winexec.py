@@ -82,3 +82,9 @@ def native_path(path: str) -> str:
     except OSError:
         return path
     return out or path
+
+
+def posix_sep(path: str) -> str:
+    """``path`` with ``/`` separators (a relative path recorded in a file
+    list, a manifest...: the same on Windows as on Linux)."""
+    return path.replace(os.sep, "/") if os.sep != "/" else path

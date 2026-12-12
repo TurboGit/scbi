@@ -39,7 +39,7 @@ class IniDB:
     def load_file(self, path: Path) -> None:
         """Port of ``ini-load-file``."""
         section = ""
-        for raw in read_lines(Path(path).read_text()):
+        for raw in read_lines(Path(path).read_text(encoding="utf-8")):
             #  read -r line: IFS whitespace removed at both ends
             line = raw.strip(" \t\n")
             if _COMMENT.match(line):

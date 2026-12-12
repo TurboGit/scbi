@@ -23,6 +23,8 @@ import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from scbi.errors import strerror
+
 MAX_FUZZ = 2
 
 _UNIFIED = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -485,7 +487,7 @@ def apply(data: bytes, cwd: str = ".", strip: int = 1) -> tuple[int, str, str]:
             content = Path(spath).read_bytes() if exists else b""
             st = os.stat(spath) if exists else None
         except OSError as e:
-            out.append(f"can't open {source}: {e.strerror}\n")
+            out.append(f"can't open {source}: {strerror(e)}\n")
             status = max(status, 1)
             continue
         if fp.created and exists and content and fp.hunks:

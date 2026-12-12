@@ -21,6 +21,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
+from scbi.errors import strerror
 from scbi.plugin import catalog, formats
 from scbi.plugin.lift import parse_hook_name
 from scbi.plugin.model import Commands
@@ -49,7 +50,7 @@ class _Sink:
                 open(path, mode).close()
                 self.paths.append(path)
             except OSError as e:
-                sys.stderr.write(f"tee: {path}: {e.strerror}\n")
+                sys.stderr.write(f"tee: {path}: {strerror(e)}\n")
         self.console = console
 
     def line(self, text: str) -> None:
@@ -64,7 +65,7 @@ class _Sink:
     def files(self, text: str) -> None:
         """To the log files only (not the console)."""
         for path in self.paths:
-            with open(path, "a", errors="surrogateescape") as f:
+            with open(path, "a", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
                 f.write(text)
 
 
@@ -193,7 +194,7 @@ class StepWrapper:
         """``tail -100 $mlog | grep -v "^_[_]*TRACE: "``, without the driver
         messages (already on the console)."""
         try:
-            with open(mlog, errors="replace") as f:
+            with open(mlog, encoding="utf-8", errors="replace") as f:
                 lines = deque(f, maxlen=100)
         except OSError:
             return
@@ -212,7 +213,7 @@ def copy_plugin(plugins: str, plugin: str, dest: str, errors: list[str], registr
         try:
             shutil.copy(definition, dest)
         except OSError as e:
-            errors.append(f"cp: cannot create regular file '{dest}': {e.strerror}")
+            errors.append(f"cp: cannot create regular file '{dest}': {strerror(e)}")
     pdef = registry.definitions.get(plugin)
     for inh in (pdef.inherits if pdef else ()):
         copy_plugin(plugins, inh.parent, dest, errors, registry)
@@ -220,7 +221,7 @@ def copy_plugin(plugins: str, plugin: str, dest: str, errors: list[str], registr
 
 def _append(path: str, text: str) -> None:
     try:
-        with open(path, "a") as f:
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
             f.write(text)
     except OSError:
         pass

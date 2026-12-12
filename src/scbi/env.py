@@ -164,7 +164,7 @@ class Environment:
         if self.record is not None:
             #  echo define-var $ACTION $VAR \"$VALUE\" >> $SCBI_ENV_MODULE
             line = " ".join(words(f'define-var {action} {var} "{value}"'))
-            with open(self.record, "a") as f:
+            with open(self.record, "a", encoding="utf-8", newline="\n") as f:
                 f.write(line + "\n")
 
         if windows and var == "PATH" and sys.platform != "win32":

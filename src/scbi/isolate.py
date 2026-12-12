@@ -289,7 +289,7 @@ def setup(builder, formodule: str, modref: str, module: str, variant: str, tvdir
     logs = os.path.join(tvdir, "logs")
     try:
         os.makedirs(logs, exist_ok=True)
-        with open(os.path.join(logs, "isolate"), "w", errors="surrogateescape") as f:
+        with open(os.path.join(logs, "isolate"), "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
             i = 0
             while i < len(args):
                 n = 1 if args[i] in ("--ro-overlay", "--tmpfs", "--overlay-src", "--remount-ro") else 2

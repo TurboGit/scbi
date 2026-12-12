@@ -9,6 +9,7 @@ import shlex
 import subprocess
 
 from scbi.bashcompat import ShellSyntaxError, shell_words
+from scbi.errors import strerror
 from scbi.hooks import builtins, sandbox
 from scbi.hooks.context import HookContext
 from scbi.hooks.expand import expand
@@ -197,7 +198,7 @@ def _import(command: str, ctx: HookContext, base_env: dict[str, str] | None) -> 
         proc = subprocess.run(windows_argv(argv, env.get("PATH"), str(ctx.cwd)), capture_output=True,
                               text=True, cwd=ctx.cwd, env=env)
     except OSError as e:
-        raise EvalError(f"import {command}: {e.strerror}") from None
+        raise EvalError(f"import {command}: {strerror(e)}") from None
     #  unquoted $(...): the output words joined with a space, then parsed
     lexer = shlex.shlex(" ".join(proc.stdout.split()), posix=True, punctuation_chars=";")
     lexer.whitespace_split = True

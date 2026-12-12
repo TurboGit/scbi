@@ -61,6 +61,7 @@ from typing import IO
 
 from scbi.bashcompat import glob_in
 from scbi.bashenv import quote
+from scbi.errors import strerror
 from scbi.hooks import builtins as _builtins
 from scbi.hooks import sandbox
 from scbi.hooks.context import HookContext
@@ -735,7 +736,7 @@ class Runner:
                     f.write(text)
                 state.status = 0
             except OSError as e:
-                self.error(state, step.line, f"{path}: {e.strerror}")
+                self.error(state, step.line, f"{path}: {strerror(e)}")
                 state.status = 1
 
     # -------------------------------------------------------- expansion
@@ -1244,7 +1245,7 @@ class Runner:
                 elif os.path.lexists(real):
                     os.unlink(real)
             except OSError as e:
-                error(f"cannot delete '{a}': {e.strerror or e}")
+                error(f"cannot delete '{a}': {strerror(e)}")
                 status = 1
         return status
 
@@ -1300,7 +1301,7 @@ class Runner:
                 os.replace(src, dst)
             except OSError as e:
                 if e.errno != errno.EXDEV:
-                    error(f"cannot move '{a}' to '{dest_arg}': {e.strerror or e}")
+                    error(f"cannot move '{a}' to '{dest_arg}': {strerror(e)}")
                     status = 1
                     continue
                 try:
@@ -1312,7 +1313,7 @@ class Runner:
                         shutil.copy2(src, dst, follow_symlinks=False)
                         os.unlink(src)
                 except OSError as e2:
-                    error(f"cannot move '{a}' to '{dest_arg}': {e2.strerror or e2}")
+                    error(f"cannot move '{a}' to '{dest_arg}': {strerror(e2)}")
                     status = 1
         return status
 
@@ -1372,7 +1373,7 @@ class Runner:
                 with open(self._path(a, state), encoding="utf-8", errors="replace", newline="") as f:
                     texts.append(f.read())
             except OSError as e:
-                error(f"{a}: {e.strerror or e}, nothing printed")
+                error(f"{a}: {strerror(e)}, nothing printed")
                 return 1
         for text in texts:
             lines = text.split("\n")
@@ -1418,7 +1419,7 @@ class Runner:
             store.data[key] = value
             store.save()
         except OSError as e:
-            error(f"cannot record '{key}': {e.strerror or e}")
+            error(f"cannot record '{key}': {strerror(e)}")
             return 1
         return 0
 
@@ -1482,7 +1483,7 @@ class Runner:
                 else:
                     _copy_file(spath, target)
             except OSError as e:
-                error(f"cannot copy '{src}' to '{dest}': {e.strerror or e}")
+                error(f"cannot copy '{src}' to '{dest}': {strerror(e)}")
                 status = 1
         return status
 
@@ -1589,7 +1590,7 @@ class Runner:
             with open(spath, "rb") as f:
                 text = f.read().decode("utf-8", "surrogateescape")
         except OSError as e:
-            error(f"can't read {src}: {e.strerror or e}")
+            error(f"can't read {src}: {strerror(e)}")
             return 2
         new = sedscript.run(cmds, text)
         data = new.encode("utf-8", "surrogateescape")
@@ -1607,7 +1608,7 @@ class Runner:
                 with _open_write(dpath, "wb") as f:
                     f.write(data)
         except OSError as e:
-            error(f"couldn't write {dest[0] if dest else src}: {e.strerror or e}")
+            error(f"couldn't write {dest[0] if dest else src}: {strerror(e)}")
             return 4
         return 0
 
@@ -1631,7 +1632,7 @@ class Runner:
             try:
                 f = _open_write(path, "a" if r.op.endswith(">>") else "w")
             except OSError as e:
-                state.err(f"{self.where}: line {line}: {target}: {e.strerror}\n")
+                state.err(f"{self.where}: line {line}: {target}: {strerror(e)}\n")
                 close()
                 return None, None, close
             files.append(f)
@@ -1662,7 +1663,7 @@ class Runner:
             try:
                 f = open(path, mode) if mode == "rb" else _open_write(path, mode)  # noqa: SIM115
             except OSError as e:
-                state.err(f"{self.where}: line {line}: {path}: {e.strerror}\n")
+                state.err(f"{self.where}: line {line}: {path}: {strerror(e)}\n")
                 for o in opened:
                     o.close()
                 return False

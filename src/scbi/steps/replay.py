@@ -65,13 +65,13 @@ def write(path: str, r: Replay) -> None:
             "params": r.params, "variables": r.variables, "config-options": r.config_options,
             "run": r.run if r.run.endswith("\n") else r.run + "\n",
             "functions": r.functions, "driver": r.driver, "environment": r.environment}
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(f"# scbi replay {path}\n")
         yaml.dump(data, f, Dumper=_Dumper, sort_keys=False, default_flow_style=False, allow_unicode=True)
 
 
 def load(path: str) -> Replay:
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f)
     if not isinstance(data, dict) or data.get("replay") != VERSION:
         raise ValueError(f"{path}: not a replay file")

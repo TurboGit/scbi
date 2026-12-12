@@ -60,7 +60,7 @@ def record(driver, module: str, variant: str, step: str, begin: tuple[float, flo
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         #  one write of a short line: atomic with several writers
-        with open(path, "a") as f:
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
             f.write("\t".join(fields) + "\n")
     except OSError:
         pass

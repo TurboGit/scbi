@@ -6,6 +6,8 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 
+from scbi.errors import strerror
+
 
 def sandbox_roots(env) -> list[str]:
     """The real paths of the sandbox: $SCBI_BDIR and the install prefix
@@ -61,7 +63,7 @@ def make_dirs(dirs: list[tuple[str, str]], roots: list[str],
         try:
             os.makedirs(path, exist_ok=True)
         except OSError as e:
-            error(f"cannot create directory '{arg}': {e.strerror or e}")
+            error(f"cannot create directory '{arg}': {strerror(e)}")
             status = 1
     return status
 
@@ -245,7 +247,7 @@ def link_into(targets: list[str], dest: str, cwd: str, roots: list[str],
             else:
                 make_file_link(target, treal, lreal, platform)
         except OSError as e:
-            error(f"cannot link '{shown}' to '{target}': {e.strerror or e}")
+            error(f"cannot link '{shown}' to '{target}': {strerror(e)}")
             status = 1
     return status
 
@@ -289,6 +291,6 @@ def link_dir(target: str, link: str, cwd: str, roots: list[str],
             return 1
         make_dir_link(target, treal, lreal, platform)
     except OSError as e:
-        error(f"cannot link '{link}' to '{target}': {e.strerror or e}")
+        error(f"cannot link '{link}' to '{target}': {strerror(e)}")
         return 1
     return 0

@@ -19,6 +19,8 @@ import time
 import zipfile
 from typing import Callable
 
+from scbi.errors import strerror
+
 #  the files of the version control systems (GNU tar --exclude-vcs)
 VCS_NAMES = frozenset({
     "CVS", ".cvsignore", "RCS", "SCCS", ".git", ".gitignore", ".gitattributes", ".gitmodules",
@@ -48,7 +50,7 @@ def _zstd_options(level: int) -> dict:
 
 
 def _strerror(e: OSError) -> str:
-    return e.strerror or str(e)
+    return strerror(e)
 
 
 # ------------------------------------------------------------------ create

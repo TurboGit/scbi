@@ -23,6 +23,8 @@ from __future__ import annotations
 import os
 import re
 
+from scbi.winexec import posix_sep
+
 TEXT, LINK, BINARY, OTHER = "text", "link", "binary", "other"
 #  the files left out of an entry
 EXCLUDED = re.compile(r"(^|/)__pycache__(/|$)|\.pyc$")
@@ -46,7 +48,7 @@ def _files(tree: str):
     for dirpath, dirnames, filenames in os.walk(tree):
         for name in sorted(filenames) + sorted(n for n in dirnames if os.path.islink(os.path.join(dirpath, n))):
             path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, tree)
+            rel = posix_sep(os.path.relpath(path, tree))
             if EXCLUDED.search(rel):
                 continue
             yield rel, path
