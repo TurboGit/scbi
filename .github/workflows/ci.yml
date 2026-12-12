@@ -7,6 +7,10 @@
 # Jobs (run in parallel):
 #   tests            pytest unit tests + regression drivers, one job per
 #                    Python version (3.9 to 3.14) - must pass
+#   tests-windows    the same on Windows, MSYS2 providing bash and the
+#                    tools: with the MSYS2 Python (flavor msys2) and with
+#                    a Windows Python (flavor native) - warns, does not
+#                    fail (continue-on-error) until it passes
 #   lint             ruff check - warns, does not fail
 #   static-analysis  ty check - warns, does not fail
 #
@@ -86,6 +90,84 @@ jobs:
         with:
           name: junit-py${{ matrix.python }}
           path: tests/junit.xml
+          if-no-files-found: ignore
+
+  tests-windows:
+    name: tests-windows (${{ matrix.flavor }})
+    runs-on: windows-latest
+    #  not yet required: remove when both flavors pass
+    continue-on-error: true
+
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [msys2, native]
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Keep the line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          #  the native flavor finds the Windows Python first in PATH
+          path-type: ${{ matrix.flavor == 'native' && 'inherit' || 'minimal' }}
+          install: >-
+            git subversion mercurial rsync make zip unzip patch diffutils
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+            ${{ matrix.flavor == 'msys2' && 'python python-pip python-yaml' || '' }}
+
+      - name: Set up the Windows Python
+        if: matrix.flavor == 'native'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the Python packages
+        if: matrix.flavor == 'native'
+        shell: pwsh
+        run: python -m pip install pyyaml pytest pytest-xdist jsonschema
+
+      #  pure Python packages (jsonschema needs Rust here: test_schema
+      #  skipped)
+      - name: Install the Python packages (MSYS2)
+        if: matrix.flavor == 'msys2'
+        run: python -m pip install --break-system-packages pytest pytest-xdist
+
+      - name: Show the setup
+        run: |
+          uname -a
+          command -v python python3 bash sh gcc || true
+          python -c "import sys, platform; print(sys.platform, platform.uname())"
+
+      - name: Run the unit tests
+        run: |
+          python -m pytest -q -p no:cacheprovider -n auto \
+            --junitxml=tests/junit-unit-win-${{ matrix.flavor }}.xml tests/unit
+
+      - name: Run the regression drivers
+        if: always()
+        run: |
+          python -m pytest -q -p no:cacheprovider -n auto \
+            --junitxml=tests/junit-win-${{ matrix.flavor }}.xml tests/drivers
+
+      - name: Upload the JUnit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-windows-${{ matrix.flavor }}
+          path: tests/junit-*win-*.xml
           if-no-files-found: ignore
 
   lint:
