@@ -1202,3 +1202,21 @@ def test_windows_argv(tmp_path, monkeypatch):
     #  a script without extension (found as bash does), run by sh
     assert winexec.windows_argv(["tool", "a"], path, str(tmp_path)) == [sh, tool, "a"]
     assert winexec.windows_argv(["nope", "a"], path, str(tmp_path)) == ["nope", "a"]
+
+
+def test_drain_threads_crlf():
+    """The \\r\\n of a Windows program as \\n, also across the chunks read."""
+    import io
+
+    from scbi.hooks.cmdlang import _drain_threads
+
+    class Chunks(io.RawIOBase):
+        def __init__(self, parts):
+            self.parts = list(parts)
+
+        def read1(self, n=-1):
+            return self.parts.pop(0) if self.parts else b""
+
+    out = []
+    _drain_threads([(Chunks([b"a\r", b"\nb\r\n", b"c\r"]), out.append)])
+    assert "".join(out) == "a\nb\nc\r"

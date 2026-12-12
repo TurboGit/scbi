@@ -155,6 +155,27 @@ jobs:
           command -v bash sh gcc cygpath
           "$py" -c "import sys, platform, yaml; print(sys.executable, sys.platform, platform.uname())"
 
+      #  TEMPORARY: the environment given back by bash to the harness
+      - name: Diagnose the shell state of the harness
+        continue-on-error: true
+        run: |
+          "$PY" - <<'PYEOF'
+          import os, sys, tempfile, pathlib
+          sys.path[:0] = ["tests", "src"]
+          import scbi  # noqa: F401
+          from harness import Driver, make_root
+          root = pathlib.Path(tempfile.mkdtemp()) / "tests"
+          root.mkdir()
+          make_root(root)
+          t = Driver(root, "diag")
+          before = dict(t.env)
+          t.sh("X=1\nhello() { echo hi; }\ndeclare -fx hello")
+          for k in sorted(set(before) | set(t.env)):
+              if before.get(k) != t.env.get(k):
+                  print(f"{k!r}: {before.get(k)!r} -> {t.env.get(k)!r}")
+          print("cwd", t.cwd, "plugins dir:", os.path.isdir(t.env.get("SCBI_PLUGINS", "")))
+          PYEOF
+
       - name: Run the unit tests
         run: |
           "$PY" -m pytest -q -p no:cacheprovider -n auto \

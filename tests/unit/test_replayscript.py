@@ -36,7 +36,8 @@ def interpreted(r: replay.Replay) -> tuple[int, str]:
 
 #  Windows: bash of MSYS2 (from PATH), with the variables Windows needs
 _BASH = (shutil.which("bash") or "bash") if sys.platform == "win32" else "/bin/bash"
-_BASH_ENV = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ} if sys.platform == "win32" else {}
+_BASH_ENV = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "PATH") if k in os.environ} \
+    if sys.platform == "win32" else {}
 
 
 def scripted(r: replay.Replay, inline: bool = False) -> tuple[int, str]:

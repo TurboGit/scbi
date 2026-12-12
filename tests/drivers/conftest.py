@@ -92,6 +92,11 @@ LINUX_C_BUILDS = frozenset((
 ))
 
 
+#  The drivers checking the define-var of Linux (: lists, the PATH given):
+#  on Windows the lists are ; separated and PATH in the Windows form
+LINUX_DEFINE_VAR = frozenset(("test017", "test037"))
+
+
 def pytest_configure(config):
     config.addinivalue_line(
         "markers", "requires(*tools): skip the driver if an external tool (hg, svn...) is not installed"
@@ -102,6 +107,8 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if sys.platform == "win32" and item.path.stem in LINUX_C_BUILDS:
             item.add_marker(pytest.mark.skip(reason="Linux C build of the test plug-ins (.so, : lists)"))
+        if sys.platform == "win32" and item.path.stem in LINUX_DEFINE_VAR:
+            item.add_marker(pytest.mark.skip(reason="define-var of Linux (Windows: ; lists, Windows PATH)"))
         for marker in item.iter_markers(name="requires"):
             missing = [tool for tool in marker.args if shutil.which(tool) is None]
             if missing:
