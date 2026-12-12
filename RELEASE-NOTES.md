@@ -78,7 +78,8 @@ with the Bash driver of the `master` branch. The reference manual
   environment hooks (`env`, `build-env`...: lists of actions such as
   `set-var`, `add-to-var`, `make-dir`). The items of a list can be guarded with
   `if <condition>:` (`if cross:`, `if on deb,12:`, `if enabled(doc):`,
-  `if version(c-gcc) >= 13:`...).
+  `if version(c-gcc) >= 13:`...), one item or an indented list of items
+  under the condition, followed by `elif <condition>:` and `else:` branches.
 - `vcs` and `archive` as records (`proxy`, `options`, `protocol`, `url`,
   `file`, `dir`).
 - `inherit` (the hooks of other plug-ins), `with-variants` (variants using
