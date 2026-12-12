@@ -13,6 +13,6 @@ out-of-tree: false
 
 install: |-
   make-dir ../install
-  mv ./pixel-saver@deadalnix.me ../install
+  move ./pixel-saver@deadalnix.me ../install
 
 prefix: $HOME/.local/share/gnome-shell/extensions

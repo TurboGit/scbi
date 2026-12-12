@@ -15,7 +15,10 @@ config: make configure && ./configure --prefix=$PREFIX CFLAGS="-O2"
 
 build: make -j6 PREFIX=$PREFIX all doc
 
-install: make PREFIX=$PREFIX install install-doc && sudo cp contrib/completion/git-completion.bash $PREFIX/etc/
+install: |-
+  make PREFIX=$PREFIX install install-doc
+  if not on windows:
+      sudo cp contrib/completion/git-completion.bash $PREFIX/etc/
 
 prefix: /opt/git
 

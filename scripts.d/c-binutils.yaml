@@ -70,5 +70,6 @@ version: |-
       log 1 $TOOL not found
       echo $VERSION_ERROR
   else:
-      V = output $TOOL --version | head -1
+      V = output $TOOL --version
+      V = first-line $V
       echo ${V##* }
