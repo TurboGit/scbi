@@ -14,6 +14,22 @@ import shutil
 import subprocess
 import sys
 
+
+def which(name: str, path: str | None = None) -> str | None:
+    """``shutil.which``; on Windows also a file named exactly ``name`` in
+    ``path`` (an MSYS2 script without extension: ``hg``, ``autoreconf``,
+    a tool of the user), as bash finds it (shutil.which needs a PATHEXT
+    extension there)."""
+    found = shutil.which(name, path=path)
+    if found is not None or sys.platform != "win32" or os.path.dirname(name):
+        return found
+    for d in (path if path is not None else os.environ.get("PATH", "")).split(os.pathsep):
+        f = os.path.join(d, name)
+        if d and os.path.isfile(f):
+            return f
+    return None
+
+
 #  Programs Windows runs itself (CreateProcess)
 _WINDOWS_EXE = (".exe", ".com", ".bat", ".cmd")
 
@@ -40,9 +56,9 @@ def windows_command(argv: list[str], exe: str, path: str | None) -> tuple[list[s
             words = words[1:]
         if words:
             interp = [words[0].rsplit("/", 1)[-1], *words[1:]]
-    found = shutil.which(interp[0], path=path)
+    found = which(interp[0], path)
     if found is None and interp[0] == "python3":
-        found = shutil.which("python", path=path)
+        found = which("python", path)
     if found is None:
         return argv, exe
     return [found, *interp[1:], exe, *argv[1:]], found
@@ -60,7 +76,7 @@ def windows_argv(argv: list[str], path: str | None, cwd: str) -> list[str]:
         if not os.path.exists(exe):
             return argv
     else:
-        exe = shutil.which(argv[0], path=path)
+        exe = which(argv[0], path)
         if exe is None:
             return argv
     return windows_command(argv, exe, path)[0]
@@ -87,4 +103,37 @@ def native_path(path: str) -> str:
 def posix_sep(path: str) -> str:
     """``path`` with ``/`` separators (a relative path recorded in a file
     list, a manifest...: the same on Windows as on Linux)."""
-    return path.replace(os.sep, "/") if os.sep != "/" else path
+    #  the MSYS2 Python has os.sep / (MSYSTEM set) but its paths may
+    #  still hold \\
+    return path.replace("\\", "/") if sys.platform == "win32" else path
+
+
+_installed = False
+
+
+def install() -> None:
+    """On Windows (a Windows Python), every ``subprocess.Popen`` of a
+    command given as a list (no shell, no ``executable``) runs the program
+    found in the ``PATH`` of its environment, a script given to its
+    interpreter (windows_argv): CreateProcess searches System32 before
+    ``PATH`` (``bash.exe`` is the WSL launcher there, ``tar.exe``,
+    ``find.exe``...) and runs no ``#!`` script (``hg`` of MSYS2,
+    ``./configure``). Nothing elsewhere."""
+    global _installed
+    if sys.platform != "win32" or _installed:
+        return
+    _installed = True
+    init = subprocess.Popen.__init__
+
+    def __init__(self, args, *a, **kw):
+        if isinstance(args, (list, tuple)) and args and not kw.get("shell") and kw.get("executable") is None \
+                and len(a) < 2:
+            env = kw.get("env")
+            #  Path or PATH (the names are not case sensitive on Windows)
+            path = next((v for k, v in env.items() if k.upper() == "PATH"), None) if env is not None \
+                else os.environ.get("PATH")
+            cwd = kw.get("cwd")
+            args = windows_argv([os.fspath(x) for x in args], path, os.fspath(cwd) if cwd else os.getcwd())
+        init(self, args, *a, **kw)
+
+    subprocess.Popen.__init__ = __init__  # type: ignore[method-assign]

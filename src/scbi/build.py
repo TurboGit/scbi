@@ -40,6 +40,7 @@ from scbi.steps.final import FinalStep
 from scbi.textio import write_text
 from scbi.vercmp import VERSION_ERROR, VERSION_OK, check_versions, get_version_number
 from scbi.walker import Walker
+from scbi.winexec import which
 
 #  is-module-up-to-date statuses
 V_MATCHING, SRC_CHANGED, V_NOT_MATCHING, V_CANNOT_GET, V_ERROR = 0, 1, 2, 3, 4
@@ -334,7 +335,7 @@ class Builder:
             f.write("==================== env \n")
             f.writelines(f"{k}={v}\n" for k, v in env.items())
         for tool, args in (("gprls", ["-v"]), ("gcc", ["-v"])):
-            if shutil.which(tool, path=env.get("PATH")):
+            if which(tool, env.get("PATH")):
                 with open(log, "a", encoding="utf-8", newline="\n") as f:
                     f.write(f"==================== {tool} \n")
                     f.flush()
@@ -1139,7 +1140,9 @@ class Builder:
         #  set for a build installed from a binary store (one module)
         d.registry.functions.pop(f"{module}-cached", None)
 
-        envtmp = Path(tempfile.mkstemp(dir="/dev/shm" if os.path.isdir("/dev/shm") else None)[1])
+        fd, name = tempfile.mkstemp(dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
+        os.close(fd)
+        envtmp = Path(name)
         if is_uptodate == "no" or self.get("DO_TEST") != "no":
             d.set("SCBI_ENV_MODULE", str(envtmp))
             #  an exit (e.g. recursive dependencies) ends the module sub-shell

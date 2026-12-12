@@ -4,6 +4,7 @@ directories a plug-in may write to, $SCBI_BDIR and the install prefix."""
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable
 
 from scbi.errors import strerror
@@ -72,6 +73,8 @@ def _is_link(path: str) -> bool:
     """``path`` is a symbolic link or (Windows) a directory junction."""
     if os.path.islink(path):
         return True
+    if sys.platform != "win32":
+        return False
     isjunction = getattr(os.path, "isjunction", None)  # Python >= 3.12
     if isjunction is not None:
         return isjunction(path)

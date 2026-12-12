@@ -69,7 +69,7 @@ from scbi.hooks.expand import ExpandError, _split_if, expand
 from scbi.plugin import expr
 from scbi.plugin.model import BUILTINS
 from scbi.vercmp import check_versions
-from scbi.winexec import windows_command
+from scbi.winexec import which, windows_command
 
 #  Functions usable in an assignment (VAR = <function> args)
 FUNCTIONS = (
@@ -978,7 +978,7 @@ class Runner:
         if name == "dirname":
             return os.path.dirname(args[0].rstrip("/")) or "." if args else "."
         if name == "command-path":
-            return shutil.which(args[0], path=state.env.get("PATH")) or "" if args else ""
+            return which(args[0], state.env.get("PATH")) or "" if args else ""
         if name == "uppercase":
             return " ".join(args).upper()
         if name == "lowercase":
@@ -1369,6 +1369,10 @@ class Runner:
             return 1
         texts = []
         for a in args[1:]:
+            if os.path.isdir(self._path(a, state)):
+                #  as on Linux (Windows: permission denied)
+                error(f"{a}: {os.strerror(errno.EISDIR)}, nothing printed")
+                return 1
             try:
                 with open(self._path(a, state), encoding="utf-8", errors="replace", newline="") as f:
                     texts.append(f.read())
@@ -1712,7 +1716,7 @@ class Runner:
                     path = self._path(argv[0], state)
                     exe = (path if sys.platform == "win32" else argv[0]) if os.path.exists(path) else None
                 else:
-                    exe = shutil.which(argv[0], path=env.get("PATH"))
+                    exe = which(argv[0], env.get("PATH"))
                 if exe is None:
                     #  as Bash: a path is not searched in PATH
                     why = "No such file or directory" if "/" in argv[0] else "command not found"
@@ -1786,6 +1790,9 @@ class Runner:
 
     @staticmethod
     def _drain(readers: list[tuple[IO[bytes], Callable[[str], object]]]) -> None:
+        if sys.platform == "win32":
+            _drain_threads(readers)
+            return
         import selectors
 
         sel = selectors.DefaultSelector()
@@ -1814,6 +1821,38 @@ class Runner:
                 return 1
             chain.append((cmd, env_extra, argv))
         return self.external(chain, state, line)
+
+
+def _drain_threads(readers: list[tuple[IO[bytes], Callable[[str], object]]]) -> None:
+    """``Runner._drain`` on Windows, where select works on sockets only:
+    a thread reads each stream, the sinks are called by this thread in
+    the order the data arrives."""
+    import queue
+    import threading
+
+    chunks: queue.Queue = queue.Queue()
+
+    def read(stream: IO[bytes], sink: Callable[[str], object]) -> None:
+        try:
+            while True:
+                data = stream.read1(65536)
+                if not data:
+                    break
+                chunks.put((sink, data))
+        finally:
+            stream.close()
+            chunks.put(None)
+
+    for stream, sink in readers:
+        threading.Thread(target=read, args=(stream, sink), daemon=True).start()
+    open_streams = len(readers)
+    while open_streams:
+        item = chunks.get()
+        if item is None:
+            open_streams -= 1
+            continue
+        sink, data = item
+        sink(data.decode(errors="replace"))
 
 
 def _is_script(exe: str) -> bool:

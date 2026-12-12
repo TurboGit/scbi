@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -24,7 +23,7 @@ from pathlib import Path
 from scbi.bashcompat import GLOB_CHARS, glob_in, words
 from scbi.errors import strerror
 from scbi.hooks.context import HookContext
-from scbi.winexec import native_path, windows_argv
+from scbi.winexec import native_path, which, windows_argv
 
 
 class BuiltinError(Exception):
@@ -221,7 +220,7 @@ def command_path(ctx: HookContext, tool: str = "") -> str:
     not found."""
     if not tool:
         return ""
-    return shutil.which(tool, path=ctx.env.get("PATH") or None) or ""
+    return which(tool, ctx.env.get("PATH") or None) or ""
 
 
 def store_key(ctx: HookContext, key: str = "") -> str:

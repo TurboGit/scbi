@@ -36,6 +36,7 @@ from scbi.modref import parse_module_ref
 from scbi.plan import PlanError, PlanLoader, PlanState, load_ref
 from scbi.plugin import formats
 from scbi.textio import write_text
+from scbi.winexec import which
 
 #  Replaced by the installation (as in the Bash driver)
 SCBI_VERSION = "@VERSION@"
@@ -195,7 +196,7 @@ class Driver:
         return self.sv.environ()
 
     def which(self, prog: str) -> str | None:
-        return shutil.which(prog, path=self.get("PATH"))
+        return which(prog, self.get("PATH"))
 
     # ------------------------------------------------------------- globals
 
@@ -257,7 +258,9 @@ class Driver:
             s("SCBI_JOBS", str(os.cpu_count() or 1), export=True)
         if not self.get("SCBI_HALF_JOBS"):
             s("SCBI_HALF_JOBS", str(int(self.get("SCBI_JOBS") or "1") // 2), export=True)
-        s("SCBI_HANDLED", tempfile.mkstemp(dir="/dev/shm" if os.path.isdir("/dev/shm") else None)[1])
+        fd, handled = tempfile.mkstemp(dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
+        os.close(fd)
+        s("SCBI_HANDLED", handled)
         s("SCBI_CURRENT_MODULE", "", export=True)
         #  the run of the step times (scbi.steptime), the one of the
         #  parent for a nested run

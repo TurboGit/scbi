@@ -27,11 +27,12 @@ from scbi.hooks import sandbox
 from scbi.sources.archive import extract, registry
 from scbi.sources.data import archive_data
 from scbi.sources.run import command_env
+from scbi.winexec import which
 
 
 def check_tool(name: str, env: dict[str, str]) -> bool:
     """``check-tool``: ``command -v`` finds it."""
-    return bool(name) and shutil.which(name, path=env.get("PATH")) is not None
+    return bool(name) and which(name, env.get("PATH")) is not None
 
 
 class _Runner(Protocol):

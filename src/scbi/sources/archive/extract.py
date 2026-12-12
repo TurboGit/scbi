@@ -5,10 +5,10 @@ single top directory, or the given sub-directory, or everything)."""
 from __future__ import annotations
 
 import os
-import shutil
 
 from scbi import archives
 from scbi.bashcompat import words
+from scbi.winexec import which
 
 #  the formats Python does not read: (substring of the archive name, tool
 #  checked, command)
@@ -20,7 +20,7 @@ MISSING = {"7z": "missing 7z tool to decompress this archive",
 
 
 def _tool(name: str, env: dict[str, str]) -> bool:
-    return shutil.which(name, path=env.get("PATH")) is not None
+    return which(name, env.get("PATH")) is not None
 
 
 def unpack(io, tmp: str, path: str, tarsrc: str, env: dict[str, str], elog) -> int | None:

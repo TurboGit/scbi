@@ -40,6 +40,11 @@ def _pattern(roots: list[str]) -> re.Pattern:
                       + b")(?![A-Za-z0-9_.+~-])")
 
 
+def _readlink(path: str) -> bytes:
+    """The target of a link, with / separators (Windows writes \\)."""
+    return posix_sep(os.readlink(path)).encode(errors="surrogateescape")
+
+
 def _is_text(data: bytes) -> bool:
     return b"\0" not in data[:8192]
 
@@ -60,7 +65,7 @@ def scan(tree: str, roots: list[str]) -> list[dict]:
     out = []
     for rel, path in _files(tree):
         if os.path.islink(path):
-            target = os.readlink(path).encode(errors="surrogateescape")
+            target = _readlink(path)
             if os.path.isabs(target) and pattern.match(target):
                 out.append({"path": rel, "kind": LINK})
             continue
@@ -109,7 +114,7 @@ def relocate(tree: str, files: list[dict], mapping: list[tuple[str, str]], patch
         path = os.path.join(tree, entry["path"])
         kind = entry["kind"]
         if kind == LINK:
-            target = os.readlink(path).encode(errors="surrogateescape")
+            target = _readlink(path)
             os.unlink(path)
             os.symlink(sub(target).decode(errors="surrogateescape"), path)
             continue
@@ -190,7 +195,7 @@ def remaining(tree: str, files: list[dict], mapping: list[tuple[str, str]]) -> l
     for entry in files:
         path = os.path.join(tree, entry["path"])
         if entry["kind"] == LINK:
-            data = os.readlink(path).encode(errors="surrogateescape")
+            data = _readlink(path)
         else:
             try:
                 with open(path, "rb") as f:
