@@ -13,7 +13,7 @@ from scbi.binstore import key, relocate
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace(os.sep, "/")
+    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
 
 
 class FakeDriver:
@@ -243,6 +243,7 @@ def _exercise(store, tmp_path):
     assert store.list("t/m") == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a local path as the path of an ssh:// URL")
 def test_ssh_store(tmp_path):
     from scbi.binstore import stores
 

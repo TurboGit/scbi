@@ -1,7 +1,9 @@
 """scbi.sedscript: sed scripts in Python, checked against GNU sed."""
 
+import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -50,9 +52,13 @@ SCRIPTS = [
 ]
 
 
+#  the sed of the system (Windows: of MSYS2, from the PATH)
+_PATH = os.environ.get("PATH", "") if sys.platform == "win32" else "/usr/bin:/bin"
+
+
 def _gnu(script: str, text: str) -> str:
     return subprocess.run(["sed", "-e", script], input=text, capture_output=True, text=True, check=True,
-                          env={"LANG": "C.UTF-8", "PATH": "/usr/bin:/bin"}).stdout
+                          env={"LANG": "C.UTF-8", "PATH": _PATH}).stdout
 
 
 @pytest.mark.parametrize("script", SCRIPTS)

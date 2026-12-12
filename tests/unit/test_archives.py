@@ -15,7 +15,7 @@ from scbi import archives
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace(os.sep, "/")
+    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
 
 
 def _src(root):
@@ -138,6 +138,7 @@ def test_zip_round_trip(tmp_path):
     assert sys.platform == "win32" or os.stat(dest / "rep/sub/run.sh").st_mode & 0o111
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the permissions recorded by zip (Windows: none)")
 @pytest.mark.skipif(shutil.which("zip") is None, reason="no zip")
 def test_zip_as_zip(tmp_path):
     rep = _src(tmp_path)

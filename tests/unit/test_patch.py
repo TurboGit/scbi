@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -403,6 +404,8 @@ def _gnu(root: Path, data: bytes) -> int:
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_as_gnu_patch(tmp_path, name):
+    if name == "crlf" and sys.platform == "win32":
+        pytest.skip("patch of MSYS2 removes the CR of the files")
     files, text = CASES[name]
     data = text.encode()
     py = tmp_path / "py"

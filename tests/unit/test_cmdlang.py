@@ -16,7 +16,7 @@ from scbi.hooks.context import HookContext
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace(os.sep, "/")
+    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
 
 
 def make(tmp_path, env=None, **kw):
@@ -1152,3 +1152,19 @@ def test_windows_command(tmp_path):
     assert windows_command(["npm"], "C:/n/npm.CMD", path) == (["npm"], "C:/n/npm.CMD")
     script.write_text("#!/usr/bin/perl\n")
     assert windows_command(["c"], str(script), path) == (["c"], str(script))
+
+
+def test_drain_threads():
+    """The output of the commands read by threads (Windows: no select on
+    pipes): each stream to its sink, all the data, in order per stream."""
+    import subprocess
+
+    from scbi.hooks.cmdlang import _drain_threads
+
+    code = "import sys\nfor i in range(2000):\n    print(i)\n    print('e', i, file=sys.stderr)\n"
+    proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, err = [], []
+    _drain_threads([(proc.stdout, out.append), (proc.stderr, err.append)])
+    assert proc.wait() == 0
+    assert "".join(out).split() == [str(i) for i in range(2000)]
+    assert "".join(err).splitlines() == [f"e {i}" for i in range(2000)]

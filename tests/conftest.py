@@ -4,6 +4,12 @@ import pathlib
 import sys
 
 if sys.platform == "win32":
+    #  the subprocesses of the tests too run the programs of PATH (not
+    #  bash.exe of System32, the WSL launcher), the scripts by their
+    #  interpreter (scbi.winexec.install)
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+    import scbi  # noqa: F401
+
     #  Windows Python: the texts the tests write (scripts run by the MSYS2
     #  sh, files compared with the outputs) keep their \n line ends, and
     #  are UTF-8, as on Linux

@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,9 +14,10 @@ from scbi import fsync
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace(os.sep, "/")
+    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
 
-HAS_RSYNC = shutil.which("rsync") is not None
+#  Windows: rsync of MSYS2 cannot be compared (other paths, no permissions)
+HAS_RSYNC = shutil.which("rsync") is not None and sys.platform != "win32"
 
 
 def _write(path, text, mode=0o644, mtime=None):

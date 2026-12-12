@@ -4,6 +4,7 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
 import time
 
 import pytest
@@ -13,7 +14,7 @@ from scbi import coreutils
 
 def _readlink(path) -> str:
     """The target of a link with / separators (Windows: \\)."""
-    return os.readlink(path).replace(os.sep, "/")
+    return os.readlink(path).replace("\\", "/") if sys.platform == "win32" else os.readlink(path)
 
 
 def _tree(root, *paths):
@@ -105,7 +106,8 @@ def test_checksum(tmp_path, algo):
     digest = hashlib.new(algo, b"a.tar.gz").hexdigest()
     assert (status, out, err) == (1, f"{digest}  a.tar.gz\n", f"{algo}sum: none: No such file or directory\n")
     tool = shutil.which(f"{algo}sum")
-    if tool:
+    #  Windows: the tools of MSYS2 mark the binary mode (*name)
+    if tool and sys.platform != "win32":
         real = subprocess.run([tool, "a.tar.gz"], cwd=tmp_path, capture_output=True, text=True).stdout
         assert out == real
 
@@ -126,6 +128,7 @@ def test_find_delete_old(tmp_path):
     coreutils.find_delete_old(logs, "bad")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="find -ctime (Windows: ctime is the creation time)")
 @pytest.mark.skipif(shutil.which("find") is None, reason="no find")
 def test_find_delete_old_as_find(tmp_path):
     """Nothing old: neither find nor the Python version removes anything;
