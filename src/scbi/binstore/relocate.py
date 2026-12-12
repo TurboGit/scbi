@@ -66,7 +66,8 @@ def scan(tree: str, roots: list[str]) -> list[dict]:
     for rel, path in _files(tree):
         if os.path.islink(path):
             target = _readlink(path)
-            if os.path.isabs(target) and pattern.match(target):
+            #  Windows: /x is not absolute (no drive) for os.path
+            if (target.startswith(b"/") or os.path.isabs(target)) and pattern.match(target):
                 out.append({"path": rel, "kind": LINK})
             continue
         try:

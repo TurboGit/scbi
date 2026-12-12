@@ -590,7 +590,10 @@ def _unshare(path: str, keep: bool) -> None:
 def _open_write(path: str, mode: str):
     """``open`` for writing (w, a, wb, ab) a file not shared by hard links."""
     _unshare(path, keep=mode.startswith("a"))
-    return open(path, mode)
+    if "b" in mode:
+        return open(path, mode)
+    #  text: \n line ends on Windows too
+    return open(path, mode, encoding="utf-8", newline="\n")
 
 
 def _copy_file(src: str, dst: str) -> None:
@@ -1050,6 +1053,11 @@ class Runner:
     def _path(self, path: str, state: State) -> str:
         return path if os.path.isabs(path) else os.path.join(state.cwd, path)
 
+    def _redirect_path(self, target: str, state: State) -> str:
+        """The file of a redirection: /dev/null is os.devnull (nul on
+        Windows)."""
+        return os.devnull if target == "/dev/null" else self._path(target, state)
+
     def error(self, state: State, line: int, message: str) -> None:
         state.err(f"{self.where}: line {line}: {message}\n")
 
@@ -1468,11 +1476,18 @@ class Runner:
         status = 0
         for src in sources:
             spath = self._path(src, state)
+            exe = ""
+            if not os.path.lexists(spath) and sys.platform == "win32" and os.path.isfile(spath + ".exe"):
+                #  Windows: prog for prog.exe (built by gcc -o prog), as cp of
+                #  MSYS2 does; the copy named .exe too
+                spath, exe = spath + ".exe", ".exe"
             if not os.path.lexists(spath):
                 error(f"cannot stat '{src}': No such file or directory")
                 status = 1
                 continue
             target = os.path.join(dpath, os.path.basename(os.path.normpath(spath))) if into else dpath
+            if exe and not into and not target.lower().endswith(exe):
+                target += exe
             if os.path.realpath(spath) == os.path.realpath(target):
                 error(f"'{src}' and '{dest}' are the same file")
                 status = 1
@@ -1632,7 +1647,7 @@ class Runner:
             if r.op == "<":
                 continue
             target = self.expand_words((r.target,), state, glob=False)[0]
-            path = self._path(target, state)
+            path = self._redirect_path(target, state)
             try:
                 f = _open_write(path, "a" if r.op.endswith(">>") else "w")
             except OSError as e:
@@ -1662,7 +1677,7 @@ class Runner:
             if r.op == "2>&1":
                 stderr = stdout
                 continue
-            path = self._path(self.expand_words((r.target,), state, glob=False)[0], state)
+            path = self._redirect_path(self.expand_words((r.target,), state, glob=False)[0], state)
             mode = {"<": "rb", ">": "wb", ">>": "ab", "2>": "wb", "2>>": "ab", "&>": "wb"}[r.op]
             try:
                 f = open(path, mode) if mode == "rb" else _open_write(path, mode)  # noqa: SIM115
@@ -1714,6 +1729,9 @@ class Runner:
                     #  relative to the directory of the hook (absolute on
                     #  Windows: Popen does not resolve it in cwd)
                     path = self._path(argv[0], state)
+                    if sys.platform == "win32" and not os.path.exists(path) and os.path.isfile(path + ".exe"):
+                        #  ./prog for ./prog.exe, as CreateProcess and bash
+                        path += ".exe"
                     exe = (path if sys.platform == "win32" else argv[0]) if os.path.exists(path) else None
                 else:
                     exe = which(argv[0], env.get("PATH"))

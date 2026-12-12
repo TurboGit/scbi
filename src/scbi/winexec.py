@@ -79,7 +79,10 @@ def windows_argv(argv: list[str], path: str | None, cwd: str) -> list[str]:
         exe = which(argv[0], path)
         if exe is None:
             return argv
-    return windows_command(argv, exe, path)[0]
+    run, _ = windows_command(argv, exe, path)
+    #  a program: by the path found (CreateProcess would search System32
+    #  before PATH)
+    return [exe, *argv[1:]] if run is argv else run
 
 
 @functools.cache
