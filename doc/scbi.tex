@@ -2647,7 +2647,18 @@ build-depends:
 
 The tool can still be built for the target when a module needs it there
 (\code{c-cmake} without \code{host@}, or \code{scbi \ddash{}target=...
-c-cmake}). In a cross build a \code{host@} dependency is:
+c-cmake}). A module may also need its own build for the host, for
+example a library whose build runs its code generator: in its
+\code{build-depends}, \code{if cross: host@<itself>} (in a native build
+this would be a recursive dependency, hence the guard):
+
+\begin{lstlisting}[language={yaml}]
+plugin: c-orb
+build-depends:
+  - if cross: host@c-orb
+\end{lstlisting}
+
+In a cross build a \code{host@} dependency is:
 
 \begin{itemize}
 	\item built for the host with \code{\ddash{}deps}, by a run of the driver
