@@ -5,6 +5,7 @@ single top directory, or the given sub-directory, or everything)."""
 from __future__ import annotations
 
 import os
+import sys
 
 from scbi import archives
 from scbi.bashcompat import words
@@ -43,7 +44,8 @@ def unpack(io, tmp: str, path: str, tarsrc: str, env: dict[str, str], elog) -> i
                 elog(*MISSING[tool].split())
                 return None
             return io.run(command(path), tmp)
-    return io.run(["tar", "xf", path], tmp)
+    #  Windows: D:/x is not a remote archive (host:file) for GNU tar
+    return io.run(["tar", "xf", path, *(["--force-local"] if sys.platform == "win32" else [])], tmp)
 
 
 def move_sources(io, tmp: str, dest: str, tardir: str, tarsrc: str, elog) -> bool:
