@@ -219,7 +219,9 @@ def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tars
         #  Windows Python is not the one of the MSYS2 tools)
         #  (with /: the destination of the protocol is split as words)
         tmp_dir = tempfile.gettempdir().replace("\\", "/") if sys.platform == "win32" else "/tmp"
-    tmp_sha1 = f"{tmp_dir}/{tarsrc}.sha1"
+    #  a name of this process: /tmp is shared by the runs of the machine
+    #  (the parallel drivers of the testsuite, concurrent builds)
+    tmp_sha1 = f"{tmp_dir}/{tarsrc}.sha1.{os.getpid()}"
     do_download = 0
 
     #  the SHA-1 if present (an error page is not a SHA-1)
