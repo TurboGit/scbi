@@ -3134,7 +3134,7 @@ variables of the body, not environment variables (use \code{export VAR =
 \label{parallel}
 \index{parallel build}
 
-With \ddash{}parallel the independent modules of a build are handled at the same time. A sequential build leaves cores idle in the steps using one core: the configuration (\code{configure}, \code{cmake}), the installation, the setup of the sources, the end of a build (link); the parallel build runs these steps of a module while another one builds. The time of the steps of the last run, displayed by \ddash{}stat:full (\seeref{options}), tells how much can be gained: the share of the steps using one core.
+With \ddash{}parallel the independent modules of a build are handled at the same time (not supported on Windows for now: the build is sequential, with the message \code{parallel build: not supported on Windows for now, building sequentially}). A sequential build leaves cores idle in the steps using one core: the configuration (\code{configure}, \code{cmake}), the installation, the setup of the sources, the end of a build (link); the parallel build runs these steps of a module while another one builds. The time of the steps of the last run, displayed by \ddash{}stat:full (\seeref{options}), tells how much can be gained: the share of the steps using one core.
 
 \begin{itemize}
 	\item A module is started when its dependencies (\code{depends}, \code{build-depends}, \code{tests-depends} with \ddash{}tests, the modules of a meta-module) are built, up to \code{k} at a time, in the order of a sequential build otherwise. A meta-module, aggregate or not, is handled as in a sequential build: its setup (\code{setup} hook) before its modules and their dependencies, its wrapup after them (an aggregate copies their installations); the final step (\code{module-final-step}) gets the same parameters as in a sequential build.
@@ -3340,7 +3340,8 @@ the same trace (lines starting with \code{\_TRACE:}), except with
 \index{replay!script}
 \cmd{scbi replay \ddash{}script <step>.cmd > step.sh}
 
-runs nothing but displays a Bash script doing the step by hand: the
+(not supported on Windows for now: a Bash script; PowerShell scripts are
+planned there) runs nothing but displays a Bash script doing the step by hand: the
 environment of the hook (exported), the plug-in functions called, the
 directory of the hook and its body translated to Bash. What is known when
 the script is generated is written as its value: the parameters
@@ -4276,7 +4277,7 @@ This section describes the structure of the sandbox. It is generally not needed 
 }
 
 \begin{quote}
-	On Windows a symbolic link needs a privilege (or the developer mode): without it, the links made by the driver (\file{build}, the directories of \ddash{}flat, the sources, the links of a zip archive) are directory junctions, else copies (a file is copied). Removing a link or a junction never removes its target. With a Windows Python, a script run by a command hook (\code{./configure}, \code{./autogen.sh}...) is given to the interpreter of its \code{\#!} line (\code{sh} without one), found in \code{PATH}; \code{PATH} is kept in the Windows form, and a list of paths set for Linux in a variable whose name ends with \code{PATH} (\code{set-var LIBRARY\_PATH .:\$PWD/lib:\$LIBRARY\_PATH}) is converted to the Windows form (\code{;} separated, the drive letters kept), as MSYS2 converts it for a Windows program.
+	On Windows a symbolic link needs a privilege (or the developer mode): without it, the links made by the driver (\file{build}, the directories of \ddash{}flat, the sources, the links of a zip archive) are directory junctions, else copies (a file is copied). Removing a link or a junction never removes its target. With a Windows Python, a script run by a command hook (\code{./configure}, \code{./autogen.sh}...) is given to the interpreter of its \code{\#!} line (\code{sh} without one), found in \code{PATH}; \code{PATH} is kept in the Windows form, and a list of paths set for Linux in a variable whose name ends with \code{PATH} (\code{set-var LIBRARY\_PATH .:\$PWD/lib:\$LIBRARY\_PATH}) is converted to the Windows form (\code{;} separated, the drive letters kept), as MSYS2 converts it for a Windows program. Not supported on Windows for now: the parallel builds (\ddash{}parallel, the build is sequential) and \code{scbi replay \ddash{}script} (a Bash script).
 \end{quote}
 
 \section{Complete example}

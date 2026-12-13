@@ -911,6 +911,9 @@ def run(driver, builder) -> tuple[bool, bool]:
         reason = "needs --deps"
     elif driver.get("DRY_RUN") == "yes":
         reason = "not with --dry-run"
+    elif sys.platform == "win32":
+        #  no fifo nor flock (the build slots, the locks of the workers)
+        reason = "not supported on Windows for now"
     elif not hasattr(os, "mkfifo") or fcntl is None:
         reason = "not supported on this platform"
     else:
