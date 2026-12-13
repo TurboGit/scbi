@@ -60,3 +60,23 @@ def test_record(tmp_path):
     e.set_var("A", "x  y")
     e.unset_var("A")
     assert rec.read_text() == 'define-var SET A "x y"\ndefine-var UNSET A ""\n'
+
+
+def test_windows_path_list(monkeypatch):
+    """Windows: a list of paths written for Linux as a Windows list (the
+    drive letters kept, the MSYS2 paths converted)."""
+    import types
+
+    from scbi import winexec
+
+    assert winexec.windows_path_list("a;b") == "a;b"
+    assert winexec.windows_path_list(".:D:/x/lib:d:\\y:") == ".;D:/x/lib;d:\\y;"
+    assert winexec.windows_path_list("be:.:b") == "be;.;b"
+    assert winexec.windows_path_list("C:/one") == "C:/one"
+    #  an MSYS2 path given to cygpath (not on Windows: unchanged)
+    assert winexec.windows_path_list("/usr/lib:x") == "/usr/lib;x"
+    monkeypatch.setattr(winexec, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(winexec.shutil, "which", lambda name, *a, **k: None)
+    winexec.native_path.cache_clear()
+    assert winexec.windows_path_list("/usr/lib:x") == "/usr/lib;x"
+    winexec.native_path.cache_clear()

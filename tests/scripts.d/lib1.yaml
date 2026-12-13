@@ -49,7 +49,7 @@ install: |-
   mkdir -p $PREFIX/include
   mkdir -p $PREFIX/lib
   mkdir -p $PREFIX/bin
-  copy liblib1.so $PREFIX/lib
+  copy liblib1.so $(if $SCBI_IS_WINDOWS == yes then liblib1.a) $PREFIX/lib
   copy lib1.h $PREFIX/include
   copy main $PREFIX/bin
 

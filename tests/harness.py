@@ -410,19 +410,24 @@ class Driver:
 
     # --------------------------------------------------------- checks
 
-    def diff(self, expected: str) -> bool:
-        """DIFF: the output is ``expected``."""
+    def diff(self, expected: str, windows: str | None = None) -> bool:
+        """DIFF: the output is ``expected`` (on Windows ``windows`` when
+        given: the outputs of Windows, ; lists, prog.exe...)."""
+        if WINDOWS and windows is not None:
+            expected = windows
         if self.output == expected:
             return self._check(True, "")
         d = "".join(difflib.unified_diff(expected.splitlines(True), self.output.splitlines(True),
                                          "expected", "output"))
         return self._check(False, "DIFF", d)
 
-    def clean_diff(self, expected: str) -> bool:
+    def clean_diff(self, expected: str, windows: str | None = None) -> bool:
         """CLEAN-DIFF: DIFF after masking time stamps, directories,
         hashes... in the output and time stamps in ``expected``. The
         ``timing:`` lines (printed for builds taking 5s or more) are
-        removed."""
+        removed. On Windows ``windows`` when given."""
+        if WINDOWS and windows is not None:
+            expected = windows
         self.clean_output()
         self.trim_output()
         exp = _drop_last_empty([_TS.sub("xxxx/xx/xx xx:xx:xx :", ln) for ln in _split(expected)])

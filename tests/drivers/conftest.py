@@ -114,8 +114,6 @@ LINUX_TOOLS = frozenset(("test211", "test215", "test229"))
 MSYS2_SVN = frozenset(("test107",))
 #  Skipped on Windows, with the reason
 WINDOWS_SKIPS = (
-    (LINUX_C_BUILDS, "Linux C build of the test plug-ins (.so, : lists)"),
-    (LINUX_DEFINE_VAR, "define-var of Linux (Windows: ; lists, Windows PATH)"),
     (HOST_PACKAGES, "OS packages of a Debian host"),
     (PARALLEL_BUILDS, "parallel builds (sequential on Windows)"),
     (LINUX_PATHS, "Linux paths outside the sandbox (/etc, /tmp)"),
