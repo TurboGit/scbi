@@ -140,10 +140,7 @@ class Git(Vcs):
         if branch == "NONE":
             rc, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
             if rc != 0:
-                #  no origin/HEAD (a clone of a bundle by a recent git): set
-                #  from the remote
-                r.run("git", "remote", "set-head", "origin", "--auto")
-                _, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
+                defbr = _default_branch(r)
             branch = defbr.removeprefix("origin/")
 
         #  only an exit status of 1 means "not found"
@@ -194,3 +191,21 @@ class Git(Vcs):
         diff = out("git", "diff", "HEAD", "--") + out(
             "git", "submodule", "--quiet", "foreach", "--recursive", "git", "diff", "HEAD", "--")
         return gver + hashlib.md5(diff).hexdigest()
+
+
+def _default_branch(r: VcsRun) -> str:
+    """The default branch of the remote when there is no origin/HEAD (a
+    clone of a bundle by a recent git): set from the remote, else its HEAD
+    (ls-remote), else master or main when the remote has it."""
+    r.run("git", "remote", "set-head", "origin", "--auto")
+    rc, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
+    if rc == 0 and defbr:
+        return defbr
+    rc, out = r.output("git", "ls-remote", "--symref", "origin", "HEAD")
+    for line in out.splitlines() if rc == 0 else []:
+        if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
+            return line[len("ref: refs/heads/"):-len("\tHEAD")]
+    for name in ("master", "main"):
+        if r.run("git", "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{name}") == 0:
+            return name
+    return ""
