@@ -77,6 +77,30 @@ def t(request, tmp_path) -> Iterator[Driver]:
         raise pytest.fail.Exception(message, pytrace=False)
 
 
+#  The drivers checking the OS packages of the host (dpkg-query of Debian,
+#  the version of the gcc package for the auto variants) or a plan for it
+#  (@on deb)
+HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074", "test078", "test079",
+                           "test090", "test096", "test108", "test121", "test147", "test150", "test205"))
+#  The drivers of the parallel builds (no fcntl nor mkfifo on Windows: the
+#  build is sequential there)
+PARALLEL_BUILDS = frozenset(("test208", "test214", "test217", "test236"))
+#  The replay scripts run by bash (realpath -m of GNU, Linux paths)
+REPLAY_SCRIPTS = frozenset(("test179",))
+#  Linux tools: the CPU time of the steps (resource, test207), strace of
+#  --check-deps:trace (test209), the ELF links relocated (test211), an
+#  ssh:// URL made of a local path (test215), the bwrap isolation of
+#  --check-deps (test229)
+LINUX_TOOLS = frozenset(("test207", "test209", "test211", "test215", "test229"))
+#  Skipped on Windows, with the reason
+WINDOWS_SKIPS = (
+    (HOST_PACKAGES, "OS packages of a Debian host (@on deb)"),
+    (PARALLEL_BUILDS, "parallel builds: not supported on Windows for now"),
+    (REPLAY_SCRIPTS, "scbi replay --script: not supported on Windows for now"),
+    (LINUX_TOOLS, "Linux tools (resource, strace, ELF, ssh URL of a local path, bwrap)"),
+)
+
+
 def pytest_configure(config):
     config.addinivalue_line(
         "markers", "requires(*tools): skip the driver if an external tool (hg, svn...) is not installed"
@@ -85,6 +109,9 @@ def pytest_configure(config):
 
 def pytest_collection_modifyitems(config, items):
     for item in items:
+        for names, reason in WINDOWS_SKIPS if sys.platform == "win32" else ():
+            if item.path.stem in names:
+                item.add_marker(pytest.mark.skip(reason=f"Windows: {reason}"))
         for marker in item.iter_markers(name="requires"):
             missing = [tool for tool in marker.args if shutil.which(tool) is None]
             if missing:
@@ -99,7 +126,7 @@ def pytest_pyfunc_call(pyfuncitem):
     counts = os.environ.get("SCBI_TEST_COUNTS")
     if counts and isinstance(driver, Driver):
         #  the number of checks of each driver (to compare two runs)
-        with open(counts, "a") as f:
+        with open(counts, "a", encoding="utf-8") as f:
             f.write(f"{Path(driver.test_file).stem} {driver.checks}\n")
     if isinstance(driver, Driver) and driver.failures:
         raise pytest.fail.Exception(driver.report(), pytrace=False)

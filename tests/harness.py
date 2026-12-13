@@ -33,6 +33,7 @@ the end, with their line in the driver.
 from __future__ import annotations
 
 import difflib
+import functools
 import inspect
 import io
 import json
@@ -47,6 +48,87 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 TESTS = REPO / "tests"
 SRC = REPO / "src"
+
+#  a Windows Python (the MSYS2 tools give bash, grep...): the paths given
+#  to the drivers are written C:/x/y, the paths of bash (/c/x/y) converted
+WINDOWS = sys.platform == "win32"
+#  the environment kept on Windows (the processes need it)
+_WINDOWS_ENV = ("SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "PATHEXT", "COMSPEC", "USERPROFILE",
+                "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "MSYSTEM", "MINGW_PREFIX", "MSYS2_PATH_TYPE")
+
+
+#  bash of the PATH of the harness (a test may change its PATH; on Windows
+#  bash.exe of System32 is the WSL launcher)
+_BASH = (shutil.which("bash") or "bash") if WINDOWS else "bash"
+
+
+def native(path: str) -> str:
+    """The Windows form of an MSYS2 path (D:/msys64/usr/bin for
+    /usr/bin) on Windows, the path elsewhere: the expected outputs of
+    Windows."""
+    return _cygpath("-m", [path])[0] if WINDOWS else path
+
+
+def _posix(path) -> str:
+    """A path given to the drivers: C:/x/y on Windows."""
+    return Path(path).as_posix() if WINDOWS else str(path)
+
+
+#  cygpath of MSYS2 (a test may write a fake one in its PATH)
+_CYGPATH = (shutil.which("cygpath") or "cygpath") if WINDOWS else "cygpath"
+
+
+def _cygpath(option: str, values: list[str]) -> list[str]:
+    """``cygpath OPTION... VALUE...``: the values converted (unchanged when
+    cygpath fails)."""
+    if not values:
+        return []
+    proc = subprocess.run([_CYGPATH, *option.split(), *values], capture_output=True, text=True)
+    out = proc.stdout.split("\n")
+    return out[:len(values)] if proc.returncode == 0 and len(out) > len(values) else list(values)
+
+
+@functools.cache
+def _msys_path(path: str) -> str:
+    """The MSYS2 form of a Windows path (/tmp/x, /c/x)."""
+    return _cygpath("-u", [path])[0]
+
+
+def _windows_args(args: list[str]) -> list[str]:
+    """The arguments given by bash to a Windows program, as MSYS2 converts
+    them: an MSYS2 path (/x, --opt=/x, $PWD expanded) in the Windows form."""
+    out = list(args)
+    todo = []
+    for i, a in enumerate(args):
+        m = re.match(r"^(-[-\w:]*=)?(/[^/].*)$", a)
+        if m:
+            todo.append((i, m.group(1) or "", m.group(2)))
+    for (i, opt, _), win in zip(todo, _cygpath("-m", [p for _, _, p in todo])):
+        out[i] = opt + win
+    return out
+
+
+def _windows_env(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
+    """The environment printed by bash (MSYS2) for a Windows Python: the
+    paths given to bash come back in the MSYS2 form (/tmp/x for D:/...):
+    a value bash did not change is the one given, a new or changed
+    absolute path is converted (as MSYS2 does for a Windows program)."""
+    wpaths = [k for k, v in old.items() if k in new and re.match(r"^[A-Za-z]:[\\/]", v)]
+    for k, msys in zip(wpaths, _cygpath("-u", [old[k] for k in wpaths])):
+        if new[k] == msys:
+            new[k] = old[k]
+    changed = [k for k, v in new.items() if old.get(k) != v and v.startswith("/") and k != "PATH"
+               and ":" not in v and not k.startswith("BASH_FUNC_")]
+    for k, win in zip(changed, _cygpath("-m", [new[k] for k in changed])):
+        new[k] = win
+    #  PATH: the one given if bash did not change it, else converted
+    if "PATH" in new and "PATH" in old:
+        if new["PATH"] == _cygpath("-u -p", [old["PATH"]])[0]:
+            new["PATH"] = old["PATH"]
+        else:
+            new["PATH"] = _cygpath("-w -p", [new["PATH"]])[0]
+    return new
+
 
 #  characters needing bash to expand a command line
 _SHELL_CHARS = re.compile(r"[$`*?\[\]'\"\\{}~]")
@@ -95,27 +177,42 @@ def make_root(root: Path) -> None:
         shutil.copy2(p, patches / p.name)
     (root / ".root" / "builds" / "install").mkdir(parents=True, exist_ok=True)
     (root / "logs").mkdir(exist_ok=True)
-    (root / "fixtures").symlink_to(TESTS / "fixtures")
+    try:
+        (root / "fixtures").symlink_to(TESTS / "fixtures")
+    except OSError:
+        #  Windows without the privilege for symbolic links
+        shutil.copytree(TESTS / "fixtures", root / "fixtures")
     wrapper = root / "scbi"
-    wrapper.write_text("#!/bin/bash\n"
-                       f'SCBI_ARGV0="$0" PYTHONPATH={SRC}${{PYTHONPATH:+:$PYTHONPATH}} exec python3 -m scbi "$@"\n')
+    #  the Python running the tests (Windows: its path and PYTHONPATH in
+    #  the Windows form, ; separated)
+    sep = os.pathsep
+    with open(wrapper, "w", encoding="utf-8", newline="\n") as f:
+        f.write("#!/bin/bash\n"
+                f'SCBI_ARGV0="$0" PYTHONPATH="{_posix(SRC)}${{PYTHONPATH:+{sep}$PYTHONPATH}}" '
+                f'exec "{_posix(sys.executable)}" -m scbi "$@"\n')
     wrapper.chmod(0o755)
 
 
 def base_env(root: Path) -> dict[str, str]:
     """The environment of the drivers (the settings of the former
     tests/run)."""
-    keep = ("HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR")
+    keep = ("HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR") + (_WINDOWS_ENV if WINDOWS else ())
     env = {k: os.environ[k] for k in keep if k in os.environ}
-    sroot = str(root / ".root")
+    sroot = _posix(root / ".root")
     env.update({
-        "LANG": "C", "CDPATH": "", "PATH": f"{root}:{os.environ.get('PATH', '/usr/bin:/bin')}",
-        "ROOTDIR": str(root), "TESTREPOS": f"{sroot}/repos",
+        "LANG": "C", "CDPATH": "", "PATH": f"{_posix(root)}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "ROOTDIR": _posix(root), "TESTREPOS": f"{sroot}/repos",
         "SCBI_TESTSUITE": "yes", "SCBI_ROOT": sroot, "SCBI_ARCHIVES": f"{sroot}/.archives",
         "SCBI_PATCH": f"{sroot}/.patches", "SCBI_GIT_REPO": f"{sroot}/git", "SCBI_SVN_REPO": "",
         "SCBI_HG_REPO": "", "TODAY": "", "SCBI_EMAIL_NOTIFICATION": "no",
-        "SCBI_BINARY_STORE_ASYNC": "no", "SCBI_PLUGINS": str(root / "scripts.d"),
+        "SCBI_BINARY_STORE_ASYNC": "no", "SCBI_PLUGINS": _posix(root / "scripts.d"),
     })
+    if WINDOWS:
+        #  the host of the expected outputs
+        env["SCBI_TEST_HOST"] = "x86_64-linux-gnu"
+        #  the Python of the standalone packages: the one of the tests
+        #  (python3 may be the one of MSYS2)
+        env["SCBI_PYTHON"] = _msys_path(Path(sys.executable).as_posix())
     return env
 
 
@@ -151,7 +248,7 @@ class Driver:
         self.root = root
         self.test_file = test_file
         self.env = base_env(root)
-        self.cwd = str(root)
+        self.cwd = _posix(root)
         self.output = ""
         self.status = 0
         self.checks = 0
@@ -181,7 +278,7 @@ class Driver:
     # ---------------------------------------------------------- shell
 
     def _bash(self, code: str, capture: bool = True, **kw) -> subprocess.CompletedProcess:
-        return subprocess.run(["bash", "-c", code], cwd=self.cwd, env=self.env, capture_output=capture, **kw)
+        return subprocess.run([_BASH, "-c", code], cwd=self.cwd, env=self.env, capture_output=capture, **kw)
 
     def value(self, word: str) -> str:
         """A Bash word expanded (variables, $(...), quotes...)."""
@@ -207,6 +304,12 @@ class Driver:
     def set(self, name: str, word: str = "", export: bool = True) -> None:
         """``NAME=word`` (all variables are given to the commands)."""
         self.env[name] = self.value(word)
+        if WINDOWS and name == "PATH" and ";" not in self.env[name]:
+            #  as MSYS2 gives PATH to a Windows program (the driver)
+            self.env[name] = _cygpath("-m -p", [self.env[name]])[0]
+        elif WINDOWS and self.env[name].startswith("/") and ":" not in self.env[name]:
+            #  an MSYS2 path ($PWD/x expanded by bash) for the driver
+            self.env[name] = _cygpath("-m", [self.env[name]])[0]
 
     def binary_store_on(self, on: bool = True) -> None:
         """The binary stores used by the runs (as --binary-store: the ini
@@ -244,7 +347,11 @@ class Driver:
             self.env.pop(n, None)
 
     def cd(self, path: str) -> None:
-        self.cwd = os.path.normpath(os.path.join(self.cwd, self.value(path)))
+        path = self.value(path)
+        if WINDOWS and path.startswith("/"):
+            #  an MSYS2 path (/tmp)
+            path = _cygpath("-m", [path])[0]
+        self.cwd = _posix(os.path.normpath(os.path.join(self.cwd, path)))
 
     def sh(self, code: str) -> int:
         """Run Bash code (setup commands) as in the shell of the former
@@ -252,17 +359,18 @@ class Driver:
         functions it exports and its current directory are kept for the
         following commands. ``$TEST_OUTPUT`` is the file of the output
         (the changes made to it are kept)."""
-        with tempfile.NamedTemporaryFile("w", delete=False, dir=self.root, prefix=".output.") as f:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False, dir=self.root, prefix=".output.") as f:
             f.write(self.output)
             path = f.name
         mark = "__SCBI_TEST_STATE__"
-        script = (f"set -a\n{code}\n__status=$?\nprintf '\\0{mark}\\0%s\\0' \"$PWD\"\n"
+        pwd = '"$(/usr/bin/cygpath -m "$PWD")"' if WINDOWS else '"$PWD"'
+        script = (f"set -a\n{code}\n__status=$?\nprintf '\\0{mark}\\0%s\\0' {pwd}\n"
                   "printenv -0\nexit $__status\n")
         try:
             env = dict(self.env, TEST_OUTPUT=path)
-            proc = subprocess.run(["bash", "-c", script], cwd=self.cwd, env=env, stdin=subprocess.DEVNULL,
+            proc = subprocess.run([_BASH, "-c", script], cwd=self.cwd, env=env, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            self.output = Path(path).read_text(errors="surrogateescape")
+            self.output = Path(path).read_text(encoding="utf-8", errors="surrogateescape")
         finally:
             os.unlink(path)
         data = proc.stdout.decode(errors="surrogateescape")
@@ -274,7 +382,7 @@ class Driver:
                 name, sep, value = item.partition("=")
                 if sep and name not in ("TEST_OUTPUT", "PWD", "OLDPWD", "SHLVL", "_", "__status"):
                     env[name] = value
-            self.env = env
+            self.env = _windows_env(self.env, env) if WINDOWS else env
         return proc.returncode
 
     # -------------------------------------------------------- running
@@ -282,10 +390,12 @@ class Driver:
     def _run(self, cmd: str) -> tuple[int, str]:
         first = cmd.split(None, 1)[0] if cmd.split() else ""
         if first in ("./scbi", "scbi") and not self.subprocess and not _SHELL_OPS.search(cmd):
-            return self._scbi(first, self.words(cmd)[1:])
+            args = self.words(cmd)[1:]
+            return self._scbi(first, _windows_args(args) if WINDOWS else args)
         proc = self._bash(cmd, capture=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           stdin=subprocess.DEVNULL)
-        return proc.returncode, proc.stdout.decode(errors="surrogateescape")
+        out = proc.stdout.decode(errors="surrogateescape")
+        return proc.returncode, out.replace("\r\n", "\n") if WINDOWS else out
 
     def _scbi(self, argv0: str, argv: list[str]) -> tuple[int, str]:
         """The driver in this process: environment, directory and standard
@@ -302,9 +412,9 @@ class Driver:
                 os.dup2(out.fileno(), 1)
                 os.dup2(out.fileno(), 2)
                 sys.stdout = io.TextIOWrapper(io.FileIO(1, "w", closefd=False), encoding="utf-8",
-                                              errors="surrogateescape", write_through=True)
+                                              errors="surrogateescape", write_through=True, newline="\n")
                 sys.stderr = io.TextIOWrapper(io.FileIO(2, "w", closefd=False), encoding="utf-8",
-                                              errors="surrogateescape", write_through=True)
+                                              errors="surrogateescape", write_through=True, newline="\n")
                 sys.argv = [argv0, *argv]
                 os.environ.clear()
                 os.environ.update(self.env)
@@ -328,8 +438,19 @@ class Driver:
                 os.environ.clear()
                 os.environ.update(saved_env)
                 os.chdir(saved_cwd)
+                if WINDOWS:
+                    #  the conversions of cygpath cached by the driver: a
+                    #  test may have given a fake cygpath (test114)
+                    from scbi import winexec
+
+                    winexec.native_path.cache_clear()
+                    winexec.msys_path.cache_clear()
             out.seek(0)
             text = out.read().decode(errors="surrogateescape")
+            if WINDOWS:
+                #  the \r\n of the Windows programs (scbi shell --run), as
+                #  the MSYS2 terminal shows them
+                text = text.replace("\r\n", "\n")
         return status or 0, text
 
     def runs(self, cmd: str) -> bool:
@@ -344,19 +465,24 @@ class Driver:
 
     # --------------------------------------------------------- checks
 
-    def diff(self, expected: str) -> bool:
-        """DIFF: the output is ``expected``."""
+    def diff(self, expected: str, windows: str | None = None) -> bool:
+        """DIFF: the output is ``expected`` (on Windows ``windows`` when
+        given: the outputs of Windows, ; lists, prog.exe...)."""
+        if WINDOWS and windows is not None:
+            expected = windows
         if self.output == expected:
             return self._check(True, "")
         d = "".join(difflib.unified_diff(expected.splitlines(True), self.output.splitlines(True),
                                          "expected", "output"))
         return self._check(False, "DIFF", d)
 
-    def clean_diff(self, expected: str) -> bool:
+    def clean_diff(self, expected: str, windows: str | None = None) -> bool:
         """CLEAN-DIFF: DIFF after masking time stamps, directories,
         hashes... in the output and time stamps in ``expected``. The
         ``timing:`` lines (printed for builds taking 5s or more) are
-        removed."""
+        removed. On Windows ``windows`` when given."""
+        if WINDOWS and windows is not None:
+            expected = windows
         self.clean_output()
         self.trim_output()
         exp = _drop_last_empty([_TS.sub("xxxx/xx/xx xx:xx:xx :", ln) for ln in _split(expected)])
@@ -368,10 +494,23 @@ class Driver:
     def _grep(self, args: tuple[str, ...]) -> int:
         """``grep -q ARGS <output>`` (as osht: files given in ARGS are
         searched too), in the directory of the driver."""
-        with tempfile.NamedTemporaryFile("wb", dir=self.root, prefix=".output.") as f:
+        if not WINDOWS:
+            with tempfile.NamedTemporaryFile("wb", dir=self.root, prefix=".output.") as f:
+                f.write(self.output.encode(errors="surrogateescape"))
+                f.flush()
+                return subprocess.run(["grep", "-q", *args, f.name], cwd=self.cwd, env=self.env).returncode
+        #  Windows: the file closed before grep reads it; the arguments
+        #  given by the environment (a pattern with \ and " is changed by
+        #  the command line of Windows, read by MSYS2)
+        with tempfile.NamedTemporaryFile("wb", dir=self.root, prefix=".output.", delete=False) as f:
             f.write(self.output.encode(errors="surrogateescape"))
-            f.flush()
-            return subprocess.run(["grep", "-q", *args, f.name], cwd=self.cwd, env=self.env).returncode
+        try:
+            argv = [*args, f.name]
+            env = dict(self.env, **{f"_SCBI_GREP_{i}": a for i, a in enumerate(argv)})
+            script = "set --" + "".join(f' "$_SCBI_GREP_{i}"' for i in range(len(argv))) + '\ngrep -q "$@"\n'
+            return subprocess.run([_BASH, "-c", script], cwd=self.cwd, env=env).returncode
+        finally:
+            os.unlink(f.name)
 
     def grep(self, *args: str) -> bool:
         """GREP: ``grep -q args`` matches (the output, and the files of
@@ -416,12 +555,16 @@ class Driver:
         hashes, versions of squid, the reproduce lines."""
         home = self.env.get("HOME", "")
         pwd2 = self.cwd.replace(home, "~") if home else self.cwd
+        #  Windows: the directory also as C:\x\y and /c/x/y
+        pwds = [self.cwd.replace("/", "\\"), _msys_path(self.cwd)] if WINDOWS else []
         lines = []
         for ln in _split(self.output):
             ln = _TS.sub("xxxx/xx/xx xx:xx:xx :", ln)
             ln = re.sub(r"squid-cgi [0-9.]*", "squid-cgi v.vv", ln)
             ln = re.sub(r"\(....................\)", "(xxxxxxxxxxxxxxxxxxxx)", ln)
             ln = ln.replace(self.cwd, "<pwd>").replace(pwd2, "<pwd>")
+            for p in pwds:
+                ln = ln.replace(p, "<pwd>")
             ln = re.sub(r"\(FAILED\) (bash|scbi replay) (.*\.cmd)$", r"(FAILED) <reproduce> \2", ln)
             ln = re.sub(r"\(FAILED\) use (bash -x|--trace) option for debug$",
                         "(FAILED) use <debug> option for debug", ln)

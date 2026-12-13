@@ -20,6 +20,7 @@ from scbi.plugin import formats, yamlfmt
 from scbi.plugin.legacy import LegacyLoadError
 from scbi.plugin.lift import Issue, lift
 from scbi.plugin.registry import Registry
+from scbi.textio import write_text
 
 
 def convert(path: Path) -> tuple[str | None, list[Issue]]:
@@ -95,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{path}: ok")
             continue
         out = (args.output_dir or path.parent) / f"{path.name}.yaml"
-        out.write_text(text)
+        write_text(out, text)
         print(f"{path}: written {out}")
     return status
 

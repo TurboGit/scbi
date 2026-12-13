@@ -3,11 +3,21 @@
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
 
 from scbi.binstore import key, relocate
+
+
+def _readlink(path) -> str:
+    """The target of a link with / separators (Windows: \\)."""
+    target = os.readlink(path)
+    if sys.platform != "win32":
+        return target
+    #  an absolute target is read back as \\?\D:\x
+    return target.removeprefix("\\\\?\\").replace("\\", "/")
 
 
 class FakeDriver:
@@ -86,13 +96,13 @@ def test_scan_and_relocate_shorter(tmp_path):
     mapping = [("/home/alice/sbx", "/b/s")]
     relocate.relocate(tree, files, mapping)
     assert relocate.remaining(tree, files, mapping) == []
-    assert Path(tree, "lib/pkgconfig/x.pc").read_text() == \
+    assert Path(tree, "lib/pkgconfig/x.pc").read_text(encoding="utf-8") == \
         "prefix=/b/s/x/install\nother=/home/alice/sbx2/y\n"
     data = Path(tree, "lib/libx.so.1").read_bytes()
     #  same size, the C string padded, the next string unchanged
     assert len(data) == len(b"\x7fELF\0/home/alice/sbx/x/install/lib\0end\0")
     assert data.startswith(b"\x7fELF\0/b/s/x/install/lib\0") and data.endswith(b"\0end\0")
-    assert os.readlink(os.path.join(tree, "lib/libx.so")) == "/b/s/x/install/lib/libx.so.1"
+    assert _readlink(os.path.join(tree, "lib/libx.so")) == "/b/s/x/install/lib/libx.so.1"
 
 
 def test_relocate_longer_binary(tmp_path):
@@ -228,7 +238,7 @@ def _exercise(store, tmp_path):
     store.put(str(src), "t/m/k.json")
     store.put(str(src), "t/m/k.json")  # replaced
     assert store.get("t/m/k.json", dest)
-    assert Path(dest).read_text() == "{}\n"
+    assert Path(dest).read_text(encoding="utf-8") == "{}\n"
     assert store.list("t/m") == ["k.json"]
     assert store.list("") == ["t"]
     assert store.list("nope") == []
@@ -237,6 +247,7 @@ def _exercise(store, tmp_path):
     assert store.list("t/m") == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a local path as the path of an ssh:// URL")
 def test_ssh_store(tmp_path):
     from scbi.binstore import stores
 
@@ -248,7 +259,8 @@ def test_ssh_store(tmp_path):
     assert isinstance(store, stores.SshStore)
     _exercise(store, tmp_path)
     store.put(str(tmp_path / "src.json"), "t/m/k.json")
-    assert oct(os.stat(root / "t/m/k.json").st_mode & 0o777) == "0o664"
+    #  no permission bits on Windows
+    assert sys.platform == "win32" or oct(os.stat(root / "t/m/k.json").st_mode & 0o777) == "0o664"
     assert store.last_used("t/m/k.json") == int(os.stat(root / "t/m/k.json").st_mtime)
     assert store.last_used("t/m/none") is None
     #  the URL's port, then the user's options, then BatchMode

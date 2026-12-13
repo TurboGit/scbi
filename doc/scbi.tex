@@ -378,7 +378,9 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 	\item[SCBI\_PREFETCH\_JOBS] \index{prefetch}The number of jobs fetching the sources ahead with \ddash{}update:prefetch (\seeref{prefetch}). \\Default is 4; 0 disables the prefetch.
 	\item[SCBI\_HALF\_JOBS] Half the number of parallel jobs, to be used in the plug-ins. \\Default is the number of cores divided by 2. It can be changed with the \ddash{}jobs option.\label{half-njobs}
 
-	\item[SCBI\_TMP] The directory of the standalone archives (\seeref{standalone}). \\Default is \file{/tmp}.
+	\item[SCBI\_TMP] The directory of the standalone archives (\seeref{standalone}). \\Default is \file{/tmp} (on Windows the temporary directory of the system).
+
+	\item[SCBI\_PYTHON] The Python running the driver of a standalone archive (\seeref{standalone}). \\Default is \code{python3} (on Windows, set it when \code{python3} is the Python of MSYS2 and the driver should run with a Windows Python).
 
 	\item[SCBI\_INI\_FILE] An additional ini file (\seeref{inifile}).
 
@@ -394,7 +396,7 @@ The driver also sets the following variables, which the plug-ins can use:
 
 	\item[SCBI\_OS\_CODENAME, SCBI\_OS\_ID] The code name and the identifier of the distribution (as given by \code{lsb\_release}).
 
-	\item[SCBI\_IS\_WINDOWS] \code{yes} on Windows, else \code{no}.
+	\item[SCBI\_IS\_WINDOWS] \code{yes} on Windows, else \code{no}. The driver runs with the Python of MSYS2 or Cygwin, or with a Windows Python (\code{sys.platform} \code{win32}, MSYS2 providing the tools); \code{SCBI\_HOST} is then \code{x86\_64-mingw64} (\code{x86\_64-cygwin} with Cygwin).
 
 	\item[SCBI\_CURRENT\_MODULE] The name of the module being handled.
 
@@ -1299,11 +1301,14 @@ spaces, e.g. \code{cmake \$(config-options) ../src}.
 	\item[dirname <path>] The path without its last component (\code{.}
 	when there is none).
 	\item[get-os-inc-dir <file>] The directory of a header file of the
-	system (\file{/usr/include}...).
+	system (\file{/usr/include}...; with MSYS2 the MinGW prefix,
+	\code{\$MINGW\_PREFIX}, is searched first, e.g. \file{/ucrt64/include}).
 	\item[get-os-lib <file>, get-os-lib-dir <file>] A library of the system
 	(\code{libGL.so}, \code{serial/libhdf5.so}...) and its directory.
 	\item[get-os-bin <program>, get-os-bin-dir <program>] A program of the
-	system (\file{/usr/bin}...) and its directory.
+	system (\file{/usr/bin}...) and its directory. As for
+	\code{get-os-inc-dir}, \code{get-os-lib} and \code{get-os-bin} search
+	the MinGW prefix first with MSYS2.
 	\item[command-path <tool>] The full path of the tool found in
 	\code{PATH}, empty when not found (as \code{command -v}).
 	\item[store-key <key>] The value of a key of the private store
@@ -1641,6 +1646,21 @@ config: |-
 post-install: |-
   link-dir $PREFIX/share/* .
 \end{lstlisting}
+	\item[move <src> <dest>] \index{move}Renames \code{<src>} as
+	\code{<dest>}, as \code{mv}; with more than two arguments, or when
+	\code{<dest>} is an existing directory, moves each source into it
+	(\code{move <src>... <dir>}). A symbolic link is moved, not its
+	target; an existing file is replaced. Across file systems the source
+	is copied then deleted. The location of each source and of the
+	destination (its directory with \code{..} and symbolic links
+	resolved, then its name) must be in the sandbox; all are checked
+	first: nothing is moved on an error. It has no option; the system
+	\code{mv} is still available. For example:
+	\begin{lstlisting}[language={yaml}]
+install: |-
+  make-dir ../install
+  move ./pixel-saver@deadalnix.me ../install
+\end{lstlisting}
 	\item[format-line <format> <file>...] \index{format-line}Prints the
 	lines of the files with their words laid out by \code{<format>}, a
 	text with \code{\%s} specifications as those of \code{printf}: each
@@ -1674,11 +1694,11 @@ c-aws-lib                 git         master               sha-1     db3b4969
 	directories, directories recursively, as \code{rm -fr}.
 	\item[store-set-key <key> <value>] \index{store-set-key}Records the key in the private store, replacing its value (as \code{scbi store <key> <value>}). The key is one word; nothing is recorded and the command fails if the store cannot be written.
 
-	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{edit-file}, \code{make-dir}, \code{link-dir}, \code{delete} and
+	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{edit-file}, \code{make-dir}, \code{link-dir}, \code{move}, \code{delete} and
 	\code{delete-tree} only work in the sandbox: under \code{\$SCBI\_BDIR}
 	or under the install prefix when it is elsewhere
 	(\code{\$SCBI\_PREFIX}, \ddash{}prefix; for \code{copy}, \code{sync-tree} and \code{make-dir}, and the target of \code{link-dir}, also these directories themselves). For \code{delete},
-	\code{delete-tree} and the link of \code{link-dir} the location of each path (its directory with
+	\code{delete-tree}, \code{move} and the link of \code{link-dir} the location of each path (its directory with
 	\code{..} and symbolic links resolved, then its name) must be in the
 	sandbox, for \code{copy} the real location of each source (also
 	allowed in \code{\$SCBI\_PLUGINS}) and of the destination. The
@@ -3114,7 +3134,7 @@ variables of the body, not environment variables (use \code{export VAR =
 \label{parallel}
 \index{parallel build}
 
-With \ddash{}parallel the independent modules of a build are handled at the same time. A sequential build leaves cores idle in the steps using one core: the configuration (\code{configure}, \code{cmake}), the installation, the setup of the sources, the end of a build (link); the parallel build runs these steps of a module while another one builds. The time of the steps of the last run, displayed by \ddash{}stat:full (\seeref{options}), tells how much can be gained: the share of the steps using one core.
+With \ddash{}parallel the independent modules of a build are handled at the same time (not supported on Windows for now: the build is sequential, with the message \code{parallel build: not supported on Windows for now, building sequentially}). A sequential build leaves cores idle in the steps using one core: the configuration (\code{configure}, \code{cmake}), the installation, the setup of the sources, the end of a build (link); the parallel build runs these steps of a module while another one builds. The time of the steps of the last run, displayed by \ddash{}stat:full (\seeref{options}), tells how much can be gained: the share of the steps using one core.
 
 \begin{itemize}
 	\item A module is started when its dependencies (\code{depends}, \code{build-depends}, \code{tests-depends} with \ddash{}tests, the modules of a meta-module) are built, up to \code{k} at a time, in the order of a sequential build otherwise. A meta-module, aggregate or not, is handled as in a sequential build: its setup (\code{setup} hook) before its modules and their dependencies, its wrapup after them (an aggregate copies their installations); the final step (\code{module-final-step}) gets the same parameters as in a sequential build.
@@ -3320,7 +3340,8 @@ the same trace (lines starting with \code{\_TRACE:}), except with
 \index{replay!script}
 \cmd{scbi replay \ddash{}script <step>.cmd > step.sh}
 
-runs nothing but displays a Bash script doing the step by hand: the
+(not supported on Windows for now: a Bash script; PowerShell scripts are
+planned there) runs nothing but displays a Bash script doing the step by hand: the
 environment of the hook (exported), the plug-in functions called, the
 directory of the hook and its body translated to Bash. What is known when
 the script is generated is written as its value: the parameters
@@ -3375,7 +3396,7 @@ load \file{\$HOME/.scbi}, takes \code{SCBI\_OS\_MODULE} and \code{TODAY}
 from the environment; the harness (\file{tests/harness.py}) gives it the test
 directories (\code{SCBI\_ROOT}\ldots) through the environment. With \code{SCBI\_OS\_NAME=test} the
 installed packages are those of \code{SCBI\_TEST\_PKGS} (\code{"name=version
-..."}), checked as Debian packages. With \code{SCBI\_TEST\_PROGRESS=yes} each step of the build progress (\code{\ddash{}progress}) is printed on a line, \code{progress [n/N] module}.
+..."}), checked as Debian packages. With \code{SCBI\_TEST\_PROGRESS=yes} each step of the build progress (\code{\ddash{}progress}) is printed on a line, \code{progress [n/N] module}. \code{SCBI\_TEST\_HOST} forces the host triplet (\code{SCBI\_HOST}): on Windows the harness sets it to \code{x86\_64-linux-gnu}, the host of the expected outputs.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% SECTION
 
@@ -3660,10 +3681,10 @@ All the problems found are reported:
 	plug-in, which see the variables of their caller), e.g. the result of
 	\code{CDEBUG = is-enabled cmake-debug} not used; a variable set with
 	\code{export NAME = ...} is used by the commands run after it and is
-	not reported; the commands \code{cp}, \code{rm}, \code{rsync}, \code{sed -i}, \code{mkdir} and \code{ln -s} (alone, without
+	not reported; the commands \code{cp}, \code{rm}, \code{rsync}, \code{sed -i}, \code{mkdir}, \code{ln -s} and \code{mv} (alone, without
 	pipe nor redirection, \code{cp} with no option but \code{-r},
 	\code{rm} with no option but \code{-f} and \code{-r}) which the
-	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) \code{edit-file} (for \code{sed -i} with scripts and files only), \code{make-dir} (for \code{mkdir} with no option but \code{-p}) and \code{link-dir} (for \code{ln -s} with targets and a link or a directory, no option but \code{-f} and \code{-n}),
+	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) \code{edit-file} (for \code{sed -i} with scripts and files only), \code{make-dir} (for \code{mkdir} with no option but \code{-p}), \code{link-dir} (for \code{ln -s} with targets and a link or a directory, no option but \code{-f} and \code{-n}) and \code{move} (for \code{mv} with no option),
 	restricted to the sandbox, can replace.
 \end{itemize}
 
@@ -4256,7 +4277,7 @@ This section describes the structure of the sandbox. It is generally not needed 
 }
 
 \begin{quote}
-	Symbolic links are not available on Windows \code{MSYS}: they are replaced by files with a \file{.lnk} extension containing the location of the linked directory.
+	On Windows a symbolic link needs a privilege (or the developer mode): without it, the links made by the driver (\file{build}, the directories of \ddash{}flat, the sources, the links of a zip archive) are directory junctions, else copies (a file is copied). Removing a link or a junction never removes its target. With a Windows Python, a script run by a command hook (\code{./configure}, \code{./autogen.sh}...) is given to the interpreter of its \code{\#!} line (\code{sh} without one), found in \code{PATH}; \code{PATH} is kept in the Windows form, and a list of paths set for Linux in a variable whose name ends with \code{PATH} (\code{set-var LIBRARY\_PATH .:\$PWD/lib:\$LIBRARY\_PATH}) is converted to the Windows form (\code{;} separated, the drive letters kept), as MSYS2 converts it for a Windows program. An absolute POSIX path given to a built-in command (\code{copy /etc/x}, \code{make-dir /tmp/y}...) is the one of MSYS2, as for the MSYS2 tools run by the hooks (\code{cygpath}); the messages show its real location (\code{D:/msys64/etc/x}). Not supported on Windows for now: the parallel builds (\ddash{}parallel, the build is sequential) and \code{scbi replay \ddash{}script} (a Bash script).
 \end{quote}
 
 \section{Complete example}
@@ -4445,7 +4466,7 @@ The YAML equivalents of the Bash constructs:
 	\item[\code{check-tool}, \code{check-tools}, \code{command -v}] \code{command-path}.
 	\item[\code{get-module-version}, \code{check-module-version}] \code{\$(get-version <plug-in>)}, \code{version(<plug-in>)} in conditions, \code{check-versions}.
 	\item[\code{scbi-store-get-key}, \code{scbi-store-set-key}] \code{\$(store-key <key>)} and \code{store-set-key <key> <value>}.
-	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}, \code{sed -i}, \code{mkdir -p}, \code{ln -s}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree}, \code{edit-file}, \code{make-dir} and \code{link-dir} (for a directory, or links in a directory).
+	\item[\code{cp -r}, \code{rm -f}, \code{rm -fr}, \code{rsync -a}, \code{sed -i}, \code{mkdir -p}, \code{ln -s}, \code{mv}] the built-in commands \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree}, \code{edit-file}, \code{make-dir}, \code{link-dir} (for a directory, or links in a directory) and \code{move}.
 	\item[\code{\$(command args)}] \code{\$(output command args)}.
 	\item[\code{scbi-rewrite-vcs}, \code{scbi-rewrite-archive}, \code{proxy-<name>}, \code{module-final-step}, a redefinition of \code{define-var}] the functions \code{rewrite-vcs}, \code{rewrite-archive}, \code{proxy}, \code{module-final-step} and \code{define-var} of the environment file (\seeref{env-files}).
 	\item[\code{call-variant-hooks}] no equivalent: the hooks of the variants are selected by the qualifiers (\seeref{yaml-plugin}).

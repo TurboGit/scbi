@@ -4,12 +4,22 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import zipfile
 
 import pytest
 
 from scbi import archives
+
+
+def _readlink(path) -> str:
+    """The target of a link with / separators (Windows: \\)."""
+    target = os.readlink(path)
+    if sys.platform != "win32":
+        return target
+    #  an absolute target is read back as \\?\D:\x
+    return target.removeprefix("\\\\?\\").replace("\\", "/")
 
 
 def _src(root):
@@ -41,11 +51,12 @@ def test_tar_round_trip(tmp_path, comp):
     dest = tmp_path / "x"
     dest.mkdir()
     assert archives.extract_tar(out, str(dest)) == (0, "")
-    names = sorted(str(p.relative_to(dest)) for p in dest.rglob("*"))
+    names = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*"))
     assert names == ["rep", "rep/a.c", "rep/link.c", "rep/sub", "rep/sub/__pycache__", "rep/sub/run.sh",
                      "rep/sub/x.pyc"]
-    assert os.readlink(dest / "rep/link.c") == "a.c"
-    assert os.stat(dest / "rep/sub/run.sh").st_mode & 0o111
+    assert _readlink(dest / "rep/link.c") == "a.c"
+    #  no permission bits on Windows
+    assert sys.platform == "win32" or os.stat(dest / "rep/sub/run.sh").st_mode & 0o111
 
 
 def test_tar_dereference_exclude(tmp_path):
@@ -54,7 +65,7 @@ def test_tar_dereference_exclude(tmp_path):
     out = str(tmp_path / "r.tar")
     status, msgs = archives.create_tar(out, [(str(rep), "rep")], dereference=True, exclude_vcs=True,
                                        exclude=("__pycache__", "*.pyc"))
-    assert status == 2 and msgs == f"tar: {rep}/broken: Cannot stat: No such file or directory\n"
+    assert status == 2 and msgs == f"tar: {os.path.join(rep, 'broken')}: Cannot stat: No such file or directory\n"
     with tarfile.open(out) as tf:
         members = {m.name: m for m in tf.getmembers()}
     assert sorted(members) == ["rep", "rep/a.c", "rep/link.c", "rep/sub", "rep/sub/run.sh"]
@@ -87,8 +98,10 @@ def test_tar_as_gnu_tar(tmp_path):
         stored as a hard link by either)."""
         dest = tmp_path / f"x-{name}"
         dest.mkdir()
-        subprocess.run(["tar", "xf", str(tmp_path / name)], cwd=dest, check=True)
-        return sorted((str(p.relative_to(dest)), stat.S_IMODE(os.lstat(p).st_mode),
+        #  Windows: D:/x is not a remote archive (host:file)
+        subprocess.run(["tar", "xf", str(tmp_path / name), *(["--force-local"] if sys.platform == "win32" else [])],
+                       cwd=dest, check=True)
+        return sorted((p.relative_to(dest).as_posix(), stat.S_IMODE(os.lstat(p).st_mode),
                        p.read_bytes() if p.is_file() else b"") for p in dest.rglob("*"))
 
     py = tree("py.tar")
@@ -127,9 +140,11 @@ def test_zip_round_trip(tmp_path):
     dest.mkdir()
     assert archives.extract_zip(str(tmp_path / "r.zip"), str(dest)) == (0, "")
     assert (dest / "rep/link.c").read_text() == "int a;\n"
-    assert os.stat(dest / "rep/sub/run.sh").st_mode & 0o111
+    #  no permission bits on Windows
+    assert sys.platform == "win32" or os.stat(dest / "rep/sub/run.sh").st_mode & 0o111
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the permissions recorded by zip (Windows: none)")
 @pytest.mark.skipif(shutil.which("zip") is None, reason="no zip")
 def test_zip_as_zip(tmp_path):
     rep = _src(tmp_path)
@@ -162,8 +177,9 @@ def test_extract_zip_links_modes_names(tmp_path):
     dest = tmp_path / "d"
     dest.mkdir()
     assert archives.extract_zip(str(out), str(dest)) == (0, "")
-    assert os.readlink(dest / "top/lnk") == "target"
-    assert stat.S_IMODE(os.stat(dest / "top/bin/run").st_mode) == 0o750
+    assert _readlink(dest / "top/lnk") == "target"
+    #  no permission bits on Windows
+    assert sys.platform == "win32" or stat.S_IMODE(os.stat(dest / "top/bin/run").st_mode) == 0o750
     assert (dest / "evil").read_text() == "x" and not (tmp_path / "evil").exists()
 
 
@@ -185,7 +201,7 @@ def test_extract_zip_as_unzip(tmp_path):
     subprocess.run(["unzip", "-q", str(tmp_path / "r.zip")], cwd=real, check=True)
 
     def tree(root):
-        return sorted((str(p.relative_to(root)), stat.S_IMODE(os.lstat(p).st_mode), int(os.lstat(p).st_mtime))
+        return sorted((p.relative_to(root).as_posix(), stat.S_IMODE(os.lstat(p).st_mode), int(os.lstat(p).st_mtime))
                       for p in root.rglob("*") if not p.is_dir())
 
     assert tree(py) == tree(real)

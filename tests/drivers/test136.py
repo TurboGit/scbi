@@ -37,7 +37,7 @@ xxxx/xx/xx xx:xx:xx : End Building mainlib [depdir] (master)
     t.set('BDIR', '.root/builds')
 
     t.sh("""\
-SCBI_HOST=$(gcc -dumpmachine | sed -e 's/-pc//;s/-unknown//')
+SCBI_HOST=${SCBI_TEST_HOST:-$(gcc -dumpmachine | sed -e 's/-pc//;s/-unknown//')}
 SCBI_TARGET=$SCBI_HOST
 """)
 

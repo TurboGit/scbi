@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -385,7 +386,7 @@ def _tree(root: Path) -> list:
     for p in sorted(root.rglob("*")):
         if p.name.startswith(".") or p.name == "the.patch":
             continue
-        rel = str(p.relative_to(root))
+        rel = p.relative_to(root).as_posix()
         if p.is_dir():
             out.append((rel, "d"))
         else:
@@ -403,6 +404,8 @@ def _gnu(root: Path, data: bytes) -> int:
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_as_gnu_patch(tmp_path, name):
+    if name == "crlf" and sys.platform == "win32":
+        pytest.skip("patch of MSYS2 removes the CR of the files")
     files, text = CASES[name]
     data = text.encode()
     py = tmp_path / "py"

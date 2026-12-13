@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import harness
 from harness import Driver
 
 
@@ -40,7 +41,9 @@ def test_shell_state_kept(tmp_path):
     t = driver(tmp_path)
     t.sh("X=1\nhello() { echo hi $X; }\ndeclare -fx hello\nmkdir -p d && cd d")
     t.runs("hello; pwd")
-    assert t.output == f"hi 1\n{tmp_path}/d\n"
+    #  Windows: pwd of bash (MSYS2) gives the MSYS2 form of the directory
+    d = harness._msys_path(f"{tmp_path.as_posix()}/d") if harness.WINDOWS else f"{tmp_path}/d"
+    assert t.output == f"hi 1\n{d}\n"
     t.set("Y", "$X-2")
     assert t.value("$Y") == "1-2"
     t.sh("sed -i s/hi/HI/ $TEST_OUTPUT")

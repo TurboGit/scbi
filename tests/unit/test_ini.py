@@ -119,6 +119,6 @@ def test_section_list(tmp_path):
     ini.load_file(local)
     assert list(ini.sections) == ["common", "run-it", "scbi-show", "aws", "gnat"]
     assert [(s["name"], s["file"], s["modules"], s["run"]) for s in sections(ini)] == [
-        ("run-it", str(home), "", "app --x"),
-        ("aws", str(local), "c-aws c-aws-tools", ""),
-        ("gnat", str(local), "p-gnat", "")]
+        ("run-it", home.as_posix(), "", "app --x"),
+        ("aws", local.as_posix(), "c-aws c-aws-tools", ""),
+        ("gnat", local.as_posix(), "p-gnat", "")]

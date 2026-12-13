@@ -92,7 +92,7 @@ def main(driver, args: list[str]) -> int:
             elif not warnings:
                 continue
             if as_json:
-                found.append({"file": str(path), "line": issue.line, "column": issue.column,
+                found.append({"file": path.as_posix(), "line": issue.line, "column": issue.column,
                               "level": issue.level, "hook": issue.where, "message": issue.message})
             elif issue.level == ERROR:
                 print(f"   error:   ({issue.where}) {issue.message}")

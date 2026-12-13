@@ -7,6 +7,10 @@
 # Jobs (run in parallel):
 #   tests            pytest unit tests + regression drivers, one job per
 #                    Python version (3.9 to 3.14) - must pass
+#   tests-windows    the same on Windows, MSYS2 providing bash and the
+#                    tools: with the Python of MSYS2 UCRT64 (flavor
+#                    ucrt64) and with the Windows Python of python.org
+#                    (flavor native) - must pass
 #   lint             ruff check - warns, does not fail
 #   static-analysis  ty check - warns, does not fail
 #
@@ -86,6 +90,100 @@ jobs:
         with:
           name: junit-py${{ matrix.python }}
           path: tests/junit.xml
+          if-no-files-found: ignore
+
+  tests-windows:
+    name: tests-windows (${{ matrix.flavor }})
+    runs-on: windows-latest
+    #  a hung test ends the job (a run takes about 10 minutes)
+    timeout-minutes: 40
+
+    strategy:
+      fail-fast: false
+      matrix:
+        #  ucrt64: the Python of MSYS2 UCRT64 (mingw-w64-ucrt-x86_64-python);
+        #  native: the Windows Python of python.org; both sys.platform win32
+        flavor: [ucrt64, native]
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Keep the line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up the Windows Python
+        if: matrix.flavor == 'native'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the Python packages (Windows Python)
+        if: matrix.flavor == 'native'
+        shell: pwsh
+        run: python -m pip install pyyaml pytest pytest-xdist jsonschema
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git subversion mercurial rsync make zip unzip patch diffutils python-yaml
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+          pacboy: >-
+            ${{ matrix.flavor == 'ucrt64' && 'python:p python-yaml:p python-pytest:p python-pytest-xdist:p python-jsonschema:p' || '' }}
+
+      #  the Python of the flavor by its path: /usr/bin/python (the MSYS
+      #  Python, a dependency of mercurial) is also installed
+      - name: Select the Python
+        run: |
+          if [[ ${{ matrix.flavor }} == native ]]; then
+            py=$(cygpath -u "$pythonLocation")/python.exe
+          else
+            py=$MINGW_PREFIX/bin/python.exe
+          fi
+          echo "PY=$py" >> "$(cygpath -u "$GITHUB_ENV")"
+          uname -a
+          command -v bash sh gcc cygpath
+          "$py" -c "import sys, platform, yaml; print(sys.executable, sys.platform, platform.uname())"
+
+      - name: Run the unit tests
+        run: |
+          "$PY" -m pytest -q -p no:cacheprovider -n auto \
+            --junitxml=tests/junit-unit-win-${{ matrix.flavor }}.xml tests/unit
+
+      - name: Run the regression drivers
+        if: always()
+        run: |
+          "$PY" -m pytest -q -p no:cacheprovider -n auto \
+            --basetemp="$(cygpath -m "$RUNNER_TEMP")/drivers" \
+            --junitxml=tests/junit-win-${{ matrix.flavor }}.xml tests/drivers
+
+      - name: Upload the JUnit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-windows-${{ matrix.flavor }}
+          path: tests/junit-*win-*.xml
+          if-no-files-found: ignore
+
+      #  the report logs of the drivers (to analyze their failures)
+      - name: Upload the report logs of the drivers
+        if: always()
+        #  diagnostics only (the glob may meet a link it cannot stat)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-windows-${{ matrix.flavor }}
+          path: ${{ runner.temp }}/drivers/**/.root/builds/.logs/*-report.log
+          include-hidden-files: true
           if-no-files-found: ignore
 
   lint:

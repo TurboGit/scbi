@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
@@ -22,6 +23,10 @@ from pathlib import Path
 
 from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
+from scbi.winexec import native_path, windows_path_list
+
+#  a Windows Python: the names of the environment are not case sensitive
+_WINDOWS = sys.platform == "win32"
 
 ACTIONS = {
     "SET": "SET", "S": "SET",
@@ -116,9 +121,19 @@ class Environment:
     cygpath: Callable[[str], str] = lambda p: p
 
     def get(self, name: str) -> str:
-        return self.vars.values.get(name, "")
+        value = self.vars.values.get(name)
+        if value is None and _WINDOWS:
+            #  the names of the environment upper-cased by the Windows
+            #  Python (SCBI_<module>_BUILD_TYPE set in the shell)
+            value = self.vars.values.get(name.upper())
+        return value or ""
 
     def export(self, name: str, value: str | None = None) -> None:
+        if value is not None and _WINDOWS and name.endswith("PATH") and (self.windows or WINDOWS_DEFINE_VAR):
+            #  a list of paths set for Linux (set-var or export LIBRARY_PATH
+            #  .:$PWD/lib:$LIBRARY_PATH): ; separated for the Windows
+            #  programs (gcc), as MSYS2 converts it
+            value = windows_path_list(value)
         if value is not None:
             self.vars.values[name] = value
         else:
@@ -150,6 +165,11 @@ class Environment:
     def _define_var(self, action: str, var: str, value: str = "") -> None:
         windows = self.windows or WINDOWS_DEFINE_VAR
         sep = ";" if windows else ":"
+        if windows and var == "PATH" and sys.platform == "win32":
+            #  a Windows Python: PATH in the Windows form (the MSYS2 path
+            #  /ucrt64/bin given to cygpath)
+            value = native_path(value)
+
 
         #  If adding to PATH, do so only if VALUE exists
         if var == "PATH" and not os.path.isdir(value):
@@ -158,10 +178,10 @@ class Environment:
         if self.record is not None:
             #  echo define-var $ACTION $VAR \"$VALUE\" >> $SCBI_ENV_MODULE
             line = " ".join(words(f'define-var {action} {var} "{value}"'))
-            with open(self.record, "a") as f:
+            with open(self.record, "a", encoding="utf-8", newline="\n") as f:
                 f.write(line + "\n")
 
-        if windows and var == "PATH":
+        if windows and var == "PATH" and sys.platform != "win32":
             sep = ":"
             value = self.cygpath(value) if self.windows else cygpath(value)
 

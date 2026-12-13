@@ -76,7 +76,7 @@ class ModuleEnv:
 
     def _record(self, text: str) -> None:
         if self.env.record is not None:
-            with open(self.env.record, "a") as f:
+            with open(self.env.record, "a", encoding="utf-8", newline="\n") as f:
                 f.write(text)
 
     # ------------------------------------------------------------ hooks

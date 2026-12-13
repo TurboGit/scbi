@@ -18,19 +18,23 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 from collections.abc import Callable
 from typing import Protocol
 
 from scbi import coreutils
 from scbi.bashcompat import words
+from scbi.hooks import sandbox
 from scbi.sources.archive import extract, registry
 from scbi.sources.data import archive_data
 from scbi.sources.run import command_env
+from scbi.winexec import which
 
 
 def check_tool(name: str, env: dict[str, str]) -> bool:
     """``check-tool``: ``command -v`` finds it."""
-    return bool(name) and shutil.which(name, path=env.get("PATH")) is not None
+    return bool(name) and which(name, env.get("PATH")) is not None
 
 
 class _Runner(Protocol):
@@ -46,7 +50,7 @@ class _Io:
 
     def run(self, args: list[str], cwd: str, stdout_to_stderr: bool = False) -> int:
         """A command, its output appended to the log."""
-        with open(self.log, "a") as f:
+        with open(self.log, "a", encoding="utf-8", newline="\n") as f:
             try:
                 return subprocess.run(args, cwd=cwd, env=self.env, stdin=subprocess.DEVNULL,
                                       stdout=f, stderr=subprocess.STDOUT).returncode
@@ -58,7 +62,7 @@ class _Io:
         """The messages of a file command (scbi.coreutils) to the log."""
         status, msgs = result
         if msgs:
-            with open(self.log, "a") as f:
+            with open(self.log, "a", encoding="utf-8", newline="\n") as f:
                 f.write(msgs)
         return status
 
@@ -88,7 +92,7 @@ def get_archive(builder, module: str, variant: str, version: str, log: str,
     #  already downloaded by the prefetch (--update:prefetch): its result
     prefetcher = getattr(builder, "prefetcher", None)
     done = prefetcher.archive_result(f"{archives}/{tarsrc}", tarurl, log) if prefetcher else None
-    with open(log, "a") as errlog:
+    with open(log, "a", encoding="utf-8", newline="\n") as errlog:
         logger = dataclasses.replace(d.log, stderr=errlog)
         return _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, tarsrc, tardir,
                             archives, bdir, log, logger, out,
@@ -178,19 +182,19 @@ STAMP = "archive-src-id"
 def read_stamp(mdir: str) -> list[str] | None:
     """The lines of the stamp of ``mdir``, None without one."""
     try:
-        with open(os.path.join(mdir, STAMP), errors="surrogateescape") as f:
+        with open(os.path.join(mdir, STAMP), encoding="utf-8", errors="surrogateescape") as f:
             return f.read().split("\n")[:3]
     except OSError:
         return None
 
 
 def write_stamp(mdir: str, tarsrc: str, tardir: str, digest: str) -> None:
-    with open(os.path.join(mdir, STAMP), "w", errors="surrogateescape") as f:
+    with open(os.path.join(mdir, STAMP), "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
         f.write(f"{tarsrc}\n{tardir}\n{digest}\n")
 
 
 def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tarsrc: str,
-              archives: str, elog, tmp_dir: str = "/tmp", update: bool = True) -> int:
+              archives: str, elog, tmp_dir: str | None = None, update: bool = True) -> int:
     """The sub-shell of get-archive: 0 when the archive was already there
     and up-to-date, 1 when downloaded (or tried); the SHA-1 downloaded in
     ``tmp_dir``.
@@ -210,7 +214,14 @@ def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tars
         return 0
 
     proto = registry.get(tarcp)
-    tmp_sha1 = f"{tmp_dir}/{tarsrc}.sha1"
+    if tmp_dir is None:
+        #  Windows: the temporary directory of the system (/tmp of a
+        #  Windows Python is not the one of the MSYS2 tools)
+        #  (with /: the destination of the protocol is split as words)
+        tmp_dir = tempfile.gettempdir().replace("\\", "/") if sys.platform == "win32" else "/tmp"
+    #  a name of this process: /tmp is shared by the runs of the machine
+    #  (the parallel drivers of the testsuite, concurrent builds)
+    tmp_sha1 = f"{tmp_dir}/{tarsrc}.sha1.{os.getpid()}"
     do_download = 0
 
     #  the SHA-1 if present (an error page is not a SHA-1)
@@ -298,7 +309,7 @@ def verify_sha256(builder, module: str, variant: str, version: str, archives: st
     stamp = f"{expected} {tarsrc} {st.st_size} {st.st_mtime_ns}\n"
     checked = os.path.join(mdir, _CHECKED)
     try:
-        with open(checked) as f:
+        with open(checked, encoding="utf-8") as f:
             if f.read() == stamp:
                 return True
     except OSError:
@@ -307,7 +318,7 @@ def verify_sha256(builder, module: str, variant: str, version: str, archives: st
     if actual == expected:
         with contextlib.suppress(OSError):
             os.makedirs(mdir, exist_ok=True)
-            with open(checked, "w") as f:
+            with open(checked, "w", encoding="utf-8", newline="\n") as f:
                 f.write(stamp)
         return True
     elog("archive", *words(tarsrc), "SHA-256", "mismatch", f"(expected {expected},", f"got {actual})")
@@ -383,7 +394,10 @@ def _same_file(a: str, b: str) -> bool:
 
 def _rm_f(path: str) -> None:
     try:
-        if os.path.isdir(path) and not os.path.islink(path):
+        if sandbox.is_link(path):
+            sandbox.remove_link(path)
+            return
+        if os.path.isdir(path):
             return
         os.unlink(path)
     except OSError:
@@ -391,7 +405,10 @@ def _rm_f(path: str) -> None:
 
 
 def _rm_rf(path: str) -> None:
-    if os.path.islink(path) or os.path.isfile(path):
+    if sandbox.is_link(path):
+        #  a symbolic link or (Windows) a junction: not its target
+        sandbox.remove_link(path)
+    elif os.path.isfile(path):
         os.unlink(path)
     elif os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)

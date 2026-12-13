@@ -22,7 +22,9 @@ build: make -j4
 
 install: make install
 
-post-install: sudo cp $PREFIX/bin/hubicfuse /usr/local/bin
+post-install: |-
+  if not on windows:
+      sudo cp $PREFIX/bin/hubicfuse /usr/local/bin
 
 prefix: NONE
 

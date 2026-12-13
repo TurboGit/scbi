@@ -14,6 +14,7 @@ from scbi.bashcompat import words
 from scbi.getopt import getopt
 from scbi.plugin.yamlfmt import FormatError
 from scbi.plugin.yamlwrite import WriteError, format_text
+from scbi.textio import write_text
 from scbi.tools.plugins import resolve
 
 USAGE = """
@@ -77,7 +78,7 @@ def main(driver, args: list[str]) -> int:
         if replace:
             print(f"========== Reformat {name}")
             if text != path.read_text():
-                path.write_text(text)
+                write_text(path, text)
         else:
             sys.stdout.write(text)
     sys.stdout.flush()

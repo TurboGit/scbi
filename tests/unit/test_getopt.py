@@ -1,3 +1,5 @@
+import sys
+
 """scbi.getopt: the parsing and the messages of util-linux getopt."""
 
 import shlex
@@ -81,6 +83,7 @@ def test_examples():
                  "getopt: option '--max-size' requires an argument"])
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="compared with util-linux getopt (MSYS2: other messages)")
 @pytest.mark.skipif(shutil.which("getopt") is None, reason="no getopt")
 @pytest.mark.parametrize("unquoted", [True, False])
 @pytest.mark.parametrize("short, longs, args", CASES, ids=[" ".join(c[2]) or "-" for c in CASES])

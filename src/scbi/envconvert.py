@@ -28,6 +28,8 @@ import re
 import sys
 from pathlib import Path
 
+from scbi.textio import write_text
+
 _ASSIGN = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 _SOURCE = re.compile(r"^(?:\[\[\s+-f\s+(\S+)\s+\]\]\s+&&\s+)?(?:source|\.)\s+(\S+)$")
 _ENV_NAME = re.compile(r"(?:^|/)\.(?:scbi-)?env-([\w.-]+?)(?:\.yaml)?$")
@@ -147,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not args.check:
             out = path.with_name(path.name + ".yaml")
-            out.write_text(text)
+            write_text(out, text)
             print(f"{path}: written {out}")
     return status
 

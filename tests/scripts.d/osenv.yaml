@@ -7,4 +7,4 @@ build-env:
 build: |-
   echo BOSENV $BOSENV
   #  the element of PATH whose base name is tmp
-  printf '%s\n' "$PATH" | tr : '\n' | grep -m1 '/tmp$' | sed 's/^/PATH /'
+  printf '%s\n' "$PATH" | tr ':;' '\n\n' | grep -m1 '/tmp$' | sed 's/^/PATH /'

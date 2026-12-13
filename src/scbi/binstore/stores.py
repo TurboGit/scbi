@@ -45,6 +45,7 @@ import tempfile
 from typing import List
 
 from scbi.bashcompat import words
+from scbi.errors import strerror
 
 #  the schemes with a built-in transport (a path is file)
 BUILTIN_SCHEMES = ("file", "http", "https", "ssh", "sftp")
@@ -179,7 +180,7 @@ class FileStore(Store):
             if tmp:
                 with contextlib.suppress(OSError):
                     os.unlink(tmp)
-            raise StoreError(f"{self.url}: {e.strerror or e}") from None
+            raise StoreError(f"{self.url}: {strerror(e)}") from None
         finally:
             os.umask(old)
 
@@ -195,7 +196,7 @@ class FileStore(Store):
         except FileNotFoundError:
             pass
         except OSError as e:
-            raise StoreError(f"{self.url}: {e.strerror or e}") from None
+            raise StoreError(f"{self.url}: {strerror(e)}") from None
 
     def last_used(self, rel: str) -> float | None:
         try:
@@ -251,7 +252,7 @@ class HttpStore(Store):
                     return []
             except StoreError:
                 return []
-            with open(page, errors="replace") as f:
+            with open(page, encoding="utf-8", errors="replace") as f:
                 text = f.read()
         names = {os.path.basename(h.rstrip("/")) for h in re.findall(r'href="([^"?#]+)"', text)}
         return sorted(n for n in names if n and not n.startswith("."))

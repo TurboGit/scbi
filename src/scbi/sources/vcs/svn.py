@@ -10,9 +10,20 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 
 from scbi.bashcompat import words
 from scbi.sources.vcs.base import Vcs, VcsRun
+from scbi.winexec import msys_path, posix_sep
+
+
+def _file_url(url: str) -> str:
+    """Windows: file://D:/x (a local repository, the drive taken as a
+    host by svn of MSYS2) as file:///d/x."""
+    m = re.match(r"file://([A-Za-z]:[/\\].*)$", url)
+    if m is None or sys.platform != "win32":
+        return url
+    return "file://" + msys_path(m.group(1))
 
 
 class Subversion(Vcs):
@@ -25,7 +36,7 @@ class Subversion(Vcs):
 
     def checkout(self, r: VcsRun, url: str, options: str, name: str, dir: str,
                  *, fetch: bool = True) -> int:
-        url = url.removesuffix("/")
+        url = _file_url(url.removesuffix("/"))
         repo = dir or url.rsplit("/", 1)[-1]
         os.makedirs(f"{r.bdir}/.vcs", exist_ok=True)
         if not r.cd(f"{r.bdir}/.vcs"):
@@ -77,7 +88,13 @@ class Subversion(Vcs):
         return self.branch(r, "", module, ref, "")
 
     def commit_id(self, short: bool, dir: str, env: dict[str, str]) -> str:
-        proc = subprocess.run(["svn", "log", "-l", "1", f"{dir}/../src"], env=env,
+        path = f"{dir}/../src"
+        if sys.platform == "win32":
+            #  svn of MSYS2 (a POSIX program): the MSYS2 form of the real
+            #  directory (svn does not follow the Windows links src and vcs
+            #  into the working copy; .. as svn takes it, lexically)
+            path = msys_path(posix_sep(os.path.realpath(os.path.normpath(path))))
+        proc = subprocess.run(["svn", "log", "-l", "1", path], env=env,
                               stdin=subprocess.DEVNULL, capture_output=True)
         ids = [line.split(" ", 1)[0] for line in proc.stdout.decode(errors="surrogateescape").split("\n")
                if re.match(r"^r[0-9]", line)]

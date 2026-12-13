@@ -2,7 +2,10 @@
 interpreter does (same output, files and status)."""
 
 import os
+import shlex
+import shutil
 import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -32,10 +35,20 @@ def interpreted(r: replay.Replay) -> tuple[int, str]:
     return status, "".join(out)
 
 
+#  Windows: bash of MSYS2 (from PATH), with the variables Windows needs
+_BASH = (shutil.which("bash") or "bash") if sys.platform == "win32" else "/bin/bash"
+_BASH_ENV = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "PATH") if k in os.environ} \
+    if sys.platform == "win32" else {}
+
+
 def scripted(r: replay.Replay, inline: bool = False) -> tuple[int, str]:
     #  standard output and status (the error messages differ)
-    proc = subprocess.run(["/bin/bash", "-c", script(r, inline=inline)], capture_output=True, text=True, cwd="/",
-                          env={})
+    if sys.platform == "win32":
+        #  the helpers of the script (sandbox checks) use realpath -m of
+        #  GNU and the Linux paths (MSYS2: /tmp/x for D:/x)
+        pytest.skip("Windows: scbi replay --script not supported for now")
+    proc = subprocess.run([_BASH, "-c", script(r, inline=inline)], capture_output=True, text=True, cwd="/",
+                          env=_BASH_ENV)
     return proc.returncode, proc.stdout
 
 
@@ -171,12 +184,16 @@ def test_values_written(tmp_path):
     r = make(tmp_path, "cmake -DP=$PREFIX $(config-options) -j$SCBI_JOBS ../src\nX = output date\necho $X")
     lines = script(r).splitlines()
     #  a failing step stops the hook, the last one gives its status
-    assert f"cmake -DP={tmp_path}/inst -DA=1 '-DB=x y' -j4 ../src || exit $?" in lines
+    #  the words of the line (a Windows path quoted)
+    cmake = [ln for ln in lines if ln.startswith("cmake ")]
+    assert len(cmake) == 1 and cmake[0].endswith(" || exit $?"), cmake
+    assert shlex.split(cmake[0][:-len(" || exit $?")]) == \
+        ["cmake", f"-DP={tmp_path / 'inst'}", "-DA=1", "-DB=x y", "-j4", "../src"], cmake
     assert "X=$(date) || exit $?" in lines
     #  a variable of the hook, unquoted: a glob pattern, one word
     assert '_scbi_glob echo --scbi-g "$X"' in lines
     inline = script(r, inline=True)
-    assert inline.startswith(f"( cd {tmp_path} || exit 1; export ") and inline.endswith(" )\n")
+    assert inline.startswith(f"( cd {shlex.quote(str(tmp_path))} || exit 1; export ") and inline.endswith(" )\n")
     assert inline.count("\n") == 1
 
 
@@ -213,3 +230,17 @@ def test_read_from_the_module_sources(tmp_path, inline):
         results.append(run_it(r))
         assert (checkout / "f").read_text() == "a=1\n"
     assert results[0] == results[1] == (1, "../../src/.git\na=1\na=1\na=2\n")
+
+
+def test_script_refused_on_windows(monkeypatch, capsys):
+    """scbi replay --script: a Bash script, not supported on Windows for
+    now (PowerShell scripts planned)."""
+    import types
+
+    from scbi.tools import replay as replay_tool
+
+    driver = types.SimpleNamespace(get=lambda name: "", argv0="scbi")
+    monkeypatch.setattr(sys, "platform", "win32")
+    for opt in ("--script", "--script:inline"):
+        assert replay_tool.main(driver, [opt, "build.cmd"]) == 1
+        assert "not supported on Windows for now" in capsys.readouterr().err

@@ -286,7 +286,7 @@ def deps_hooks(module: str, plugin: Path, found: list[str]) -> None:
         return
     check, current = False, ""
     try:
-        text = plugin.read_text(errors="surrogateescape")
+        text = plugin.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return
     for line in read_lines_escaped(text):

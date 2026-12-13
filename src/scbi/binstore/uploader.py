@@ -30,7 +30,6 @@ lists them.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import shutil
@@ -38,6 +37,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows Python
+    fcntl = None  # type: ignore[assignment]
+    import msvcrt
 
 SPOOL = ".binstore-spool"
 JOB = "job.json"
@@ -57,13 +62,13 @@ def _entries(base: Path, state: str) -> list[Path]:
 
 
 def _read_job(entry: Path) -> dict:
-    with open(entry / JOB) as f:
+    with open(entry / JOB, encoding="utf-8") as f:
         return json.load(f)
 
 
 def _write_job(entry: Path, job: dict) -> None:
     tmp = entry / f".{JOB}"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         json.dump(job, f, indent=1, sort_keys=True)
     os.replace(tmp, entry / JOB)
 
@@ -134,9 +139,22 @@ def _lock(base: Path, wait: bool):
     """The lock of the spool (an open file), None when it is held by
     another process (``wait``: blocks until it is free)."""
     base.mkdir(parents=True, exist_ok=True)
-    f = open(base / ".lock", "a")  # noqa: SIM115
+    f = open(base / ".lock", "a", encoding="utf-8", newline="\n")  # noqa: SIM115
     try:
-        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        if fcntl is not None:
+            fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        else:
+            #  the first byte of the file (msvcrt.LK_LOCK retries for 10 s
+            #  only: loop for wait)
+            f.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if not wait:
+                        raise
+                    time.sleep(0.1)
     except OSError:
         f.close()
         return None
@@ -145,7 +163,11 @@ def _lock(base: Path, wait: bool):
 
 def _unlock(f) -> None:
     with contextlib.suppress(OSError):
-        fcntl.flock(f, fcntl.LOCK_UN)
+        if fcntl is not None:
+            fcntl.flock(f, fcntl.LOCK_UN)
+        else:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
     f.close()
 
 
@@ -178,7 +200,7 @@ def ensure_running(driver) -> None:
         args.append(f"--env={driver.get('ENV_NAME')}")
     logdir = Path(driver.get("SCBI_LOGS") or spool_dir(driver)) / (driver.get("TODAY") or "")
     logdir.mkdir(parents=True, exist_ok=True)
-    with open(logdir / "binary-store-push.log", "a") as log:
+    with open(logdir / "binary-store-push.log", "a", encoding="utf-8", newline="\n") as log:
         subprocess.Popen(args, cwd=getattr(driver, "start_cwd", None) or os.getcwd(), env=env,
                          stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                          start_new_session=True)
@@ -196,7 +218,7 @@ def _push(driver, entry: Path, job: dict) -> tuple[list[str], str]:
     error."""
     from scbi.binstore import flow, stores
 
-    with open(entry / f"{job['key']}.json") as f:
+    with open(entry / f"{job['key']}.json", encoding="utf-8") as f:
         meta = json.load(f)
     files = {"tarball": str(entry / job["tarball"]), "json": str(entry / f"{job['key']}.json"),
              "sig": str(entry / f"{job['key']}.json.sig") if job.get("signed") else ""}

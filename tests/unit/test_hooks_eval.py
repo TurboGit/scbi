@@ -3,6 +3,7 @@ with the execution of the original Bash hooks by the Bash runtime."""
 
 import os
 import re
+import sys
 import time
 from functools import cache
 from pathlib import Path
@@ -56,8 +57,8 @@ def test_expand_builtins(tmp_path):
     os.utime(tmp_path / "lib" / "python3.9", (old, old))
     c = ctx(tmp_path, params={"PREFIX": str(tmp_path)})
     #  the unquoted glob is expanded before the call: first match only
-    assert expand("$(last-modified-directory $PREFIX/lib/python*)", c) == f"{tmp_path}/lib/python3.11"
-    assert expand('$(last-modified-directory "$PREFIX/lib/python*")', c) == f"{tmp_path}/lib/python3.11"
+    assert Path(expand("$(last-modified-directory $PREFIX/lib/python*)", c)) == tmp_path / "lib" / "python3.11"
+    assert Path(expand('$(last-modified-directory "$PREFIX/lib/python*")', c)) == tmp_path / "lib" / "python3.11"
     assert expand("$(basename $PREFIX/lib/python3.9)", c) == "python3.9"
     assert expand("$(ls $PREFIX/lib)", c) == "python3.11 python3.9"
     #  default value
@@ -223,6 +224,7 @@ def test_import(tmp_path):
     assert c.env.get("OTHER") == "1"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a POSIX PATH given to sh")
 def test_import_opam_like(tmp_path):
     from scbi.plugin.model import EnvOp
 
@@ -322,12 +324,14 @@ def test_new_operators_and_builtins(tmp_path):
     plugins = tmp_path / "plugins"
     plugins.mkdir()
     (plugins / ".store").write_text("PYPIURL https://pypi.example/simple\nOTHER x\n")
-    sv = ShellVars({"D": "1", "E": "", "V": "3.12", "U": "C:/x", "PATH": f"{tmp_path}/bin:/usr/bin",
+    #  Windows: the PATH of the system (sh of MSYS2 runs mytool)
+    system = os.environ["PATH"] if sys.platform == "win32" else "/usr/bin"
+    sv = ShellVars({"D": "1", "E": "", "V": "3.12", "U": "C:/x", "PATH": f"{tmp_path}/bin{os.pathsep}{system}",
                     "SCBI_PLUGINS": str(plugins)}, {"PATH"})
     c = ctx(tmp_path, env=Environment(sv))
     assert expand("${D:+-DX=ON}|${E:+-DX=ON}|${NOPE:+x}", c) == "-DX=ON||"
     assert expand("${V/./}|${V//1/9}|${U/C:/\\/c}", c) == "312|3.92|/c/x"
-    assert expand("$(command-path mytool)", c) == f"{tool}"
+    assert Path(expand("$(command-path mytool)", c)) == tool
     assert expand("$(command-path nope-tool)", c) == ""
     assert expand("$(output mytool a)", c) == "out a"
     assert expand("$(store-key PYPIURL)|$(store-key NOPE)", c) == "https://pypi.example/simple|"

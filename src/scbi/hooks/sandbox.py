@@ -4,7 +4,29 @@ directories a plug-in may write to, $SCBI_BDIR and the install prefix."""
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable
+
+from scbi.errors import strerror
+from scbi.winexec import native_path
+
+_WINDOWS = sys.platform == "win32"
+
+
+def host_path(path: str) -> str:
+    """A path of a plug-in as the tools of the system read it: on Windows
+    an absolute POSIX path (/etc/hostname, /tmp) is the one of MSYS2
+    (cygpath), as for the MSYS2 tools the hooks run; elsewhere the path."""
+    if _WINDOWS and path.startswith("/") and not path.startswith("//"):
+        return native_path(path)
+    return path
+
+
+def real(path: str) -> str:
+    """``os.path.realpath`` (on Windows with / separators: the form of the
+    roots, the comparisons and the messages)."""
+    r = os.path.realpath(path)
+    return r.replace("\\", "/") if _WINDOWS else r
 
 
 def sandbox_roots(env) -> list[str]:
@@ -14,10 +36,10 @@ def sandbox_roots(env) -> list[str]:
     bdir = env.get("SCBI_BDIR") if env is not None else ""
     if not bdir:
         return []
-    roots = [os.path.realpath(bdir)]
+    roots = [real(bdir)]
     prefix = env.get("SCBI_PREFIX") or ""
     if prefix:
-        roots.append(os.path.realpath(prefix))
+        roots.append(real(prefix))
     return roots
 
 
@@ -31,13 +53,13 @@ def source_root(env, module: str) -> str:
     if not bdir or not module:
         return ""
     src = os.path.join(bdir, module, "src")
-    return os.path.realpath(src) if os.path.isdir(src) else ""
+    return real(src) if os.path.isdir(src) else ""
 
 
 def inside(real: str, roots: list[str], itself: bool = False) -> bool:
     """``real`` (a real path) is under one of the ``roots`` (or one of
     them, with ``itself``: never for a deletion)."""
-    return any(real.startswith(r + os.sep) or (itself and real == r) for r in roots)
+    return any(real.startswith((r + "/", r + os.sep)) or (itself and real == r) for r in roots)
 
 
 def make_dirs(dirs: list[tuple[str, str]], roots: list[str],
@@ -53,15 +75,15 @@ def make_dirs(dirs: list[tuple[str, str]], roots: list[str],
     if not roots:
         error("no sandbox (SCBI_BDIR not set), nothing created", refuse=True)
     for arg, path in dirs:
-        real = os.path.realpath(path)
-        if not inside(real, roots, itself=True):
-            error(f"'{arg}' ({real}) is not in the sandbox {roots[0]}, nothing created", refuse=True)
+        rpath = real(path)
+        if not inside(rpath, roots, itself=True):
+            error(f"'{arg}' ({rpath}) is not in the sandbox {roots[0]}, nothing created", refuse=True)
     status = 0
     for arg, path in dirs:
         try:
             os.makedirs(path, exist_ok=True)
         except OSError as e:
-            error(f"cannot create directory '{arg}': {e.strerror or e}")
+            error(f"cannot create directory '{arg}': {strerror(e)}")
             status = 1
     return status
 
@@ -70,6 +92,8 @@ def _is_link(path: str) -> bool:
     """``path`` is a symbolic link or (Windows) a directory junction."""
     if os.path.islink(path):
         return True
+    if sys.platform != "win32":
+        return False
     isjunction = getattr(os.path, "isjunction", None)  # Python >= 3.12
     if isjunction is not None:
         return isjunction(path)
@@ -120,7 +144,10 @@ def make_dir_link(target: str, real_target: str, link: str, platform: str | None
         return "junction"
     except (ImportError, AttributeError, OSError):
         pass
-    if os.path.abspath(link).startswith(real_target + os.sep):
+    alink = os.path.abspath(link)
+    if alink.startswith(real_target + os.sep) or (
+            #  Windows: the real paths may be written with /
+            _WINDOWS and alink.replace("\\", "/").startswith(real_target.replace("\\", "/") + "/")):
         raise OSError(f"cannot copy a directory, {real_target}, into itself")
     #  no symbolic link either inside: their targets copied, the dangling
     #  ones skipped (not ignore_dangling_symlinks: it resolves a relative
@@ -152,6 +179,38 @@ def make_file_link(target: str, real_target: str, link: str, platform: str | Non
     return "copy"
 
 
+def make_link(target: str, link: str, platform: str | None = None) -> str:
+    """``ln -s TARGET LINK`` made by the driver (the build link, the flat
+    directories, the links of the sources and of the archives): a symbolic
+    link; on Windows (``platform`` win32), when a symbolic link cannot be
+    created, a junction or a copy of the directory, a copy of the file
+    (`make_dir_link`, `make_file_link`). The target, relative to the
+    directory of ``link``, must exist on Windows. Returns how."""
+    import sys
+
+    if (platform or sys.platform) != "win32":
+        os.symlink(target, link)
+        return "symlink"
+    real = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(link)), target))
+    if os.path.isdir(real):
+        return make_dir_link(target, real, link, platform)
+    if os.path.exists(real):
+        return make_file_link(target, real, link, platform)
+    #  dangling: a symbolic link or the error
+    os.symlink(target.replace("/", "\\"), link)
+    return "symlink"
+
+
+def is_link(path: str) -> bool:
+    """``path`` is a symbolic link or (Windows) a directory junction."""
+    return _is_link(path)
+
+
+def remove_link(path: str) -> None:
+    """Removes the symbolic link or junction ``path`` (not its target)."""
+    _remove_link(path)
+
+
 def is_link_dir_dest(args: list[str]) -> bool:
     """The arguments of ``link-dir`` are ``TARGET... DIR`` (the links made
     in DIR, as ``ln -s TARGET... DIR``): more than two arguments, or the
@@ -177,8 +236,9 @@ def link_into(targets: list[str], dest: str, cwd: str, roots: list[str],
     when one link was not made."""
     if not roots:
         error("no sandbox (SCBI_BDIR not set), nothing linked", refuse=True)
-    dpath = dest if os.path.isabs(dest) else os.path.join(cwd, dest)
-    dreal = os.path.realpath(dpath)
+    dpath = host_path(dest)
+    dpath = dpath if os.path.isabs(dpath) else os.path.join(cwd, dpath)
+    dreal = real(dpath)
     if not inside(dreal, roots, itself=True):
         error(f"'{dest}' ({dreal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
     todo = []
@@ -186,7 +246,8 @@ def link_into(targets: list[str], dest: str, cwd: str, roots: list[str],
         name = os.path.basename(target.rstrip("/"))
         if name in ("", ".", ".."):
             error(f"'{target}' does not give a link name, nothing linked", refuse=True)
-        treal = os.path.realpath(target if os.path.isabs(target) else os.path.join(dreal, target))
+        tpath = host_path(target)
+        treal = real(tpath if os.path.isabs(tpath) else os.path.join(dreal, tpath))
         if not inside(treal, roots + (read_roots or []), itself=True):
             error(f"'{target}' ({treal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
         todo.append((target, treal, os.path.join(dreal, name)))
@@ -213,7 +274,7 @@ def link_into(targets: list[str], dest: str, cwd: str, roots: list[str],
             else:
                 make_file_link(target, treal, lreal, platform)
         except OSError as e:
-            error(f"cannot link '{shown}' to '{target}': {e.strerror or e}")
+            error(f"cannot link '{shown}' to '{target}': {strerror(e)}")
             status = 1
     return status
 
@@ -234,15 +295,17 @@ def link_dir(target: str, link: str, cwd: str, roots: list[str],
     junction or a copy (make_dir_link)."""
     if not roots:
         error("no sandbox (SCBI_BDIR not set), nothing linked", refuse=True)
-    lpath = (link if os.path.isabs(link) else os.path.join(cwd, link)).rstrip(os.sep) or os.sep
+    hlink = host_path(link)
+    lpath = (hlink if os.path.isabs(hlink) else os.path.join(cwd, hlink)).rstrip(os.sep) or os.sep
     name = os.path.basename(lpath)
     if name in ("", ".", ".."):
         error(f"'{link}' is not a link name, nothing linked", refuse=True)
-    lreal = os.path.join(os.path.realpath(os.path.dirname(lpath)), name)
+    lreal = os.path.join(real(os.path.dirname(lpath)), name)
     if not inside(lreal, roots):
         error(f"'{link}' ({lreal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
-    tpath = target if os.path.isabs(target) else os.path.join(os.path.dirname(lreal), target)
-    treal = os.path.realpath(tpath)
+    tpath = host_path(target)
+    tpath = tpath if os.path.isabs(tpath) else os.path.join(os.path.dirname(lreal), tpath)
+    treal = real(tpath)
     if not inside(treal, roots + (read_roots or []), itself=True):
         error(f"'{target}' ({treal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
     if not os.path.isdir(treal):
@@ -257,6 +320,6 @@ def link_dir(target: str, link: str, cwd: str, roots: list[str],
             return 1
         make_dir_link(target, treal, lreal, platform)
     except OSError as e:
-        error(f"cannot link '{link}' to '{target}': {e.strerror or e}")
+        error(f"cannot link '{link}' to '{target}': {strerror(e)}")
         return 1
     return 0

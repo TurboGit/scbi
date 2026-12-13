@@ -14,6 +14,14 @@ from scbi.plugin.registry import LegacyPluginError
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
+    if sys.platform == "win32":
+        #  UTF-8 (a pipe or a file has the ANSI code page: no ↳) and \n
+        #  line ends in the output read by the MSYS2 tools; a console
+        #  handles them too
+        for stream in (sys.stdout, sys.stderr):
+            reconfigure = getattr(stream, "reconfigure", None)
+            if reconfigure is not None:
+                reconfigure(encoding="utf-8", newline="\n")
     #  $0 of the Bash driver (the wrapper script gives its own)
     argv0 = os.environ.get("SCBI_ARGV0", "scbi")
     driver = Driver(argv0)

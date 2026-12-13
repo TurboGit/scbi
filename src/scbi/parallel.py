@@ -60,6 +60,7 @@ from pathlib import Path
 from scbi.errors import Exit
 from scbi.log import StatusBar
 from scbi.plugin.resolve import get_hook
+from scbi.textio import write_text
 
 try:
     import fcntl
@@ -183,7 +184,7 @@ def heavy_step(driver, step: str):
 
 def load_state(driver, path: str) -> None:
     """The build plan of the main process."""
-    data = json.loads(Path(path).read_text())
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     driver.plan.modver.clear()
     driver.plan.modver.update(data["modver"])
     driver.plan.plan_hist.update(data.get("hist", {}))
@@ -438,7 +439,7 @@ class Scheduler:
         path = os.path.join(d.get("SCBI_LOGS"), d.get("TODAY"), f"{d.get('SCBI_TARGET')}-parallel.log")
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            self.timeline = open(path, "w")  # noqa: SIM115
+            self.timeline = open(path, "w", encoding="utf-8", newline="\n")  # noqa: SIM115
             self.timeline_path = path
             self.timeline.write(f"# run {d.get('SCBI_RUN_ID')}: {len(modules_of(self.order))} module(s),"
                                 f" {self.width} at a time,"
@@ -446,7 +447,7 @@ class Scheduler:
         except OSError:
             self.timeline = None
         plan = self.d.plan
-        Path(self.state).write_text(json.dumps({"modver": plan.modver, "hist": plan.plan_hist,
+        write_text(Path(self.state), json.dumps({"modver": plan.modver, "hist": plan.plan_hist,
                                                 "alias": plan.module_alias}))
         os.mkfifo(self.fifo)
         #  kept open by the main process: the tokens stay in the FIFO
@@ -910,6 +911,9 @@ def run(driver, builder) -> tuple[bool, bool]:
         reason = "needs --deps"
     elif driver.get("DRY_RUN") == "yes":
         reason = "not with --dry-run"
+    elif sys.platform == "win32":
+        #  no fifo nor flock (the build slots, the locks of the workers)
+        reason = "not supported on Windows for now"
     elif not hasattr(os, "mkfifo") or fcntl is None:
         reason = "not supported on this platform"
     else:

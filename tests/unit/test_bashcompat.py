@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from scbi.bashcompat import ShellSyntaxError, shell_words, sort_lines
@@ -45,6 +47,7 @@ def test_sort_lines_unique():
     assert sort_lines(["b", "a", "b"], {"LANG": "C"}) == ["a", "b", "b"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="glibc locale names (Windows accepts others)")
 def test_sort_lines_unknown_locale():
     assert sort_lines(["b", "B", "a"], {"LANG": "xx_NOPE.UTF-8"}) == ["B", "a", "b"]
 
@@ -64,6 +67,7 @@ SORT_LINES = ["b", "B", "a-b", "ab", "_x", "A", "é", "e", "f", "c-foo:1.2 (buil
               "cfoo", "C-Foo", "a b", "a", "10", "9", "a", "Z"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="glibc collation (Windows: other collation)")
 @pytest.mark.parametrize("unique", [False, True])
 def test_sort_lines_as_sort(unique):
     """The order of sort (| uniq) in a UTF-8 locale."""

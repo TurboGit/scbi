@@ -17,13 +17,16 @@ import re
 import shutil
 import time
 
+from scbi.errors import strerror
+from scbi.hooks.sandbox import make_link
+
 
 def _join(cwd: str | None, path: str) -> str:
     return os.path.join(cwd, path) if cwd else path
 
 
 def _strerror(e: OSError) -> str:
-    return e.strerror or os.strerror(e.errno or 0)
+    return strerror(e)
 
 
 def mv(sources: list[str], dest: str, cwd: str | None = None) -> tuple[int, str]:
@@ -42,7 +45,8 @@ def mv(sources: list[str], dest: str, cwd: str | None = None) -> tuple[int, str]
             status = 1
             continue
         name = os.path.basename(src.rstrip("/")) if into else ""
-        target = os.path.join(dest, name) if into else dest
+        #  as mv writes it (/ on Windows too)
+        target = f"{dest.rstrip('/')}/{name}" if into else dest
         dtarget = _join(cwd, target)
         try:
             try:
@@ -66,7 +70,7 @@ def ln_s(target: str, name: str, cwd: str | None = None) -> tuple[int, str]:
         name = os.path.join(name, os.path.basename(target.rstrip("/")))
         dname = _join(cwd, name)
     try:
-        os.symlink(target, dname)
+        make_link(target, dname)
     except OSError as e:
         return 1, f"ln: failed to create symbolic link '{name}': {_strerror(e)}\n"
     return 0, ""
@@ -204,7 +208,7 @@ def grep(args: list[str], text: str, cwd: str | None = None) -> tuple[int, str, 
     status, out, err = 1, [], []
     for name in files:
         try:
-            with open(_join(cwd, name), errors="surrogateescape") as f:
+            with open(_join(cwd, name), encoding="utf-8", errors="surrogateescape") as f:
                 sources.append((name, f.read()))
         except OSError as e:
             err.append(f"grep: {name}: {_strerror(e)}\n")

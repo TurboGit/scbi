@@ -184,7 +184,7 @@ def _yaml(path: Path) -> dict:
     from scbi.plugin.yamlfmt import _Loader
 
     try:
-        data = yaml.load(path.read_text(), Loader=_Loader) or {}
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader) or {}
     except (OSError, yaml.YAMLError) as e:
         raise EnvFileError(f"{path}: {e}") from None
     if not isinstance(data, dict):

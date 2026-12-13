@@ -28,7 +28,7 @@ def test_find_and_names(tmp_path):
 
 def _json_load(path: Path) -> PluginDef:
     """A minimal reader of another syntax: {"hooks": {"<hook>[:<qualifier>]": ...}}."""
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     pdef = PluginDef(path.name[: -len(".json")])
     for name, body in data["hooks"].items():
         hook, _, qualifier = name.partition(":")

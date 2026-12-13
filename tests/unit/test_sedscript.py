@@ -1,7 +1,9 @@
 """scbi.sedscript: sed scripts in Python, checked against GNU sed."""
 
+import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -50,9 +52,16 @@ SCRIPTS = [
 ]
 
 
+#  the sed of the system (Windows: of MSYS2, from the PATH)
+_PATH = os.environ.get("PATH", "") if sys.platform == "win32" else "/usr/bin:/bin"
+#  MSYS2 converts the arguments looking like paths (the script) given by
+#  a Windows program: not here
+_NO_CONV = {"MSYS2_ARG_CONV_EXCL": "*"} if sys.platform == "win32" else {}
+
+
 def _gnu(script: str, text: str) -> str:
     return subprocess.run(["sed", "-e", script], input=text, capture_output=True, text=True, check=True,
-                          env={"LANG": "C.UTF-8", "PATH": "/usr/bin:/bin"}).stdout
+                          env={"LANG": "C.UTF-8", "PATH": _PATH, **_NO_CONV}).stdout
 
 
 @pytest.mark.parametrize("script", SCRIPTS)
@@ -62,6 +71,9 @@ def test_as_gnu_sed(script, final_nl):
     got = sedscript.run(sedscript.parse(script), text)
     if shutil.which("sed") is None:
         raise pytest.skip.Exception("no sed")
+    if sys.platform == "win32":
+        #  sed of MSYS2 uses the regex of Cygwin ({1} is an interval)
+        pytest.skip("Windows: compared with GNU sed and the regex of glibc")
     assert got == _gnu(script, text)
 
 

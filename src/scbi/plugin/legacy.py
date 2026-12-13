@@ -14,8 +14,10 @@ variant semantics is implemented here.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -89,6 +91,16 @@ done
 """
 
 
+def _default_env() -> dict[str, str]:
+    """The environment of the Bash plug-ins sourced: the system PATH (on
+    Windows, the PATH of the process: bash of MSYS2, and the variables
+    Windows needs)."""
+    if sys.platform != "win32":
+        return {"PATH": "/usr/bin:/bin", "LANG": "C"}
+    keep = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP")
+    return {**{k: os.environ[k] for k in keep if k in os.environ}, "LANG": "C"}
+
+
 def trace_plugin(path: Path, env: dict[str, str] | None = None) -> PluginTrace:
     """Source the Bash plug-in ``path`` and record what it defines."""
     path = Path(path)
@@ -96,7 +108,7 @@ def trace_plugin(path: Path, env: dict[str, str] | None = None) -> PluginTrace:
     script = f"{_SHIM}\nsource {quoted}\n{_END}\n"
     proc = subprocess.run(
         ["bash", "-c", 'exec 3>&1 1>&2; eval "$1"', "scbi-legacy", script],
-        env=env if env is not None else {"PATH": "/usr/bin:/bin", "LANG": "C"},
+        env=env if env is not None else _default_env(),
         capture_output=True,
     )
     if proc.returncode != 0:

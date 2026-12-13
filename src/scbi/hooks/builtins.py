@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import time
 from pathlib import Path
 
 from scbi.bashcompat import GLOB_CHARS, glob_in, words
+from scbi.errors import strerror
 from scbi.hooks.context import HookContext
+from scbi.winexec import native_path, which, windows_argv
 
 
 class BuiltinError(Exception):
@@ -125,14 +126,29 @@ def get_os_file(ctx: HookContext, filename: str, *paths: str) -> str:
     return echo_expand(filename, ctx.cwd)
 
 
+def _os_roots(ctx: HookContext) -> list[str]:
+    """The roots of the OS files: ``/usr``, with MSYS2 also its MinGW
+    prefix (``$MINGW_PREFIX``, e.g. ``/ucrt64``), first; in the Windows
+    form with a Windows Python."""
+    roots = ["/usr"]
+    mingw = ctx.env.get("MINGW_PREFIX") or os.environ.get("MINGW_PREFIX", "")
+    if mingw:
+        roots.insert(0, mingw)
+    return [native_path(r) for r in roots]
+
+
 def get_os_inc(ctx: HookContext, f: str) -> str:
     """Port of ``get-os-inc FILE``."""
     t = ctx.target
     bn = f.rsplit("/", 1)[-1]
-    r = get_os_file(ctx, f, f"/usr/include/{t}", "/usr/include", f"/usr/include/{t}/*", "/usr/include/*")
+    dirs = [d for r in _os_roots(ctx) for d in (f"{r}/include/{t}", f"{r}/include", f"{r}/include/{t}/*",
+                                                 f"{r}/include/*")]
+    r = get_os_file(ctx, f, *dirs)
     if r != f or bn == f:
         return echo_expand(r, ctx.cwd)
-    return get_os_file(ctx, bn, f"/usr/include/{t}", "/usr/include", f"/usr/include/{t}/*", "/usr/include*/*")
+    dirs = [d for r in _os_roots(ctx) for d in (f"{r}/include/{t}", f"{r}/include", f"{r}/include/{t}/*",
+                                                 f"{r}/include*/*")]
+    return get_os_file(ctx, bn, *dirs)
 
 
 def get_os_inc_dir(ctx: HookContext, f: str = "") -> str:
@@ -143,13 +159,13 @@ def get_os_inc_dir(ctx: HookContext, f: str = "") -> str:
     return echo_expand(r, ctx.cwd)
 
 
-_LIB_DIRS = ("/usr/lib*/{t}", "/usr/lib*/{t}/*", "/usr/lib*", "/usr/lib*/*", "/usr/lib*/*/lib*")
+_LIB_DIRS = ("{r}/lib*/{t}", "{r}/lib*/{t}/*", "{r}/lib*", "{r}/lib*/*", "{r}/lib*/*/lib*")
 
 
 def get_os_lib(ctx: HookContext, f: str = "") -> str:
     """Port of ``get-os-lib FILE``: the library in the system directories
     (``serial/libhdf5.so`` or ``libGL.so``), else FILE."""
-    dirs = [d.format(t=ctx.target) for d in _LIB_DIRS]
+    dirs = [d.format(r=r, t=ctx.target) for r in _os_roots(ctx) for d in _LIB_DIRS]
     bn = f.rsplit("/", 1)[-1]
     r = get_os_file(ctx, f, *dirs)
     if r != f or bn == f:
@@ -166,7 +182,7 @@ def get_os_lib_dir(ctx: HookContext, f: str = "") -> str:
 def get_os_bin(ctx: HookContext, f: str = "") -> str:
     """Port of ``get-os-bin FILE``: the program in /usr/bin* or
     /usr/lib*/*/bin, else FILE."""
-    return get_os_file(ctx, f, "/usr/bin*", "/usr/lib*/*/bin")
+    return get_os_file(ctx, f, *(d for r in _os_roots(ctx) for d in (f"{r}/bin*", f"{r}/lib*/*/bin")))
 
 
 def output(ctx: HookContext, *argv: str) -> str:
@@ -176,10 +192,11 @@ def output(ctx: HookContext, *argv: str) -> str:
     if not argv:
         return ""
     try:
-        proc = subprocess.run(list(argv), capture_output=True, text=True, cwd=ctx.cwd,
-                              env=ctx.env.vars.environ())
+        env = ctx.env.vars.environ()
+        proc = subprocess.run(windows_argv(list(argv), env.get("PATH"), str(ctx.cwd)), capture_output=True,
+                              text=True, cwd=ctx.cwd, env=env)
     except OSError as e:
-        raise BuiltinError(f"output {argv[0]}: {e.strerror}") from None
+        raise BuiltinError(f"output {argv[0]}: {strerror(e)}") from None
     return proc.stdout.rstrip("\n")
 
 
@@ -203,7 +220,7 @@ def command_path(ctx: HookContext, tool: str = "") -> str:
     not found."""
     if not tool:
         return ""
-    return shutil.which(tool, path=ctx.env.get("PATH") or None) or ""
+    return which(tool, ctx.env.get("PATH") or None) or ""
 
 
 def store_key(ctx: HookContext, key: str = "") -> str:

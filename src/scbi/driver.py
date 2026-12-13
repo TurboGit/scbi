@@ -28,13 +28,15 @@ from scbi import env as env_mod
 from scbi import envyaml
 from scbi.bashcompat import assoc_keys, read_fields, read_lines, words
 from scbi.bashenv import ShellVars
-from scbi.discriminants import forced_discriminants, probe_host, setup_discriminants
+from scbi.discriminants import forced_discriminants, probe_host, setup_discriminants, windows_kind
 from scbi.errors import Exit
 from scbi.ini import IniDB, expand_value
 from scbi.log import Logger
 from scbi.modref import parse_module_ref
 from scbi.plan import PlanError, PlanLoader, PlanState, load_ref
 from scbi.plugin import formats
+from scbi.textio import write_text
+from scbi.winexec import native_path, posix_sep, which
 
 #  Replaced by the installation (as in the Bash driver)
 SCBI_VERSION = "@VERSION@"
@@ -137,6 +139,10 @@ def md5_echo(text: str) -> str:
     return hashlib.md5((" ".join(words(text)) + "\n").encode()).hexdigest()
 
 
+#  a Windows Python: the names of the environment are not case sensitive
+_WINDOWS = sys.platform == "win32"
+
+
 def is_plugins_dir(path: str) -> bool:
     """A directory holding plug-in definitions."""
     return os.path.isdir(path) and any(formats.format_of(p) for p in Path(path).iterdir())
@@ -146,6 +152,10 @@ class Driver:
     def __init__(self, argv0: str, environ: dict[str, str] | None = None):
         self.argv0 = argv0
         self.environ = dict(os.environ if environ is None else environ)
+        if _WINDOWS and environ is None:
+            #  PWD given by bash of MSYS2 is in its form (/tmp/x): the
+            #  directory of the process
+            self.environ["PWD"] = posix_sep(os.getcwd())
         #  shell variables of the driver; the process environment is the
         #  initial set of exported variables
         self.sv = ShellVars(dict(self.environ), set(self.environ))
@@ -179,7 +189,12 @@ class Driver:
     # ------------------------------------------------------------ helpers
 
     def get(self, name: str) -> str:
-        return self.sv.values.get(name, "")
+        value = self.sv.values.get(name)
+        if value is None and _WINDOWS:
+            #  the names of the environment upper-cased by the Windows
+            #  Python (SCBI_<module>_BUILD_TYPE set in the shell)
+            value = self.sv.values.get(name.upper())
+        return value or ""
 
     def set(self, name: str, value: str, export: bool | None = None) -> None:
         self.sv.values[name] = value
@@ -194,7 +209,7 @@ class Driver:
         return self.sv.environ()
 
     def which(self, prog: str) -> str | None:
-        return shutil.which(prog, path=self.get("PATH"))
+        return which(prog, self.get("PATH"))
 
     # ------------------------------------------------------------- globals
 
@@ -212,12 +227,14 @@ class Driver:
         #  the driver runs no sed, diff, rsync... (built-ins of the command
         #  language and Python): only gcc is required (the host)
         missing = []
-        uname = " ".join(os.uname())
-        if re.search("Cygwin", uname):
+        kind = windows_kind()
+        if kind == "cygwin":
             s("SCBI_IS_WINDOWS", "yes", export=True)
             s("SCBI_HOST", "x86_64-cygwin", export=True)
             s("SCBI_OS_MODULE", "windows")
-        elif re.search("Msys", uname):
+        elif kind in ("msys", "native"):
+            #  MSYS2 or a Windows Python (sys.platform win32, no os.uname):
+            #  the same MinGW host
             s("SCBI_IS_WINDOWS", "yes", export=True)
             s("SCBI_HOST", "x86_64-mingw64", export=True)
             s("SCBI_OS_MODULE", "windows")
@@ -235,6 +252,10 @@ class Driver:
         #  the Bash driver is patched with sed for the same purpose)
         if self.testsuite and self.environ.get("SCBI_OS_MODULE"):
             s("SCBI_OS_MODULE", self.environ["SCBI_OS_MODULE"])
+        #  Testsuite only: the host triplet can be forced (the expected
+        #  outputs name x86_64-linux-gnu: the same on Windows)
+        if self.testsuite and self.environ.get("SCBI_TEST_HOST"):
+            s("SCBI_HOST", self.environ["SCBI_TEST_HOST"], export=True)
         s("SCBI_TARGET", self.get("SCBI_HOST"), export=True)
         s("SCBI_TARGET_SPECIFIED", "no")
         s("SCBI_ENV_DIR", "", export=True)
@@ -250,7 +271,9 @@ class Driver:
             s("SCBI_JOBS", str(os.cpu_count() or 1), export=True)
         if not self.get("SCBI_HALF_JOBS"):
             s("SCBI_HALF_JOBS", str(int(self.get("SCBI_JOBS") or "1") // 2), export=True)
-        s("SCBI_HANDLED", tempfile.mkstemp(dir="/dev/shm" if os.path.isdir("/dev/shm") else None)[1])
+        fd, handled = tempfile.mkstemp(dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
+        os.close(fd)
+        s("SCBI_HANDLED", handled)
         s("SCBI_CURRENT_MODULE", "", export=True)
         #  the run of the step times (scbi.steptime), the one of the
         #  parent for a nested run
@@ -640,9 +663,9 @@ class Driver:
         pkgs, alias = setup.os_packages(self.get("SCBI_OS_NAME"), self.get, os.getcwd())
         self.sv.arrays["SCBI_PKGS"] = ("A", pkgs)
         self.sv.arrays["SCBI_ALIAS"] = ("A", alias)
-        #  _os_windows
-        if self.get("SCBI_OS_MODULE") == "windows" and self.get("SCBI_OS_NAME") == "mingw":
-            self.set("SCBI_LNK", ".lnk")
+        #  _os_windows: the links of the Bash driver on MSYS were files
+        #  with a .lnk extension (SCBI_LNK); the Python driver makes real
+        #  links (a symbolic link, a junction or a copy): SCBI_LNK is empty
 
         #  the define-var of _os_windows
         env_mod.WINDOWS_DEFINE_VAR = self.get("SCBI_OS_MODULE") == "windows"
@@ -711,6 +734,8 @@ class Driver:
         log = logs.get(name)
         if log is None:
             return ""
+        #  Windows: the log of pacman in the MSYS2 tree
+        log = native_path(log)
         if os.access(log, os.R_OK):
             return hashlib.md5(Path(log).read_bytes()).hexdigest()
         return md5_echo(str(int(time.time())))
@@ -1044,13 +1069,13 @@ class Driver:
     def store_cached_plan(self, path: Path) -> None:
         import json
 
-        path.write_text(json.dumps({"modver": self.plan.modver, "hist": self.plan.plan_hist}))
+        write_text(path, json.dumps({"modver": self.plan.modver, "hist": self.plan.plan_hist}))
 
     def load_cached_plan(self, path: Path) -> None:
         import json
 
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             return
         self.plan.modver.update(data.get("modver", {}))

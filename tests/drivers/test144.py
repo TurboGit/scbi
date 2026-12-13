@@ -1,7 +1,7 @@
 def test(t):
     t.runs('./scbi --deps dyn-main')
 
-    t.clean_diff("""\
+    t.clean_diff(_LINUX := """\
 xxxx/xx/xx xx:xx:xx : Building dyn-dep1 [default] (master)
 xxxx/xx/xx xx:xx:xx : needed by:
 xxxx/xx/xx xx:xx:xx :   ↳ dyn
@@ -63,10 +63,10 @@ xxxx/xx/xx xx:xx:xx : trigger: not yet built
 xxxx/xx/xx xx:xx:xx : config starting
 xxxx/xx/xx xx:xx:xx : config completed
 xxxx/xx/xx xx:xx:xx : End Building dyn-main [default] (n/a)
-""")
+""", windows=_LINUX.replace('(3 files): bin/main, include/lib1.h, lib/liblib1.so', '(4 files): bin/main.exe, include/lib1.h, lib/liblib1.a (+1 more)'))
 
     t.runs('grep "@@@ " .root/builds/.logs/*dyn-main*config.log')
 
-    t.clean_diff("""\
+    t.clean_diff(_LINUX := """\
 @@@ two:one
-""")
+""", windows=_LINUX.replace('two:one', 'two;one'))

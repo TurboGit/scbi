@@ -134,7 +134,7 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   `make-dir DIR...` (replaces `mkdir -p`; `mkdir` itself is always the
   system tool), `link-dir TARGET LINK` (replaces `ln -s` for a
   directory, as `ln -sfn`; on Windows a junction or a copy when a
-  symbolic link cannot be created),
+  symbolic link cannot be created), `move SRC... DEST` (replaces `mv`),
   `format-line FORMAT FILE...` (the lines of the files with their words
   laid out by `%s` specifications, `%-25s %-11s`..., the words after the
   last one appended; e.g. `format-line "%-25s %-11s %-20s %-9s"
@@ -143,7 +143,7 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   key in the private store, read back with `$(store-key <key>)`), and
   `log <level> <message>` (a message of the driver for the module, on the
   console and in the report log).
-- **Safe `copy`, `sync-tree`, `edit-file`, `make-dir`, `link-dir`, `delete` and `delete-tree`**: they
+- **Safe `copy`, `sync-tree`, `edit-file`, `make-dir`, `link-dir`, `move`, `delete` and `delete-tree`**: they
   only work in the sandbox (`$SCBI_BDIR`, and the install prefix when it is elsewhere).
   Every path is checked first, at its real location (symbolic links
   resolved): a path outside the sandbox is an error of the plug-in,
@@ -164,8 +164,8 @@ variables (`$VAR`, `${VAR:-default}`, `${VAR%pattern}`...).
   of `link-dir` may be there, so a developer's checkout (`<module>:dev`,
   outside `$SCBI_BDIR`) is read, never written
   (`link-dir ../../src/.git ../src/.git`).
-  `scbi lint` reports the `cp`, `rm`, `rsync -a`, `sed -i`, `mkdir` and
-  `ln -s` commands these built-ins can replace. The environment action `mkdir`
+  `scbi lint` reports the `cp`, `rm`, `rsync -a`, `sed -i`, `mkdir`,
+  `ln -s` and `mv` commands these built-ins can replace. The environment action `mkdir`
   is renamed `make-dir` and is restricted to the sandbox too.
 - Functions, as `$(...)` in a word or `NAME = <function> <args>` in an
   assignment: `config-options`, `get-version [<plug-in>]`,
@@ -424,6 +424,19 @@ In `editors/vscode` (`make vscode` builds the `.vsix`):
 - the sections of the `.scbi` ini files as tasks (`Ctrl+Shift+B`), the
   selected section and a run button in the status bar, an *SCBI Shell*
   terminal.
+
+## Windows
+
+The driver runs on Windows with the Python of MSYS2 (or Cygwin) and with
+a Windows Python (MSYS2 providing bash, make and the other tools). With a
+Windows Python, the scripts of the command hooks (`./configure`...) are
+run by the interpreter of their `#!` line, and `PATH` stays in the Windows
+form. Without the privilege for symbolic links, the links the driver makes
+are junctions, else copies. `get-os-inc-dir`, `get-os-lib` and
+`get-os-bin` also search the MinGW prefix (`$MINGW_PREFIX`). The CI runs
+the testsuite on Windows for both Pythons. Not supported on Windows for
+now: the parallel builds (`--parallel`, the build is sequential) and
+`scbi replay --script` (a Bash script; PowerShell scripts are planned).
 
 ## OS packages
 

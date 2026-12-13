@@ -34,6 +34,10 @@ def main(driver, args: list[str]) -> int:
     if len(files) != 1:
         sys.stderr.write("scbi replay: one replay file expected\n")
         return 1
+    if ("--script" in argv or "--script:inline" in argv) and sys.platform == "win32":
+        #  a Bash script: not on Windows (PowerShell scripts planned)
+        sys.stderr.write("scbi replay --script: not supported on Windows for now\n")
+        return 1
     try:
         if "--script" in argv or "--script:inline" in argv:
             from scbi.steps.replayscript import ScriptError, script

@@ -87,7 +87,7 @@ grep -v SVN > $TMP
 mv $TMP $TEST_OUTPUT
 """)
 
-    t.clean_diff("""\
+    t.clean_diff(_LINUX := """\
 SCBI : @VERSION@
 
 stats
@@ -114,7 +114,7 @@ xxxx/xx/xx xx:xx:xx : install completed
 xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
 xxxx/xx/xx xx:xx:xx : warning: install conflict with test2 (1 file): bin/main
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (master)
-""")
+""", windows=_LINUX.replace('(1 file): bin/main\n', '(1 file): bin/main.exe\n'))
 
     t.sh("""\
 rm -f $SCBI_INI_FILE

@@ -65,7 +65,7 @@ def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
     config = os.path.join(cwd, ".git", "config")
     names = {path}
     try:
-        with open(modules, errors="surrogateescape") as f:
+        with open(modules, encoding="utf-8", errors="surrogateescape") as f:
             for _, name, key, value in _sections(f.read().splitlines(keepends=True)):
                 if name is not None and key == "path" and value.strip() == path:
                     names.add(name)
@@ -73,7 +73,7 @@ def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
         return
     for file in (modules, config):
         try:
-            with open(file, errors="surrogateescape") as f:
+            with open(file, encoding="utf-8", errors="surrogateescape") as f:
                 lines = f.read().splitlines(keepends=True)
         except OSError:
             continue
@@ -86,7 +86,7 @@ def set_gitmodules_url(cwd: str, path: str, url: str) -> None:
                 changed = True
             out.append(line)
         if changed:
-            with open(file, "w", errors="surrogateescape") as f:
+            with open(file, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
                 f.write("".join(out))
 
 
@@ -138,7 +138,10 @@ class Git(Vcs):
             r.run("git", "fetch", "origin", "--tags", "--no-recurse-submodules")
 
         if branch == "NONE":
-            _, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
+            #  quiet when there is no origin/HEAD (symbolic-ref -q)
+            rc, defbr = r.output("git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
+            if rc != 0 or not defbr:
+                defbr = _default_branch(r)
             branch = defbr.removeprefix("origin/")
 
         #  only an exit status of 1 means "not found"
@@ -189,3 +192,17 @@ class Git(Vcs):
         diff = out("git", "diff", "HEAD", "--") + out(
             "git", "submodule", "--quiet", "foreach", "--recursive", "git", "diff", "HEAD", "--")
         return gver + hashlib.md5(diff).hexdigest()
+
+
+def _default_branch(r: VcsRun) -> str:
+    """The default branch of the remote when there is no origin/HEAD (a
+    clone of a bundle by a recent git): the HEAD of the remote (ls-remote),
+    else master or main when the remote has it."""
+    rc, out = r.output("git", "ls-remote", "--symref", "origin", "HEAD")
+    for line in out.splitlines() if rc == 0 else []:
+        if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
+            return line[len("ref: refs/heads/"):-len("\tHEAD")]
+    for name in ("master", "main"):
+        if r.run("git", "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{name}") == 0:
+            return name
+    return ""

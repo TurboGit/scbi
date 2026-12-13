@@ -14,16 +14,19 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
+import tempfile
 from pathlib import Path
 
 from scbi.bashcompat import words
 from scbi.errors import Exit
+from scbi.textio import write_text
 from scbi.walker import Walker
 
 #  bin/scbi of the archive: the embedded driver
 WRAPPER = """#!/bin/bash
 D=$(cd "$(dirname "$0")/.." && pwd)
-SCBI_ARGV0="$0" PYTHONPATH=$D/lib${PYTHONPATH:+:$PYTHONPATH} exec python3 -m scbi "$@"
+SCBI_ARGV0="$0" PYTHONPATH=$D/lib${PYTHONPATH:+:$PYTHONPATH} exec "${SCBI_PYTHON:-python3}" -m scbi "$@"
 """
 
 ENV_FILE = '''#  Environment of the standalone package
@@ -80,7 +83,7 @@ class Standalone:
         formodule, modref, _level, _kind, is_ext = a[:5]
         module, variant, kind, ref = (self.d.plan.module_ref(modref, formodule) + [""] * 4)[:4]
         if is_ext == "true":
-            with open(dest / "build-deps", "a") as f:
+            with open(dest / "build-deps", "a", encoding="utf-8", newline="\n") as f:
                 f.write(f" {module}")
             return
         bdir = self.get("SCBI_BDIR")
@@ -105,7 +108,10 @@ class Standalone:
 
     def create(self, modules: list[str]) -> None:
         """``create-standalone-package``."""
-        tmp = self.get("SCBI_TMP") or "/tmp"
+        #  Windows: the temporary directory of the system (/tmp of a Windows
+        #  Python is not the one of the MSYS2 tools)
+        tmp = self.get("SCBI_TMP") or (tempfile.gettempdir().replace("\\", "/") if sys.platform == "win32"
+                                       else "/tmp")
         name = "sa-" + self.get("SCBI_BDIR").rsplit("/", 1)[-1]
         dest = Path(tmp, name)
         shutil.rmtree(dest, ignore_errors=True)
@@ -116,14 +122,14 @@ class Standalone:
             #  a sub-shell in Bash: an exit stops the copy, not the archive
             dest.mkdir()
             os.chdir(dest)
-            (dest / "build-deps").write_text("apt install")
+            write_text(dest / "build-deps", "apt install")
             for sub in ("bin", "lib", "scripts.d", "builds/.vcs", "builds/.tar", "builds/.patches"):
                 (dest / sub).mkdir(parents=True, exist_ok=True)
             import scbi
 
             shutil.copytree(Path(scbi.__file__).parent, dest / "lib" / "scbi",
                             ignore=shutil.ignore_patterns("__pycache__"))
-            (dest / "bin" / "scbi").write_text(WRAPPER)
+            write_text(dest / "bin" / "scbi", WRAPPER)
             os.chmod(dest / "bin" / "scbi", 0o755)
             plugins = Path(self.get("SCBI_PLUGINS"))
             for f in sorted(plugins.glob("[0-9]_*")):
@@ -135,10 +141,9 @@ class Standalone:
                 Walker(self.b).walk("for-all-modules-with-meta-ext",
                                     lambda argv: self.copy_module(argv, dest), module, str(dest),
                                     name="copy-module-src-callback")
-            (dest / ".scbi-env-std.yaml").write_text(ENV_FILE.format(plan=plan.replace("'", "''")))
+            write_text(dest / ".scbi-env-std.yaml", ENV_FILE.format(plan=plan.replace("'", "''")))
             mods = " ".join(words(" ".join(modules)))
-            (dest / "build").write_text(
-                "#!/bin/bash\n"
+            write_text(dest / "build", "#!/bin/bash\n"
                 "export PYTHON_VERSION=$(python3 --version | cut -d' ' -f2 | cut -c1-3)\n"
                 "export PATH=$PWD/bin:$PATH\n"
                 f'SCBI_MODULES="{mods}"\n'

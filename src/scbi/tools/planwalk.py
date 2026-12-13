@@ -280,7 +280,7 @@ def source_ref(driver, module: str) -> SourceRef | None:
     sandbox (None when not built, or without sources: a meta-module)."""
     path = os.path.join(driver.get("SCBI_BDIR"), module, "source-ref")
     try:
-        with open(path, errors="surrogateescape") as f:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
             lines = f.read().splitlines()
     except OSError:
         return None

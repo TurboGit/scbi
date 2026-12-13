@@ -53,6 +53,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +61,7 @@ from typing import IO
 
 from scbi.bashcompat import glob_in
 from scbi.bashenv import quote
+from scbi.errors import strerror
 from scbi.hooks import builtins as _builtins
 from scbi.hooks import sandbox
 from scbi.hooks.context import HookContext
@@ -67,6 +69,7 @@ from scbi.hooks.expand import ExpandError, _split_if, expand
 from scbi.plugin import expr
 from scbi.plugin.model import BUILTINS
 from scbi.vercmp import check_versions
+from scbi.winexec import which, windows_command
 
 #  Functions usable in an assignment (VAR = <function> args)
 FUNCTIONS = (
@@ -79,7 +82,7 @@ FUNCTIONS = (
 )
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
-            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "format-line",
+            "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "move", "format-line",
             "delete", "delete-tree", "store-set-key", "apply-var", "log")
 
 
@@ -88,6 +91,9 @@ def _builtin(argv: list[str], functions) -> bool:
     return argv[0] in COMMANDS or argv[0] in functions
 
 _inside = sandbox.inside
+_real = sandbox.real
+_is_link = sandbox.is_link
+_remove_link = sandbox.remove_link
 
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -585,7 +591,10 @@ def _unshare(path: str, keep: bool) -> None:
 def _open_write(path: str, mode: str):
     """``open`` for writing (w, a, wb, ab) a file not shared by hard links."""
     _unshare(path, keep=mode.startswith("a"))
-    return open(path, mode)
+    if "b" in mode:
+        return open(path, mode)
+    #  text: \n line ends on Windows too
+    return open(path, mode, encoding="utf-8", newline="\n")
 
 
 def _copy_file(src: str, dst: str) -> None:
@@ -731,7 +740,7 @@ class Runner:
                     f.write(text)
                 state.status = 0
             except OSError as e:
-                self.error(state, step.line, f"{path}: {e.strerror}")
+                self.error(state, step.line, f"{path}: {strerror(e)}")
                 state.status = 1
 
     # -------------------------------------------------------- expansion
@@ -867,11 +876,13 @@ class Runner:
                 if name == "is-dir":
                     return os.path.isdir(path)
                 if name == "is-file":
-                    return os.path.isfile(path)
+                    #  Windows: prog for prog.exe (gcc -o prog), as test -f
+                    #  of MSYS2
+                    return os.path.isfile(path) or (sys.platform == "win32" and os.path.isfile(path + ".exe"))
                 if name == "is-link":
                     return os.path.islink(path)
                 if name == "exists":
-                    return os.path.lexists(path)
+                    return os.path.lexists(path) or (sys.platform == "win32" and os.path.isfile(path + ".exe"))
                 if name == "empty":
                     return arg == ""
                 if name in ("depends-kind", "is-meta", "is-aggregate", "is-aggregated"):
@@ -973,7 +984,7 @@ class Runner:
         if name == "dirname":
             return os.path.dirname(args[0].rstrip("/")) or "." if args else "."
         if name == "command-path":
-            return shutil.which(args[0], path=state.env.get("PATH")) or "" if args else ""
+            return which(args[0], state.env.get("PATH")) or "" if args else ""
         if name == "uppercase":
             return " ".join(args).upper()
         if name == "lowercase":
@@ -1043,7 +1054,14 @@ class Runner:
     # --------------------------------------------------------- commands
 
     def _path(self, path: str, state: State) -> str:
+        #  Windows: an MSYS2 path (/tmp) as the MSYS2 tools read it
+        path = sandbox.host_path(path)
         return path if os.path.isabs(path) else os.path.join(state.cwd, path)
+
+    def _redirect_path(self, target: str, state: State) -> str:
+        """The file of a redirection: /dev/null is os.devnull (nul on
+        Windows)."""
+        return os.devnull if target == "/dev/null" else self._path(target, state)
 
     def error(self, state: State, line: int, message: str) -> None:
         state.err(f"{self.where}: line {line}: {message}\n")
@@ -1153,6 +1171,8 @@ class Runner:
                 return self.make_dir(args, state, self._reporter(err, line, name))
             if name == "link-dir":
                 return self.link_dir(args, state, self._reporter(err, line, name))
+            if name == "move":
+                return self.move(args, state, self._reporter(err, line, name))
             if name == "format-line":
                 return self.format_line(args, state, out, self._reporter(err, line, name))
             if name in ("delete", "delete-tree"):
@@ -1217,12 +1237,12 @@ class Runner:
             name = os.path.basename(p)
             if name in ("", ".", ".."):
                 #  delete dir/.. or dir/.: the directory itself
-                real = os.path.realpath(p)
+                real = _real(p)
             else:
-                real = os.path.join(os.path.realpath(os.path.dirname(p)), name)
+                real = os.path.join(_real(os.path.dirname(p)), name)
             if not _inside(real, roots):
                 error(f"'{a}' ({real}) is not in the sandbox {sandbox}, nothing deleted", refuse=True)
-            if not tree and os.path.isdir(real) and not os.path.islink(real):
+            if not tree and os.path.isdir(real) and not _is_link(real):
                 if isinstance(a, _Globbed):
                     continue
                 error(f"'{a}' is a directory (use delete-tree), nothing deleted", refuse=True)
@@ -1230,13 +1250,86 @@ class Runner:
         status = 0
         for a, real in paths:
             try:
-                if os.path.isdir(real) and not os.path.islink(real):
+                if _is_link(real):
+                    #  a symbolic link or (Windows) a junction: not its target
+                    _remove_link(real)
+                elif os.path.isdir(real):
                     shutil.rmtree(real)
                 elif os.path.lexists(real):
                     os.unlink(real)
             except OSError as e:
-                error(f"cannot delete '{a}': {e.strerror or e}")
+                error(f"cannot delete '{a}': {strerror(e)}")
                 status = 1
+        return status
+
+    def move(self, args: list[str], state: State, error) -> int:
+        """``move SRC DEST``: SRC renamed DEST (as ``mv``), ``move SRC...
+        DIR`` (more than two arguments, or DIR an existing directory): each
+        SRC moved into DIR. A symbolic link is moved, not its target; an
+        existing file DEST is replaced, an existing directory DEST must be
+        empty. Across file systems: copied then deleted. Only in the sandbox
+        ($SCBI_BDIR, the install prefix): the location of each SRC (as
+        ``delete``) and of the destination (its directory resolved, then
+        its name) must be in the sandbox; all are checked first, a refusal
+        stops the hook and nothing is moved."""
+        if any(a.startswith("-") for a in args):
+            error(f"no option supported: {' '.join(a for a in args if a.startswith('-'))}")
+            return 1
+        if len(args) < 2:
+            error("SRC and DEST expected" if args else "missing operand")
+            return 1
+        roots = self._sandbox()
+        if not roots:
+            error("no sandbox (SCBI_BDIR not set), nothing moved", refuse=True)
+
+        def location(a: str) -> str:
+            p = self._path(a, state).rstrip(os.sep) or os.sep
+            name = os.path.basename(p)
+            if name in ("", ".", ".."):
+                return _real(p)
+            return os.path.join(_real(os.path.dirname(p)), name)
+
+        dest_arg = args[-1]
+        dest = location(dest_arg)
+        into = len(args) > 2 or (os.path.isdir(dest) and not _is_link(dest))
+        if len(args) > 2 and not os.path.isdir(dest):
+            error(f"target '{dest_arg}' is not a directory, nothing moved", refuse=True)
+        moves = []
+        for a in args[:-1]:
+            src = location(a)
+            if not _inside(src, roots):
+                error(f"'{a}' ({src}) is not in the sandbox {roots[0]}, nothing moved", refuse=True)
+            if not os.path.lexists(src):
+                error(f"cannot stat '{a}': No such file or directory, nothing moved", refuse=True)
+            dst = os.path.join(dest, os.path.basename(src)) if into else dest
+            if not _inside(dst, roots):
+                error(f"'{dest_arg}' ({dst}) is not in the sandbox {roots[0]}, nothing moved", refuse=True)
+            #  (Windows: the real paths with /, os.path.join adds \)
+            nsrc, ndst = (src.replace("\\", "/"), dst.replace("\\", "/")) if sys.platform == "win32" else (src, dst)
+            if ndst == nsrc or ndst.startswith(nsrc + "/"):
+                error(f"cannot move '{a}' to a subdirectory of itself, '{dest_arg}', nothing moved",
+                      refuse=True)
+            moves.append((a, src, dst))
+        status = 0
+        for a, src, dst in moves:
+            try:
+                os.replace(src, dst)
+            except OSError as e:
+                if e.errno != errno.EXDEV:
+                    error(f"cannot move '{a}' to '{dest_arg}': {strerror(e)}")
+                    status = 1
+                    continue
+                try:
+                    #  another file system: copied (links kept) then deleted
+                    if os.path.isdir(src) and not _is_link(src):
+                        shutil.copytree(src, dst, symlinks=True)
+                        shutil.rmtree(src)
+                    else:
+                        shutil.copy2(src, dst, follow_symlinks=False)
+                        os.unlink(src)
+                except OSError as e2:
+                    error(f"cannot move '{a}' to '{dest_arg}': {strerror(e2)}")
+                    status = 1
         return status
 
     def make_dir(self, args: list[str], state: State, error) -> int:
@@ -1291,11 +1384,15 @@ class Runner:
             return 1
         texts = []
         for a in args[1:]:
+            if os.path.isdir(self._path(a, state)):
+                #  as on Linux (Windows: permission denied)
+                error(f"{a}: {os.strerror(errno.EISDIR)}, nothing printed")
+                return 1
             try:
                 with open(self._path(a, state), encoding="utf-8", errors="replace", newline="") as f:
                     texts.append(f.read())
             except OSError as e:
-                error(f"{a}: {e.strerror or e}, nothing printed")
+                error(f"{a}: {strerror(e)}, nothing printed")
                 return 1
         for text in texts:
             lines = text.split("\n")
@@ -1341,7 +1438,7 @@ class Runner:
             store.data[key] = value
             store.save()
         except OSError as e:
-            error(f"cannot record '{key}': {e.strerror or e}")
+            error(f"cannot record '{key}': {strerror(e)}")
             return 1
         return 0
 
@@ -1370,13 +1467,13 @@ class Runner:
         if not roots:
             error("no sandbox (SCBI_BDIR not set), nothing copied", refuse=True)
         plugins = self.ctx.env.get("SCBI_PLUGINS") if self.ctx.env is not None else ""
-        src_roots = roots + self._sources() + ([os.path.realpath(plugins)] if plugins else [])
+        src_roots = roots + self._sources() + ([_real(plugins)] if plugins else [])
         for a in sources:
-            real = os.path.realpath(self._path(a, state))
+            real = _real(self._path(a, state))
             if not _inside(real, src_roots, itself=True):
                 where = f"the sandbox {roots[0]}" + (f" or the plug-ins directory {src_roots[-1]}" if plugins else "")
                 error(f"'{a}' ({real}) is not in {where}, nothing copied", refuse=True)
-        real = os.path.realpath(dpath)
+        real = _real(dpath)
         if not _inside(real, roots, itself=True):
             error(f"'{dest}' ({real}) is not in the sandbox {roots[0]}, nothing copied", refuse=True)
         into = os.path.isdir(dpath)
@@ -1386,18 +1483,25 @@ class Runner:
         status = 0
         for src in sources:
             spath = self._path(src, state)
+            exe = ""
+            if not os.path.lexists(spath) and sys.platform == "win32" and os.path.isfile(spath + ".exe"):
+                #  Windows: prog for prog.exe (built by gcc -o prog), as cp of
+                #  MSYS2 does; the copy named .exe too
+                spath, exe = spath + ".exe", ".exe"
             if not os.path.lexists(spath):
                 error(f"cannot stat '{src}': No such file or directory")
                 status = 1
                 continue
             target = os.path.join(dpath, os.path.basename(os.path.normpath(spath))) if into else dpath
-            if os.path.realpath(spath) == os.path.realpath(target):
+            if exe and not into and not target.lower().endswith(exe):
+                target += exe
+            if _real(spath) == _real(target):
                 error(f"'{src}' and '{dest}' are the same file")
                 status = 1
                 continue
             try:
                 if os.path.isdir(spath) and not os.path.islink(spath):
-                    if os.path.realpath(target).startswith(os.path.realpath(spath) + os.sep):
+                    if _real(target).startswith((_real(spath) + "/", _real(spath) + os.sep)):
                         error(f"cannot copy a directory, '{src}', into itself, '{dest}'")
                         status = 1
                         continue
@@ -1405,7 +1509,7 @@ class Runner:
                 else:
                     _copy_file(spath, target)
             except OSError as e:
-                error(f"cannot copy '{src}' to '{dest}': {e.strerror or e}")
+                error(f"cannot copy '{src}' to '{dest}': {strerror(e)}")
                 status = 1
         return status
 
@@ -1446,11 +1550,11 @@ class Runner:
             error("no sandbox (SCBI_BDIR not set), nothing synchronized", refuse=True)
         src_roots = roots + self._sources()
         for a in sources:
-            real = os.path.realpath(self._path(a, state))
+            real = _real(self._path(a, state))
             if not _inside(real, src_roots, itself=True):
                 error(f"'{a}' ({real}) is not in the sandbox {roots[0]}, nothing synchronized", refuse=True)
         dpath = self._path(dest, state)
-        real = os.path.realpath(dpath)
+        real = _real(dpath)
         if not _inside(real, roots, itself=True):
             error(f"'{dest}' ({real}) is not in the sandbox {roots[0]}, nothing synchronized", refuse=True)
         if delete and real in roots:
@@ -1499,20 +1603,20 @@ class Runner:
             error("no sandbox (SCBI_BDIR not set), nothing edited", refuse=True)
         plugins = self.ctx.env.get("SCBI_PLUGINS") if self.ctx.env is not None else ""
         spath = self._path(src, state)
-        src_roots = roots + ((self._sources() + ([os.path.realpath(plugins)] if plugins else [])) if dest else [])
-        real = os.path.realpath(spath)
+        src_roots = roots + ((self._sources() + ([_real(plugins)] if plugins else [])) if dest else [])
+        real = _real(spath)
         if not _inside(real, src_roots):
             error(f"'{src}' ({real}) is not in the sandbox {roots[0]}, nothing edited", refuse=True)
         dpath = self._path(dest[0], state) if dest else spath
         if dest:
-            real = os.path.realpath(dpath)
+            real = _real(dpath)
             if not _inside(real, roots):
                 error(f"'{dest[0]}' ({real}) is not in the sandbox {roots[0]}, nothing edited", refuse=True)
         try:
             with open(spath, "rb") as f:
                 text = f.read().decode("utf-8", "surrogateescape")
         except OSError as e:
-            error(f"can't read {src}: {e.strerror or e}")
+            error(f"can't read {src}: {strerror(e)}")
             return 2
         new = sedscript.run(cmds, text)
         data = new.encode("utf-8", "surrogateescape")
@@ -1530,7 +1634,7 @@ class Runner:
                 with _open_write(dpath, "wb") as f:
                     f.write(data)
         except OSError as e:
-            error(f"couldn't write {dest[0] if dest else src}: {e.strerror or e}")
+            error(f"couldn't write {dest[0] if dest else src}: {strerror(e)}")
             return 4
         return 0
 
@@ -1550,11 +1654,11 @@ class Runner:
             if r.op == "<":
                 continue
             target = self.expand_words((r.target,), state, glob=False)[0]
-            path = self._path(target, state)
+            path = self._redirect_path(target, state)
             try:
                 f = _open_write(path, "a" if r.op.endswith(">>") else "w")
             except OSError as e:
-                state.err(f"{self.where}: line {line}: {target}: {e.strerror}\n")
+                state.err(f"{self.where}: line {line}: {target}: {strerror(e)}\n")
                 close()
                 return None, None, close
             files.append(f)
@@ -1580,12 +1684,12 @@ class Runner:
             if r.op == "2>&1":
                 stderr = stdout
                 continue
-            path = self._path(self.expand_words((r.target,), state, glob=False)[0], state)
+            path = self._redirect_path(self.expand_words((r.target,), state, glob=False)[0], state)
             mode = {"<": "rb", ">": "wb", ">>": "ab", "2>": "wb", "2>>": "ab", "&>": "wb"}[r.op]
             try:
                 f = open(path, mode) if mode == "rb" else _open_write(path, mode)  # noqa: SIM115
             except OSError as e:
-                state.err(f"{self.where}: line {line}: {path}: {e.strerror}\n")
+                state.err(f"{self.where}: line {line}: {path}: {strerror(e)}\n")
                 for o in opened:
                     o.close()
                 return False
@@ -1628,11 +1732,16 @@ class Runner:
                 env = dict(state.env)
                 env["PWD"] = state.cwd
                 env.update(env_extra)
-                if "/" in argv[0]:
-                    #  relative to the directory of the hook
-                    exe = argv[0] if os.path.exists(self._path(argv[0], state)) else None
+                if "/" in argv[0] or (sys.platform == "win32" and "\\" in argv[0]):
+                    #  relative to the directory of the hook (absolute on
+                    #  Windows: Popen does not resolve it in cwd)
+                    path = self._path(argv[0], state)
+                    if sys.platform == "win32" and not os.path.exists(path) and os.path.isfile(path + ".exe"):
+                        #  ./prog for ./prog.exe, as CreateProcess and bash
+                        path += ".exe"
+                    exe = (path if sys.platform == "win32" else argv[0]) if os.path.exists(path) else None
                 else:
-                    exe = shutil.which(argv[0], path=env.get("PATH"))
+                    exe = which(argv[0], env.get("PATH"))
                 if exe is None:
                     #  as Bash: a path is not searched in PATH
                     why = "No such file or directory" if "/" in argv[0] else "command not found"
@@ -1654,6 +1763,8 @@ class Runner:
                 try:
                     #  argv[0] as written (as a shell does), the program found
                     run_argv, run_exe = argv, exe
+                    if sys.platform == "win32":
+                        run_argv, run_exe = windows_command(argv, exe, env.get("PATH"))
                     if EXEC_WRAPPER is not None:
                         if not _is_script(exe):
                             run_argv, run_exe = EXEC_WRAPPER(argv, exe)
@@ -1704,6 +1815,9 @@ class Runner:
 
     @staticmethod
     def _drain(readers: list[tuple[IO[bytes], Callable[[str], object]]]) -> None:
+        if sys.platform == "win32":
+            _drain_threads(readers)
+            return
         import selectors
 
         sel = selectors.DefaultSelector()
@@ -1732,6 +1846,46 @@ class Runner:
                 return 1
             chain.append((cmd, env_extra, argv))
         return self.external(chain, state, line)
+
+
+def _drain_threads(readers: list[tuple[IO[bytes], Callable[[str], object]]]) -> None:
+    """``Runner._drain`` on Windows, where select works on sockets only:
+    a thread reads each stream, the sinks are called by this thread in
+    the order the data arrives."""
+    import queue
+    import threading
+
+    chunks: queue.Queue = queue.Queue()
+
+    def read(stream: IO[bytes], sink: Callable[[str], object]) -> None:
+        try:
+            while True:
+                data = stream.read1(65536)
+                if not data:
+                    break
+                chunks.put((sink, data))
+        finally:
+            stream.close()
+            chunks.put(None)
+
+    for stream, sink in readers:
+        threading.Thread(target=read, args=(stream, sink), daemon=True).start()
+    open_streams = len(readers)
+    #  the \r\n of the Windows programs as \n (as the MSYS2 terminal
+    #  shows them; a \r ending a chunk kept for the next one)
+    pending: dict[Callable[[str], object], bytes] = {}
+    while open_streams:
+        item = chunks.get()
+        if item is None:
+            open_streams -= 1
+            continue
+        sink, data = item
+        data = pending.pop(sink, b"") + data
+        if data.endswith(b"\r"):
+            data, pending[sink] = data[:-1], b"\r"
+        sink(data.replace(b"\r\n", b"\n").decode(errors="replace"))
+    for sink, data in pending.items():
+        sink(data.decode(errors="replace"))
 
 
 def _is_script(exe: str) -> bool:

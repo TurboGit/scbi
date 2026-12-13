@@ -7,13 +7,16 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 
 from scbi.bashcompat import ShellSyntaxError, shell_words
+from scbi.errors import strerror
 from scbi.hooks import builtins, sandbox
 from scbi.hooks.context import HookContext
 from scbi.hooks.expand import expand
 from scbi.plugin import expr
 from scbi.plugin.model import EnvOp, EnvOps, Guarded, LocalAssign, SourceEntry, Values
+from scbi.winexec import windows_argv
 
 
 class EvalError(Exception):
@@ -65,7 +68,9 @@ class GuardContext:
         if name == "empty":
             return arg == ""
         if name == "exists":
-            return os.path.lexists(arg if os.path.isabs(arg) else c.cwd / arg)
+            path = arg if os.path.isabs(arg) else c.cwd / arg
+            #  Windows: prog for prog.exe, as test -e of MSYS2
+            return os.path.lexists(path) or (sys.platform == "win32" and os.path.isfile(f"{path}.exe"))
         if name == "dir":
             if c.target_dir is None:
                 raise EvalError("dir() is not available in this context")
@@ -176,7 +181,8 @@ def _make_dir(op: EnvOp, args: list[str], ctx: HookContext) -> None:
     def error(message: str, refuse: bool = False) -> None:
         raise EvalError(f"make-dir: {message}")
 
-    dirs = [(a, os.path.join(ctx.cwd, a)) for a in args]
+    #  Windows: an MSYS2 path (/tmp) as the MSYS2 tools read it
+    dirs = [(a, os.path.join(ctx.cwd, sandbox.host_path(a))) for a in args]
     sandbox.make_dirs(dirs, sandbox.sandbox_roots(ctx.env), error)
 
 
@@ -193,9 +199,10 @@ def _import(command: str, ctx: HookContext, base_env: dict[str, str] | None) -> 
         raise EvalError(f"import {command}: {e}") from None
     env = {**(base_env or {}), **ctx.env.vars.environ()}
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, cwd=ctx.cwd, env=env)
+        proc = subprocess.run(windows_argv(argv, env.get("PATH"), str(ctx.cwd)), capture_output=True,
+                              text=True, cwd=ctx.cwd, env=env)
     except OSError as e:
-        raise EvalError(f"import {command}: {e.strerror}") from None
+        raise EvalError(f"import {command}: {strerror(e)}") from None
     #  unquoted $(...): the output words joined with a space, then parsed
     lexer = shlex.shlex(" ".join(proc.stdout.split()), posix=True, punctuation_chars=";")
     lexer.whitespace_split = True

@@ -4,13 +4,24 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from scbi import fsync
 
-HAS_RSYNC = shutil.which("rsync") is not None
+
+def _readlink(path) -> str:
+    """The target of a link with / separators (Windows: \\)."""
+    target = os.readlink(path)
+    if sys.platform != "win32":
+        return target
+    #  an absolute target is read back as \\?\D:\x
+    return target.removeprefix("\\\\?\\").replace("\\", "/")
+
+#  Windows: rsync of MSYS2 cannot be compared (other paths, no permissions)
+HAS_RSYNC = shutil.which("rsync") is not None and sys.platform != "win32"
 
 
 def _write(path, text, mode=0o644, mtime=None):
@@ -57,9 +68,9 @@ def _tree(root, src=None):
         for n in sorted(dirnames + filenames):
             p = os.path.join(dirpath, n)
             st = os.lstat(p)
-            rel = os.path.relpath(p, root)
+            rel = Path(os.path.relpath(p, root)).as_posix()
             if stat.S_ISLNK(st.st_mode):
-                out.append((rel, "l", os.readlink(p)))
+                out.append((rel, "l", _readlink(p)))
             elif stat.S_ISDIR(st.st_mode):
                 out.append((rel, "d", stat.S_IMODE(st.st_mode), st.st_mtime_ns))
             else:
@@ -67,7 +78,8 @@ def _tree(root, src=None):
                 if src is not None:
                     sp = os.path.join(src, rel)
                     shared = os.path.exists(sp) and os.lstat(sp).st_ino == st.st_ino
-                out.append((rel, "f", stat.S_IMODE(st.st_mode), st.st_mtime_ns, Path(p).read_text(), shared))
+                text = Path(p).read_text(encoding="utf-8")
+                out.append((rel, "f", stat.S_IMODE(st.st_mode), st.st_mtime_ns, text, shared))
     return sorted(out)
 
 

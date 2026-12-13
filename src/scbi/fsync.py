@@ -23,6 +23,8 @@ import shutil
 import stat
 import sys
 
+from scbi.errors import strerror
+
 _O_BINARY = getattr(os, "O_BINARY", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _FD_CHMOD = os.chmod in os.supports_fd
@@ -142,7 +144,7 @@ class _Sync:
     # ------------------------------------------------------------ helpers
 
     def error(self, what: str, path: str, e: OSError) -> None:
-        self.out(f'rsync: [receiver] {what} "{path}" failed: {e.strerror or e} ({e.errno})\n')
+        self.out(f'rsync: [receiver] {what} "{path}" failed: {strerror(e)} ({e.errno})\n')
         self.status = PARTIAL
 
     def excluded(self, name: str, isdir: bool) -> bool:
@@ -238,6 +240,23 @@ class _Sync:
             self.file(spath, dpath, name, sst, dst)
         #  devices, fifos, sockets: not copied (not as super-user)
 
+    def _copy_link(self, spath: str, target: str, dpath: str, dst) -> bool:
+        """Windows, no privilege for a symbolic link: a copy of what the
+        link ``spath`` points to (a dangling link is not copied)."""
+        real = os.path.realpath(os.path.join(os.path.dirname(spath), target))
+        try:
+            if dst is not None:
+                os.unlink(dpath)
+            if os.path.isdir(real):
+                shutil.copytree(real, dpath, symlinks=False)
+            elif os.path.isfile(real):
+                shutil.copy2(real, dpath)
+            else:
+                return False
+        except OSError:
+            return False
+        return True
+
     def symlink(self, spath: str, dpath: str, sst, dst) -> None:
         try:
             target = os.readlink(spath)
@@ -259,6 +278,8 @@ class _Sync:
                 os.symlink(target, t)
                 os.replace(t, dpath)
         except OSError as e:
+            if sys.platform == "win32" and self._copy_link(spath, target, dpath, dst):
+                return
             self.error("symlink", dpath, e)
             return
         self.attrs(dpath, sst, self._lstat(dpath), link=True)
@@ -376,7 +397,7 @@ class _Sync:
         try:
             sst = os.lstat(src)
         except OSError as e:
-            self.out(f'rsync: [sender] change_dir "{src}" failed: {e.strerror} ({e.errno})\n')
+            self.out(f'rsync: [sender] change_dir "{src}" failed: {strerror(e)} ({e.errno})\n')
             self.status = PARTIAL
             return self.end()
         try:

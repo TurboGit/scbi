@@ -23,6 +23,8 @@ from __future__ import annotations
 import os
 import re
 
+from scbi.winexec import posix_sep
+
 TEXT, LINK, BINARY, OTHER = "text", "link", "binary", "other"
 #  the files left out of an entry
 EXCLUDED = re.compile(r"(^|/)__pycache__(/|$)|\.pyc$")
@@ -38,6 +40,11 @@ def _pattern(roots: list[str]) -> re.Pattern:
                       + b")(?![A-Za-z0-9_.+~-])")
 
 
+def _readlink(path: str) -> bytes:
+    """The target of a link, with / separators (Windows writes \\)."""
+    return posix_sep(os.readlink(path)).encode(errors="surrogateescape")
+
+
 def _is_text(data: bytes) -> bool:
     return b"\0" not in data[:8192]
 
@@ -46,7 +53,7 @@ def _files(tree: str):
     for dirpath, dirnames, filenames in os.walk(tree):
         for name in sorted(filenames) + sorted(n for n in dirnames if os.path.islink(os.path.join(dirpath, n))):
             path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, tree)
+            rel = posix_sep(os.path.relpath(path, tree))
             if EXCLUDED.search(rel):
                 continue
             yield rel, path
@@ -58,8 +65,9 @@ def scan(tree: str, roots: list[str]) -> list[dict]:
     out = []
     for rel, path in _files(tree):
         if os.path.islink(path):
-            target = os.readlink(path).encode(errors="surrogateescape")
-            if os.path.isabs(target) and pattern.match(target):
+            target = _readlink(path)
+            #  Windows: /x is not absolute (no drive) for os.path
+            if (target.startswith(b"/") or os.path.isabs(target)) and pattern.match(target):
                 out.append({"path": rel, "kind": LINK})
             continue
         try:
@@ -107,7 +115,7 @@ def relocate(tree: str, files: list[dict], mapping: list[tuple[str, str]], patch
         path = os.path.join(tree, entry["path"])
         kind = entry["kind"]
         if kind == LINK:
-            target = os.readlink(path).encode(errors="surrogateescape")
+            target = _readlink(path)
             os.unlink(path)
             os.symlink(sub(target).decode(errors="surrogateescape"), path)
             continue
@@ -188,7 +196,7 @@ def remaining(tree: str, files: list[dict], mapping: list[tuple[str, str]]) -> l
     for entry in files:
         path = os.path.join(tree, entry["path"])
         if entry["kind"] == LINK:
-            data = os.readlink(path).encode(errors="surrogateescape")
+            data = _readlink(path)
         else:
             try:
                 with open(path, "rb") as f:

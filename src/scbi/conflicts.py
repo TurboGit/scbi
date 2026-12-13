@@ -29,6 +29,7 @@ import os
 import stat
 
 from scbi.bashcompat import read_lines_escaped
+from scbi.winexec import posix_sep
 
 
 def install_ids(driver) -> dict[str, tuple[str, str]]:
@@ -42,7 +43,8 @@ def install_ids(driver) -> dict[str, tuple[str, str]]:
         return out
     for module in modules:
         try:
-            with open(os.path.join(bdir, module, f"install-{target}-id"), errors="surrogateescape") as f:
+            with open(os.path.join(bdir, module, f"install-{target}-id"), encoding="utf-8",
+                      errors="surrogateescape") as f:
                 variant, idir = (f.read().splitlines() + ["", ""])[:2]
         except OSError:
             continue
@@ -54,7 +56,7 @@ def install_ids(driver) -> dict[str, tuple[str, str]]:
 def _manifest(path: str) -> list[str]:
     """The files of a manifest, relative (no leading ``./``)."""
     try:
-        with open(path, errors="surrogateescape") as f:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
             lines = read_lines_escaped(f.read())
     except OSError:
         return []
@@ -124,7 +126,7 @@ def installed_files(tvdir: str) -> list[str]:
         dirnames.sort()
         rel = os.path.relpath(dirpath, root)
         for name in sorted(filenames):
-            out.append(name if rel == "." else os.path.join(rel, name))
+            out.append(name if rel == "." else posix_sep(os.path.join(rel, name)))
     return out
 
 

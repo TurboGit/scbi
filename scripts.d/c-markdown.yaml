@@ -9,4 +9,4 @@ vcs:
 env:
   - add-to-var GPR_PROJECT_PATH $PREFIX/gnat
 
-install: ln -s src ../install
+install: link-dir src ../install

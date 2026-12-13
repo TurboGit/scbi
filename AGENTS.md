@@ -116,7 +116,9 @@ python3 -m pytest tests/drivers/test001.py   # one driver directly
   `SCBI_TEST_PKGS` (its `os@` aliases in `.pkgs-test`, the owners of the
   files `SCBI_TEST_PKG_FILES`, the dependencies of the packages
   `SCBI_TEST_PKG_DEPENDS`), `TODAY` from the environment, `SCBI_TEST_PROGRESS=yes`
-  (the build progress printed as lines `progress [n/N] module`).
+  (the build progress printed as lines `progress [n/N] module`),
+  `SCBI_TEST_HOST` (the host triplet; set to `x86_64-linux-gnu` by the
+  harness on Windows, for the expected outputs).
 - When adding a test, create `tests/drivers/testNNN.py` with the next free
   number.
 - A behavior change in the driver usually changes expected output in

@@ -55,7 +55,7 @@ def tree_users(driver) -> dict[str, set[str]]:
         if formats.format_of(name) is None:
             continue
         try:
-            with open(os.path.join(plugins, name), errors="surrogateescape") as f:
+            with open(os.path.join(plugins, name), encoding="utf-8", errors="surrogateescape") as f:
                 text = f.read()
         except OSError:
             continue
@@ -106,7 +106,7 @@ class Session:
             path = (b.host_dir(m, v, KEY_FILE) if b.is_host_dep(ref)
                     else os.path.join(b.target_dir(m, v), KEY_FILE))
             try:
-                with open(path) as f:
+                with open(path, encoding="utf-8") as f:
                     found[("host@" if b.is_host_dep(ref) else "") + m] = f.read().strip()
             except OSError:
                 missing.append(m)
@@ -128,7 +128,7 @@ class Session:
 
         d = self.d
         try:
-            with open(os.path.join(d.get("SCBI_BDIR"), self.module, f"build-id-{self.variant}")) as f:
+            with open(os.path.join(d.get("SCBI_BDIR"), self.module, f"build-id-{self.variant}"), encoding="utf-8") as f:
                 build_id = f.read().strip()
         except OSError:
             self.reason = "no build id"
@@ -152,10 +152,10 @@ class Session:
         """The key of the build, for the modules depending on it, and its
         components (scbi binary-store --show-key)."""
         if self.kr:
-            with open(os.path.join(self.tvdir, KEY_FILE), "w") as f:
+            with open(os.path.join(self.tvdir, KEY_FILE), "w", encoding="utf-8", newline="\n") as f:
                 f.write(self.kr + "\n")
             if self.comps is not None:
-                with open(os.path.join(self.tvdir, f"{KEY_FILE}.json"), "w") as f:
+                with open(os.path.join(self.tvdir, f"{KEY_FILE}.json"), "w", encoding="utf-8", newline="\n") as f:
                     json.dump(self.comps, f, indent=1, sort_keys=True)
 
     # ---------------------------------------------------------- lookup
@@ -184,7 +184,7 @@ class Session:
                         continue
                     if not self._verified(store, entry_path(target, self.module, f"{k}.json"), mpath):
                         continue
-                    with open(mpath) as f:
+                    with open(mpath, encoding="utf-8") as f:
                         meta = json.load(f)
                     if meta.get("key") != k:
                         continue
@@ -322,7 +322,7 @@ def better(driver, store, target: str, module: str, meta: dict, workdir: str) ->
     try:
         if not store.get(entry_path(target, module, f"{meta['key']}.json"), path):
             return True
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             old = json.load(f)
     except (OSError, ValueError, stores.StoreError):
         return True
@@ -358,7 +358,7 @@ def record_meta(builder, meta: str, variant: str, tvdir: str) -> None:
             pass
     session = Session(builder, "@root", meta, meta, variant, "", tvdir)
     try:
-        with open(os.path.join(d.get("SCBI_BDIR"), meta, f"build-id-{variant}")) as f:
+        with open(os.path.join(d.get("SCBI_BDIR"), meta, f"build-id-{variant}"), encoding="utf-8") as f:
             build_id = f.read().strip()
     except OSError:
         return
