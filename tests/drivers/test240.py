@@ -1,11 +1,21 @@
+import sys
+from pathlib import Path
+
 from harness import REPO, WINDOWS, _msys_path
 
 
 def test(t):
     # The demos of the Python API (tools/scbi-*.py, scbi.api)
 
-    #  Windows: the path given to python3 of MSYS2 in its form
-    t.set('TOOLS', _msys_path((REPO / "tools").as_posix()) if WINDOWS else str(REPO / "tools"))
+    #  Windows: the Python of the tests (python3 may be the one of MSYS2,
+    #  without PyYAML), both given to bash in the MSYS2 form (not converted
+    #  by t.set: bash runs them)
+    if WINDOWS:
+        t.env["PY"] = _msys_path(Path(sys.executable).as_posix())
+        t.env["TOOLS"] = _msys_path((REPO / "tools").as_posix())
+    else:
+        t.set('PY', 'python3')
+        t.set('TOOLS', str(REPO / "tools"))
     #  the fake OS: os@-mylualib gives two installed packages
     t.set('SCBI_OS_NAME', 'test')
     t.set('SCBI_TEST_PKGS', 'liblua5.2-0=5.2.4 liblua5.2-dev=5.2.5')
@@ -30,7 +40,7 @@ END
 """)
 
     # =============== settings (not the host nor the lists of the test root)
-    t.runs('python3 $TOOLS/scbi-info.py -e ctest | grep -v -e "^host" -e "^plug-ins" -e "^plans"')
+    t.runs('$PY $TOOLS/scbi-info.py -e ctest | grep -v -e "^host" -e "^plug-ins" -e "^plans"')
 
     t.clean_diff("""\
 SCBI           : @VERSION@
@@ -48,11 +58,11 @@ directories
   env-file     : <pwd>/scripts.d/.env-ctest.yaml
 """)
 
-    t.runs('python3 $TOOLS/scbi-info.py')
+    t.runs('$PY $TOOLS/scbi-info.py')
     t.grep('^plans .* ondeps ')
 
     # =============== a plug-in and its dependencies, OS ones included
-    t.runs('python3 $TOOLS/scbi-deps.py ondeps')
+    t.runs('$PY $TOOLS/scbi-deps.py ondeps')
 
     t.clean_diff("""\
 plug-in   : ondeps (ondeps.yaml)
@@ -66,12 +76,12 @@ dependencies
   liblua5.2-dev            build    os       5.2.5  [liblua5.2-dev]
 """)
 
-    t.runs('python3 $TOOLS/scbi-deps.py ctestmod')
+    t.runs('$PY $TOOLS/scbi-deps.py ctestmod')
     t.grep('^inherits  : lib1$')
     t.grep('^functions : ctest-dir$')
 
     # =============== the closure, a variant/version set as on the command line
-    t.runs('python3 $TOOLS/scbi-deps.py --closure allmods lib3/v1:2.0')
+    t.runs('$PY $TOOLS/scbi-deps.py --closure allmods lib3/v1:2.0')
 
     t.clean_diff("""\
 plug-in   : allmods (allmods.yaml)
@@ -96,7 +106,7 @@ closure
 """)
 
     # =============== a function of the plug-ins, default of the env file
-    t.runs('python3 $TOOLS/scbi-call.py -e ctest --arg=B ctest-dir ctestmod lib1 allmods')
+    t.runs('$PY $TOOLS/scbi-call.py -e ctest --arg=B ctest-dir ctestmod lib1 allmods')
 
     t.clean_diff("""\
 ctestmod: B/tests
@@ -105,20 +115,20 @@ allmods: B
 """)
 
     #  without the environment file, only ctestmod has the function
-    t.runs('python3 $TOOLS/scbi-call.py --arg=B ctest-dir')
+    t.runs('$PY $TOOLS/scbi-call.py --arg=B ctest-dir')
 
     t.clean_diff("""\
 ctestmod: B/tests
 """)
 
-    t.nruns('python3 $TOOLS/scbi-call.py ctest-dir nosuch')
+    t.nruns('$PY $TOOLS/scbi-call.py ctest-dir nosuch')
 
     t.clean_diff("""\
 nosuch: error: nosuch: no plug-in
 """)
 
     # =============== a build plan
-    t.runs('python3 $TOOLS/scbi-plan-walk.py --plan=ondeps')
+    t.runs('$PY $TOOLS/scbi-plan-walk.py --plan=ondeps')
 
     t.clean_diff("""\
 plan: ondeps
@@ -128,7 +138,7 @@ build order of me
   1. me (os) <- @root (default)
 """)
 
-    t.runs('python3 $TOOLS/scbi-plan-walk.py --plan=ondeps ondeps')
+    t.runs('$PY $TOOLS/scbi-plan-walk.py --plan=ondeps ondeps')
 
     t.clean_diff("""\
 plan: ondeps

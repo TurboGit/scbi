@@ -1,4 +1,4 @@
-from harness import native
+from harness import WINDOWS, native
 
 
 def test(t):
@@ -25,7 +25,7 @@ xxxx/xx/xx xx:xx:xx : End Building osenv [default] (n/a)
     #  Windows: PATH in the Windows form (D:/msys64/tmp; the plug-in splits
     #  PATH on ":", the drive letter is cut)
     tmp = native("/tmp")
-    t.grep(*t.words(f'"PATH {tmp.split(":", 1)[-1]}"                        $LDIR/build.log'))
+    t.grep(*t.words(('"^PATH .*/tmp$"' if WINDOWS else f'"PATH {tmp}"') + '                        $LDIR/build.log'))
     t.grep(*t.words('"define-var SET BOSENV \\"benv-val" $LDIR/env.cmd'))
     t.grep(*t.words(f'"define-var ADD PATH \\"{tmp}\\""     $LDIR/env.cmd'))
 
