@@ -138,7 +138,12 @@ class Git(Vcs):
             r.run("git", "fetch", "origin", "--tags", "--no-recurse-submodules")
 
         if branch == "NONE":
-            _, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
+            rc, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
+            if rc != 0:
+                #  no origin/HEAD (a clone of a bundle by a recent git): set
+                #  from the remote
+                r.run("git", "remote", "set-head", "origin", "--auto")
+                _, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
             branch = defbr.removeprefix("origin/")
 
         #  only an exit status of 1 means "not found"

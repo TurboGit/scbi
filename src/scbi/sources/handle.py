@@ -353,8 +353,13 @@ class Sources:
         return 0
 
     def _ln(self, target: str, name: str) -> int:
-        """``ln -s TARGET NAME`` (errors to the console)."""
+        """``ln -sfn TARGET NAME`` (errors to the console): an existing link
+        NAME is replaced (not followed: ln -s would make the link in the
+        directory it points to, e.g. in the clone of vcs)."""
         from scbi import coreutils
+
+        if sandbox.is_link(name):
+            sandbox.remove_link(name)
 
         status, msgs = coreutils.ln_s(target, name)
         for line in msgs.splitlines():

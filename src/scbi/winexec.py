@@ -11,6 +11,7 @@ from __future__ import annotations
 import functools
 import os
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -140,3 +141,28 @@ def install() -> None:
         init(self, args, *a, **kw)
 
     subprocess.Popen.__init__ = __init__  # type: ignore[method-assign]
+    shutil.rmtree = _rmtree_writable(shutil.rmtree)  # type: ignore[assignment]
+
+
+def _rmtree_writable(rmtree):
+    """``shutil.rmtree`` removing the read-only files too (Windows: the
+    objects of git, as rm -fr does): an entry that cannot be removed is
+    made writable and removed again; then ignore_errors applies."""
+
+    def remove(path, ignore_errors=False, onerror=None, **kw):
+        if onerror is not None or kw.get("onexc") is not None:
+            return rmtree(path, ignore_errors, onerror, **kw)
+
+        def onexc(func, p, exc):
+            try:
+                os.chmod(p, stat.S_IWRITE)
+                func(p)
+            except OSError:
+                if not ignore_errors:
+                    raise
+
+        if sys.version_info >= (3, 12):
+            return rmtree(path, onexc=onexc, **kw)
+        return rmtree(path, onerror=lambda f, p, ei: onexc(f, p, ei[1]), **kw)
+
+    return remove
