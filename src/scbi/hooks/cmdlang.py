@@ -1304,8 +1304,9 @@ class Runner:
             dst = os.path.join(dest, os.path.basename(src)) if into else dest
             if not _inside(dst, roots):
                 error(f"'{dest_arg}' ({dst}) is not in the sandbox {roots[0]}, nothing moved", refuse=True)
-            #  (the real paths with / on Windows)
-            if dst == src or dst.startswith((src + "/", src + os.sep)):
+            #  (Windows: the real paths with /, os.path.join adds \)
+            nsrc, ndst = (src.replace("\\", "/"), dst.replace("\\", "/")) if sys.platform == "win32" else (src, dst)
+            if ndst == nsrc or ndst.startswith(nsrc + "/"):
                 error(f"cannot move '{a}' to a subdirectory of itself, '{dest_arg}', nothing moved",
                       refuse=True)
             moves.append((a, src, dst))
