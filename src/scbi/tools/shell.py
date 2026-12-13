@@ -16,6 +16,7 @@ import sys
 from scbi.bashcompat import words
 from scbi.errors import strerror
 from scbi.getopt import error_text, getopt
+from scbi.winexec import native_path
 
 USAGE = """
 SCBI-SHELL {version}
@@ -160,6 +161,8 @@ def main(driver, args: list[str]) -> int:
 
 
 def _spawn(argv: list[str], environ: dict[str, str], cwd: str) -> int:
+    #  Windows: $SHELL is an MSYS2 path (/usr/bin/bash)
+    argv = [native_path(argv[0]), *argv[1:]]
     try:
         subprocess.run(argv, env=environ, cwd=cwd)
     except OSError as e:

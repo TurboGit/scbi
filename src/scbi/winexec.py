@@ -128,7 +128,9 @@ def windows_path_list(value: str) -> str:
     lists given to a Windows program: a value already with ; or without :
     separator is unchanged (but a single MSYS2 path)."""
     if ";" in value:
-        return value
+        #  items already ; separated, an item may be a : list
+        return ";".join(windows_path_list(v) if ":" in v.replace(":/", "").replace(":\\", "") else v
+                        for v in value.split(";"))
     parts = value.split(":")
     items: list[str] = []
     i = 0

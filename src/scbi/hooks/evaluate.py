@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 
 from scbi.bashcompat import ShellSyntaxError, shell_words
 from scbi.errors import strerror
@@ -67,7 +68,9 @@ class GuardContext:
         if name == "empty":
             return arg == ""
         if name == "exists":
-            return os.path.lexists(arg if os.path.isabs(arg) else c.cwd / arg)
+            path = arg if os.path.isabs(arg) else c.cwd / arg
+            #  Windows: prog for prog.exe, as test -e of MSYS2
+            return os.path.lexists(path) or (sys.platform == "win32" and os.path.isfile(f"{path}.exe"))
         if name == "dir":
             if c.target_dir is None:
                 raise EvalError("dir() is not available in this context")

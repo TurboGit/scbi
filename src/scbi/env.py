@@ -129,6 +129,11 @@ class Environment:
         return value or ""
 
     def export(self, name: str, value: str | None = None) -> None:
+        if value is not None and _WINDOWS and name.endswith("PATH") and (self.windows or WINDOWS_DEFINE_VAR):
+            #  a list of paths set for Linux (set-var or export LIBRARY_PATH
+            #  .:$PWD/lib:$LIBRARY_PATH): ; separated for the Windows
+            #  programs (gcc), as MSYS2 converts it
+            value = windows_path_list(value)
         if value is not None:
             self.vars.values[name] = value
         else:
@@ -164,10 +169,7 @@ class Environment:
             #  a Windows Python: PATH in the Windows form (the MSYS2 path
             #  /ucrt64/bin given to cygpath)
             value = native_path(value)
-        elif windows and var.endswith("PATH") and sys.platform == "win32" and ACTIONS.get(action) == "SET":
-            #  a list of paths set for Linux (set-var LIBRARY_PATH .:$PWD/lib:
-            #  $LIBRARY_PATH): ; separated for the Windows programs (gcc)
-            value = windows_path_list(value)
+
 
         #  If adding to PATH, do so only if VALUE exists
         if var == "PATH" and not os.path.isdir(value):

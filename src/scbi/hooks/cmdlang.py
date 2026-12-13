@@ -875,11 +875,13 @@ class Runner:
                 if name == "is-dir":
                     return os.path.isdir(path)
                 if name == "is-file":
-                    return os.path.isfile(path)
+                    #  Windows: prog for prog.exe (gcc -o prog), as test -f
+                    #  of MSYS2
+                    return os.path.isfile(path) or (sys.platform == "win32" and os.path.isfile(path + ".exe"))
                 if name == "is-link":
                     return os.path.islink(path)
                 if name == "exists":
-                    return os.path.lexists(path)
+                    return os.path.lexists(path) or (sys.platform == "win32" and os.path.isfile(path + ".exe"))
                 if name == "empty":
                     return arg == ""
                 if name in ("depends-kind", "is-meta", "is-aggregate", "is-aggregated"):

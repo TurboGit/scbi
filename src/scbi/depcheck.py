@@ -258,7 +258,7 @@ class Owners:
     def owners(self, path: str) -> set[str]:
         path = os.path.normpath(path)
         own = self.files.get(path)
-        if own is None and any(path.startswith(r + "/") for r in self.roots):
+        if own is None and any(path.startswith((r + "/", r + os.sep)) for r in self.roots):
             own = self.files.get(os.path.realpath(path))
         return own or set()
 
@@ -266,10 +266,15 @@ class Owners:
 # -------------------------------------------------------- the files used
 
 
+#  an absolute path of Windows (a drive letter)
+_DRIVE = re.compile(r"^[A-Za-z]:[/\\]")
+
+
 def _make_deps(text: str) -> list[str]:
     """The absolute paths of a Makefile dependency file."""
     text = text.replace("\\\n", " ")
-    return [t for t in text.split() if not t.endswith(":") and t.startswith("/")]
+    #  Windows: D:/x (MinGW gcc) too
+    return [t for t in text.split() if not t.endswith(":") and (t.startswith("/") or _DRIVE.match(t))]
 
 
 def used_files(driver, build_dir: str) -> tuple[list[str], bool]:
