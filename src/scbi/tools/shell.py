@@ -161,8 +161,12 @@ def main(driver, args: list[str]) -> int:
 
 
 def _spawn(argv: list[str], environ: dict[str, str], cwd: str) -> int:
-    #  Windows: $SHELL is an MSYS2 path (/usr/bin/bash)
+    #  Windows: $SHELL is an MSYS2 path (/usr/bin/bash); the directory its
+    #  real location, as the kernel of Linux gives it (build of an in-tree
+    #  module: the sources)
     argv = [native_path(argv[0]), *argv[1:]]
+    if sys.platform == "win32" and cwd:
+        cwd = os.path.realpath(cwd)
     try:
         subprocess.run(argv, env=environ, cwd=cwd)
     except OSError as e:

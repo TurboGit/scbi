@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 
 from scbi.bashcompat import words
 
@@ -51,6 +52,11 @@ LOCATIONS = (
 )
 
 
+#  the characters ending a location path in a value (Windows: \ too, the
+#  paths of a Windows Python)
+_ENDS = "/:; =\\" if sys.platform == "win32" else "/:; ="
+
+
 def location_roots(driver) -> list[tuple[str, str]]:
     """(path, placeholder), the longest paths first (both the path and its
     real path)."""
@@ -73,7 +79,7 @@ def normalize(value: str, roots: list[tuple[str, str]]) -> str:
     i = 0
     while i < len(value):
         for path, label in roots:
-            if value.startswith(path, i) and (len(value) == i + len(path) or value[i + len(path)] in "/:; ="):
+            if value.startswith(path, i) and (len(value) == i + len(path) or value[i + len(path)] in _ENDS):
                 out.append(label)
                 i += len(path)
                 break
