@@ -1304,7 +1304,8 @@ class Runner:
             dst = os.path.join(dest, os.path.basename(src)) if into else dest
             if not _inside(dst, roots):
                 error(f"'{dest_arg}' ({dst}) is not in the sandbox {roots[0]}, nothing moved", refuse=True)
-            if dst == src or dst.startswith(src + os.sep):
+            #  (the real paths with / on Windows)
+            if dst == src or dst.startswith((src + "/", src + os.sep)):
                 error(f"cannot move '{a}' to a subdirectory of itself, '{dest_arg}', nothing moved",
                       refuse=True)
             moves.append((a, src, dst))
@@ -1499,7 +1500,7 @@ class Runner:
                 continue
             try:
                 if os.path.isdir(spath) and not os.path.islink(spath):
-                    if _real(target).startswith(_real(spath) + os.sep):
+                    if _real(target).startswith((_real(spath) + "/", _real(spath) + os.sep)):
                         error(f"cannot copy a directory, '{src}', into itself, '{dest}'")
                         status = 1
                         continue

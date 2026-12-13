@@ -144,7 +144,10 @@ def make_dir_link(target: str, real_target: str, link: str, platform: str | None
         return "junction"
     except (ImportError, AttributeError, OSError):
         pass
-    if os.path.abspath(link).startswith(real_target + os.sep):
+    alink = os.path.abspath(link)
+    if alink.startswith(real_target + os.sep) or (
+            #  Windows: the real paths may be written with /
+            _WINDOWS and alink.replace("\\", "/").startswith(real_target.replace("\\", "/") + "/")):
         raise OSError(f"cannot copy a directory, {real_target}, into itself")
     #  no symbolic link either inside: their targets copied, the dangling
     #  ones skipped (not ignore_dangling_symlinks: it resolves a relative
