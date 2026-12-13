@@ -139,6 +139,10 @@ def md5_echo(text: str) -> str:
     return hashlib.md5((" ".join(words(text)) + "\n").encode()).hexdigest()
 
 
+#  a Windows Python: the names of the environment are not case sensitive
+_WINDOWS = sys.platform == "win32"
+
+
 def is_plugins_dir(path: str) -> bool:
     """A directory holding plug-in definitions."""
     return os.path.isdir(path) and any(formats.format_of(p) for p in Path(path).iterdir())
@@ -181,7 +185,12 @@ class Driver:
     # ------------------------------------------------------------ helpers
 
     def get(self, name: str) -> str:
-        return self.sv.values.get(name, "")
+        value = self.sv.values.get(name)
+        if value is None and _WINDOWS:
+            #  the names of the environment upper-cased by the Windows
+            #  Python (SCBI_<module>_BUILD_TYPE set in the shell)
+            value = self.sv.values.get(name.upper())
+        return value or ""
 
     def set(self, name: str, value: str, export: bool | None = None) -> None:
         self.sv.values[name] = value

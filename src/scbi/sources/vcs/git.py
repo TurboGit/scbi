@@ -138,8 +138,9 @@ class Git(Vcs):
             r.run("git", "fetch", "origin", "--tags", "--no-recurse-submodules")
 
         if branch == "NONE":
-            rc, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
-            if rc != 0:
+            #  quiet when there is no origin/HEAD (symbolic-ref -q)
+            rc, defbr = r.output("git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
+            if rc != 0 or not defbr:
                 defbr = _default_branch(r)
             branch = defbr.removeprefix("origin/")
 
@@ -195,12 +196,8 @@ class Git(Vcs):
 
 def _default_branch(r: VcsRun) -> str:
     """The default branch of the remote when there is no origin/HEAD (a
-    clone of a bundle by a recent git): set from the remote, else its HEAD
-    (ls-remote), else master or main when the remote has it."""
-    r.run("git", "remote", "set-head", "origin", "--auto")
-    rc, defbr = r.output("git", "rev-parse", "--abbrev-ref", "origin/HEAD")
-    if rc == 0 and defbr:
-        return defbr
+    clone of a bundle by a recent git): the HEAD of the remote (ls-remote),
+    else master or main when the remote has it."""
     rc, out = r.output("git", "ls-remote", "--symref", "origin", "HEAD")
     for line in out.splitlines() if rc == 0 else []:
         if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):

@@ -18,6 +18,8 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 from collections.abc import Callable
 from typing import Protocol
 
@@ -192,7 +194,7 @@ def write_stamp(mdir: str, tarsrc: str, tardir: str, digest: str) -> None:
 
 
 def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tarsrc: str,
-              archives: str, elog, tmp_dir: str = "/tmp", update: bool = True) -> int:
+              archives: str, elog, tmp_dir: str | None = None, update: bool = True) -> int:
     """The sub-shell of get-archive: 0 when the archive was already there
     and up-to-date, 1 when downloaded (or tried); the SHA-1 downloaded in
     ``tmp_dir``.
@@ -212,6 +214,10 @@ def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tars
         return 0
 
     proto = registry.get(tarcp)
+    if tmp_dir is None:
+        #  Windows: the temporary directory of the system (/tmp of a
+        #  Windows Python is not the one of the MSYS2 tools)
+        tmp_dir = tempfile.gettempdir() if sys.platform == "win32" else "/tmp"
     tmp_sha1 = f"{tmp_dir}/{tarsrc}.sha1"
     do_download = 0
 

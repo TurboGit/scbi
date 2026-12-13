@@ -25,6 +25,9 @@ from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
 from scbi.winexec import native_path
 
+#  a Windows Python: the names of the environment are not case sensitive
+_WINDOWS = sys.platform == "win32"
+
 ACTIONS = {
     "SET": "SET", "S": "SET",
     "UNSET": "UNSET", "U": "UNSET",
@@ -118,7 +121,12 @@ class Environment:
     cygpath: Callable[[str], str] = lambda p: p
 
     def get(self, name: str) -> str:
-        return self.vars.values.get(name, "")
+        value = self.vars.values.get(name)
+        if value is None and _WINDOWS:
+            #  the names of the environment upper-cased by the Windows
+            #  Python (SCBI_<module>_BUILD_TYPE set in the shell)
+            value = self.vars.values.get(name.upper())
+        return value or ""
 
     def export(self, name: str, value: str | None = None) -> None:
         if value is not None:

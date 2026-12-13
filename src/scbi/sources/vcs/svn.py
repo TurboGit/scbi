@@ -10,9 +10,20 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 
 from scbi.bashcompat import words
 from scbi.sources.vcs.base import Vcs, VcsRun
+from scbi.winexec import msys_path
+
+
+def _file_url(url: str) -> str:
+    """Windows: file://D:/x (a local repository, the drive taken as a
+    host by svn of MSYS2) as file:///d/x."""
+    m = re.match(r"file://([A-Za-z]:[/\\].*)$", url)
+    if m is None or sys.platform != "win32":
+        return url
+    return "file://" + msys_path(m.group(1))
 
 
 class Subversion(Vcs):
@@ -25,7 +36,7 @@ class Subversion(Vcs):
 
     def checkout(self, r: VcsRun, url: str, options: str, name: str, dir: str,
                  *, fetch: bool = True) -> int:
-        url = url.removesuffix("/")
+        url = _file_url(url.removesuffix("/"))
         repo = dir or url.rsplit("/", 1)[-1]
         os.makedirs(f"{r.bdir}/.vcs", exist_ok=True)
         if not r.cd(f"{r.bdir}/.vcs"):

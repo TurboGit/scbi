@@ -104,6 +104,23 @@ def native_path(path: str) -> str:
     return out or path
 
 
+@functools.cache
+def msys_path(path: str) -> str:
+    """On Windows, a Windows path (D:/x) in the MSYS2 form (/d/x, given to
+    the POSIX tools of MSYS2: svn of a file:// URL) by cygpath -u; the
+    path unchanged elsewhere or without cygpath."""
+    if sys.platform != "win32":
+        return path
+    exe = shutil.which("cygpath")
+    if exe is None:
+        return path
+    try:
+        out = subprocess.run([exe, "-u", path], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return path
+    return out or path
+
+
 def posix_sep(path: str) -> str:
     """``path`` with ``/`` separators (a relative path recorded in a file
     list, a manifest...: the same on Windows as on Linux)."""

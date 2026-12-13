@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import os
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TextIO
@@ -33,10 +34,12 @@ class Run:
         return cls(env, bdir, log, dataclasses.replace(logger, stdout=log, stderr=log), mail)
 
     def cd(self, path: str) -> bool:
-        """``cd PATH`` (relative to the current directory of the run)."""
+        """``cd PATH`` (relative to the current directory of the run; on
+        Windows its real location: git of MSYS2 finds no working tree
+        through a directory link, e.g. git submodule in vcs)."""
         target = os.path.normpath(os.path.join(self.cwd, path))
         if os.path.isdir(target):
-            self.cwd = target
+            self.cwd = os.path.realpath(target) if sys.platform == "win32" else target
             return True
         self.log.write(f"bash: cd: {path}: No such file or directory\n")
         self.log.flush()
@@ -48,7 +51,13 @@ class Run:
         MSYS2 copies the directory)."""
         if len(args) == 4 and args[:2] == ("ln", "-s"):
             from scbi import coreutils
+            from scbi.hooks import sandbox
 
+            #  an existing link replaced (ln -sfn: the vcs link of a module
+            #  made again, not a link inside the clone it points to)
+            link = os.path.join(self.cwd, args[3])
+            if sandbox.is_link(link):
+                sandbox.remove_link(link)
             status, msgs = coreutils.ln_s(args[2], args[3], self.cwd)
             self.log.write(msgs)
             self.log.flush()
