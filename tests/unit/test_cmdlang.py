@@ -1236,7 +1236,8 @@ def test_sandbox_host_path_windows(monkeypatch):
     (cygpath), as for the MSYS2 tools; the real paths with /."""
     from scbi.hooks import sandbox
 
-    assert sandbox.host_path("/tmp") == "/tmp"
+    if sys.platform != "win32":
+        assert sandbox.host_path("/tmp") == "/tmp"
     monkeypatch.setattr(sandbox, "_WINDOWS", True)
     monkeypatch.setattr(sandbox, "native_path", lambda p: "D:/msys64" + p)
     assert sandbox.host_path("/etc/hostname") == "D:/msys64/etc/hostname"
