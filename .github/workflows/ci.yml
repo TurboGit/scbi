@@ -194,7 +194,18 @@ jobs:
               print("  archive-sha1", state(m / "archive-sha1"))
               print("  local sha1  ", state(root / ".root" / ".archives" / "dltar-src.tar.bz2.sha1"))
               print("  store sha1  ", state(root / ".root" / ".store" / "dltar-src.tar.bz2.sha1"))
+              print("  source-ref  ", state(m / "source-ref"))
+              print("  build-id-0  ", state(m / "build-id-0"))
+              print("  tv build-id ", state(m / "x86_64-linux-gnu-default" / "build-id"))
           #  --safe: the OOT build directory removed
+          from scbi import build
+          rmlog = root / "rm.log"
+          rm0 = build._rm
+          def _rm(p):
+              with open(rmlog, "a") as f:
+                  f.write(f"_rm {p} cwd={os.getcwd()} exists={os.path.lexists(p)}\n")
+              rm0(p)
+          build._rm = _rm
           t.runs("./scbi oot2")
           rep = root / ".root" / "builds" / "oot2"
           (rep / "build" / "build" / "b-some-file").write_text("x")
@@ -202,6 +213,7 @@ jobs:
           t.runs("./scbi -f --safe oot2")
           print("== after safe", t.status, state(rep / "build" / "build" / "b-some-file"))
           print("   build dir", os.listdir(rep / "build" / "build") if os.path.isdir(rep / "build" / "build") else "-")
+          print(rmlog.read_text() if rmlog.exists() else "no _rm")
           PYEOF
 
       - name: Run the unit tests

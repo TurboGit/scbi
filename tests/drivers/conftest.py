@@ -110,6 +110,8 @@ REPLAY_SCRIPTS = frozenset(("test179",))
 #  Linux tools: the ELF links relocated (test211), an ssh:// URL made of a
 #  local path (test215), the bwrap isolation of --check-deps (test229)
 LINUX_TOOLS = frozenset(("test211", "test215", "test229"))
+#  svn of MSYS2 (Cygwin paths) switching branches through the vcs link
+MSYS2_SVN = frozenset(("test107",))
 #  Skipped on Windows, with the reason
 WINDOWS_SKIPS = (
     (LINUX_C_BUILDS, "Linux C build of the test plug-ins (.so, : lists)"),
@@ -119,6 +121,7 @@ WINDOWS_SKIPS = (
     (LINUX_PATHS, "Linux paths outside the sandbox (/etc, /tmp)"),
     (REPLAY_SCRIPTS, "replay scripts run by bash"),
     (LINUX_TOOLS, "Linux tools (ELF, ssh URL of a local path, bwrap)"),
+    (MSYS2_SVN, "svn of MSYS2 switching branches through the vcs link"),
 )
 
 
