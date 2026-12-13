@@ -177,6 +177,8 @@ jobs:
       #  the report logs of the drivers (to analyze their failures)
       - name: Upload the report logs of the drivers
         if: always()
+        #  diagnostics only (the glob may meet a link it cannot stat)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: logs-windows-${{ matrix.flavor }}
