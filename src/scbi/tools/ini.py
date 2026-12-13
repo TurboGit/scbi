@@ -35,7 +35,7 @@ def sections(ini) -> list[dict]:
     for name, path in ini.sections.items():
         if name == "common" or name.startswith("scbi-"):
             continue
-        entry = {"name": name, "file": str(path.resolve())}
+        entry = {"name": name, "file": path.resolve().as_posix()}
         for key in KEYS:
             value = ini.db.get(f"{name}.{key}", "")
             #  modules: accumulated over the files (words); run: a command

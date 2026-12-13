@@ -217,7 +217,8 @@ def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tars
     if tmp_dir is None:
         #  Windows: the temporary directory of the system (/tmp of a
         #  Windows Python is not the one of the MSYS2 tools)
-        tmp_dir = tempfile.gettempdir() if sys.platform == "win32" else "/tmp"
+        #  (with /: the destination of the protocol is split as words)
+        tmp_dir = tempfile.gettempdir().replace("\\", "/") if sys.platform == "win32" else "/tmp"
     tmp_sha1 = f"{tmp_dir}/{tarsrc}.sha1"
     do_download = 0
 

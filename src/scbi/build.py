@@ -498,7 +498,7 @@ class Builder:
 
         #  the report log of the module (the driver messages, the output of
         #  the VCS and generic commands): one file per module and day
-        log = str(d.log.report(module))
+        log = d.log.report(module).as_posix()
         d.set("log", log)
         os.chdir(self.get("SCBI_ROOT"))
 
