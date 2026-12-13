@@ -434,10 +434,23 @@ class Driver:
     def _grep(self, args: tuple[str, ...]) -> int:
         """``grep -q ARGS <output>`` (as osht: files given in ARGS are
         searched too), in the directory of the driver."""
-        with tempfile.NamedTemporaryFile("wb", dir=self.root, prefix=".output.") as f:
+        if not WINDOWS:
+            with tempfile.NamedTemporaryFile("wb", dir=self.root, prefix=".output.") as f:
+                f.write(self.output.encode(errors="surrogateescape"))
+                f.flush()
+                return subprocess.run(["grep", "-q", *args, f.name], cwd=self.cwd, env=self.env).returncode
+        #  Windows: the file closed before grep reads it; the arguments
+        #  given by the environment (a pattern with \ and " is changed by
+        #  the command line of Windows, read by MSYS2)
+        with tempfile.NamedTemporaryFile("wb", dir=self.root, prefix=".output.", delete=False) as f:
             f.write(self.output.encode(errors="surrogateescape"))
-            f.flush()
-            return subprocess.run(["grep", "-q", *args, f.name], cwd=self.cwd, env=self.env).returncode
+        try:
+            argv = [*args, f.name]
+            env = dict(self.env, **{f"_SCBI_GREP_{i}": a for i, a in enumerate(argv)})
+            script = "set --" + "".join(f' "$_SCBI_GREP_{i}"' for i in range(len(argv))) + '\ngrep -q "$@"\n'
+            return subprocess.run(["bash", "-c", script], cwd=self.cwd, env=env).returncode
+        finally:
+            os.unlink(f.name)
 
     def grep(self, *args: str) -> bool:
         """GREP: ``grep -q args`` matches (the output, and the files of

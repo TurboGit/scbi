@@ -4,7 +4,7 @@ from harness import REPO
 def test(t):
     # The demos of the Python API (tools/scbi-*.py, scbi.api)
 
-    t.set('TOOLS', str(REPO / "tools"))
+    t.set('TOOLS', (REPO / "tools").as_posix())
     #  the fake OS: os@-mylualib gives two installed packages
     t.set('SCBI_OS_NAME', 'test')
     t.set('SCBI_TEST_PKGS', 'liblua5.2-0=5.2.4 liblua5.2-dev=5.2.5')

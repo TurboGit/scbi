@@ -2,6 +2,7 @@
 interpreter does (same output, files and status)."""
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import pytest
 
 from scbi.hooks.cmdlang import State, parse
 from scbi.steps import replay
-from scbi.steps.replayscript import ScriptError, q, script
+from scbi.steps.replayscript import ScriptError, script
 
 
 def make(tmp_path, run, **kw) -> replay.Replay:
@@ -183,8 +184,11 @@ def test_values_written(tmp_path):
     r = make(tmp_path, "cmake -DP=$PREFIX $(config-options) -j$SCBI_JOBS ../src\nX = output date\necho $X")
     lines = script(r).splitlines()
     #  a failing step stops the hook, the last one gives its status
-    #  the path quoted when needed (Windows: \)
-    assert f"cmake -DP={q(str(tmp_path / 'inst'))} -DA=1 '-DB=x y' -j4 ../src || exit $?" in lines
+    #  the words of the line (a Windows path quoted)
+    cmake = [ln for ln in lines if ln.startswith("cmake ")]
+    assert len(cmake) == 1 and cmake[0].endswith(" || exit $?"), cmake
+    assert shlex.split(cmake[0][:-len(" || exit $?")]) == \
+        ["cmake", f"-DP={tmp_path / 'inst'}", "-DA=1", "-DB=x y", "-j4", "../src"], cmake
     assert "X=$(date) || exit $?" in lines
     #  a variable of the hook, unquoted: a glob pattern, one word
     assert '_scbi_glob echo --scbi-g "$X"' in lines

@@ -136,7 +136,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
-            git subversion mercurial rsync make zip unzip patch diffutils
+            git subversion mercurial rsync make zip unzip patch diffutils python-yaml
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
           pacboy: >-
             ${{ matrix.flavor == 'ucrt64' && 'python:p python-yaml:p python-pytest:p python-pytest-xdist:p python-jsonschema:p' || '' }}

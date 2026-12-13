@@ -95,7 +95,7 @@ LINUX_C_BUILDS = frozenset((
 
 #  The drivers checking the define-var of Linux (: lists, the PATH given):
 #  on Windows the lists are ; separated and PATH in the Windows form
-LINUX_DEFINE_VAR = frozenset(("test017", "test037", "test073", "test114", "test202", "test203"))
+LINUX_DEFINE_VAR = frozenset(("test017", "test037", "test073", "test093", "test114", "test202", "test203"))
 #  The drivers checking the OS packages of the host (dpkg-query of Debian,
 #  the version of the gcc package for the auto variants)
 HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074", "test078", "test079",
