@@ -74,12 +74,16 @@ def _posix(path) -> str:
     return Path(path).as_posix() if WINDOWS else str(path)
 
 
+#  cygpath of MSYS2 (a test may write a fake one in its PATH)
+_CYGPATH = (shutil.which("cygpath") or "cygpath") if WINDOWS else "cygpath"
+
+
 def _cygpath(option: str, values: list[str]) -> list[str]:
     """``cygpath OPTION... VALUE...``: the values converted (unchanged when
     cygpath fails)."""
     if not values:
         return []
-    proc = subprocess.run(["cygpath", *option.split(), *values], capture_output=True, text=True)
+    proc = subprocess.run([_CYGPATH, *option.split(), *values], capture_output=True, text=True)
     out = proc.stdout.split("\n")
     return out[:len(values)] if proc.returncode == 0 and len(out) > len(values) else list(values)
 
@@ -206,6 +210,9 @@ def base_env(root: Path) -> dict[str, str]:
     if WINDOWS:
         #  the host of the expected outputs
         env["SCBI_TEST_HOST"] = "x86_64-linux-gnu"
+        #  the Python of the standalone packages: the one of the tests
+        #  (python3 may be the one of MSYS2)
+        env["SCBI_PYTHON"] = _msys_path(Path(sys.executable).as_posix())
     return env
 
 

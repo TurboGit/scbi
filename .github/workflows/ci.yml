@@ -95,6 +95,8 @@ jobs:
   tests-windows:
     name: tests-windows (${{ matrix.flavor }})
     runs-on: windows-latest
+    #  a hung test ends the job (a run takes about 10 minutes)
+    timeout-minutes: 40
 
     strategy:
       fail-fast: false

@@ -115,7 +115,7 @@ def test_plan(root):
 
 def test_functions(root):
     with session(root, env="ctest") as s:
-        assert s.dirs["env-file"] == str(root / "scripts.d" / ".env-ctest.yaml")
+        assert Path(s.dirs["env-file"]) == root / "scripts.d" / ".env-ctest.yaml"
         #  the plug-in's own function, then the default of the environment file
         assert s.call_function("allmods", "ctest-dir", ["B"]) == (0, "B/tests\n")
         assert s.call_function("lib1", "ctest-dir", ["B"]) == (0, "B\n")
