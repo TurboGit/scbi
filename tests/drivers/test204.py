@@ -1,3 +1,7 @@
+from harness import native
+
+#  the real paths: on Windows the MSYS2 ones (cygpath), as the tools read them
+
 def test(t):
     # A refused copy/delete/delete-tree (outside the sandbox) is an error
     # of the plug-in: the hook stops at once and the step fails, the
@@ -38,7 +42,7 @@ xxxx/xx/xx xx:xx:xx : wrapup starting
 xxxx/xx/xx xx:xx:xx : refcopy (FAILED) refcopy.yaml: wrapup: line 6: copy: '/etc/hostname' (/etc/hostname) is not in the sandbox <pwd>/.root/builds or the plug-ins directory <pwd>/scripts.d, nothing copied
 refcopy.yaml: wrapup: line 6: copy: '/etc/hostname' (/etc/hostname) is not in the sandbox <pwd>/.root/builds or the plug-ins directory <pwd>/scripts.d, nothing copied
 xxxx/xx/xx xx:xx:xx : refcopy (FAILED) wrapup failed with error 1
-""")
+""".replace("(/etc/hostname)", f"({native('/etc/hostname')})"))
     # (the second line: the output of the step, on the console for the
     # tests only) the message in the step log too, nothing run after the refusal
     t.sh('cat .root/builds/refcopy/x86_64-linux-gnu-default/logs/wrapup.log > $TEST_OUTPUT')

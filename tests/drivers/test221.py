@@ -1,3 +1,6 @@
+from harness import native
+
+
 def test(t):
     # the built-in sync-tree (rsync -a) in a hook: in the sandbox only
 
@@ -36,5 +39,6 @@ stage/sub/f
 """)
 
     t.nruns('./scbi synctbad')
-    t.grep("sync-tree: '/etc' (/etc) is not in the sandbox")
+    #  the real path: on Windows the one of MSYS2 (cygpath)
+    t.grep(f"sync-tree: '/etc' ({native('/etc')}) is not in the sandbox")
     t.ngrep('never')

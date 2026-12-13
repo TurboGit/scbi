@@ -1,3 +1,6 @@
+from harness import native
+
+
 def test(t):
     # the built-in link-dir (ln -sfn) in a command hook: the target and the
     # link in the sandbox only
@@ -55,7 +58,8 @@ readme
 """)
 
     t.nruns('./scbi lndbad')
-    t.grep("link-dir: '/tmp' (/tmp) is not in the sandbox")
+    #  the real path: on Windows the one of MSYS2 (cygpath)
+    t.grep(f"link-dir: '/tmp' ({native('/tmp')}) is not in the sandbox")
     t.ngrep('never')
     t.nruns('ls -d .root/builds/lndbad/x86_64-linux-gnu-default/lnk')
 

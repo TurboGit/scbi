@@ -85,8 +85,6 @@ HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074"
 #  The drivers of the parallel builds (no fcntl nor mkfifo on Windows: the
 #  build is sequential there)
 PARALLEL_BUILDS = frozenset(("test208", "test214", "test217", "test236"))
-#  The drivers using Linux paths outside the sandbox (/etc, /tmp)
-LINUX_PATHS = frozenset(("test204", "test221", "test223", "test224"))
 #  The replay scripts run by bash (realpath -m of GNU, Linux paths)
 REPLAY_SCRIPTS = frozenset(("test179",))
 #  Linux tools: the CPU time of the steps (resource, test207), strace of
@@ -98,7 +96,6 @@ LINUX_TOOLS = frozenset(("test207", "test209", "test211", "test215", "test229"))
 WINDOWS_SKIPS = (
     (HOST_PACKAGES, "OS packages of a Debian host (@on deb)"),
     (PARALLEL_BUILDS, "parallel builds: not supported on Windows for now"),
-    (LINUX_PATHS, "Linux paths outside the sandbox (/etc, /tmp)"),
     (REPLAY_SCRIPTS, "scbi replay --script: not supported on Windows for now"),
     (LINUX_TOOLS, "Linux tools (resource, strace, ELF, ssh URL of a local path, bwrap)"),
 )

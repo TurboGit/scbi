@@ -1229,3 +1229,17 @@ def test_drain_threads_crlf():
     out = []
     _drain_threads([(Chunks([b"a\r", b"\nb\r\n", b"c\r"]), out.append)])
     assert "".join(out) == "a\nb\nc\r"
+
+
+def test_sandbox_host_path_windows(monkeypatch):
+    """Windows: an absolute POSIX path of a plug-in is the one of MSYS2
+    (cygpath), as for the MSYS2 tools; the real paths with /."""
+    from scbi.hooks import sandbox
+
+    assert sandbox.host_path("/tmp") == "/tmp"
+    monkeypatch.setattr(sandbox, "_WINDOWS", True)
+    monkeypatch.setattr(sandbox, "native_path", lambda p: "D:/msys64" + p)
+    assert sandbox.host_path("/etc/hostname") == "D:/msys64/etc/hostname"
+    assert sandbox.host_path("rel/x") == "rel/x" and sandbox.host_path("D:/x") == "D:/x"
+    assert sandbox.host_path("//server/share") == "//server/share"
+    assert "\\" not in sandbox.real("/usr")

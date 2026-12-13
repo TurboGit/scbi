@@ -1,3 +1,6 @@
+from harness import native
+
+
 def test(t):
     # the built-in make-dir (mkdir -p) in a command hook and as an
     # environment action: in the sandbox only
@@ -43,11 +46,13 @@ stage/x
 """)
 
     t.nruns('./scbi mkdbad')
-    t.grep("make-dir: '/tmp/scbi-mkdbad' (/tmp/scbi-mkdbad) is not in the sandbox")
+    #  the real path: on Windows the one of MSYS2 (cygpath)
+    t.grep(f"make-dir: '/tmp/scbi-mkdbad' ({native('/tmp/scbi-mkdbad')}) is not in the sandbox")
     t.ngrep('never')
     t.nruns('ls -d .root/builds/mkdbad/x86_64-linux-gnu-default/install/ok /tmp/scbi-mkdbad')
 
     t.nruns('./scbi mkdenvbad')
-    t.grep("mkdenvbad (FAILED) build-env: make-dir: '/tmp/scbi-mkdenvbad' (/tmp/scbi-mkdenvbad) is not in the sandbox")
+    t.grep(f"mkdenvbad (FAILED) build-env: make-dir: '/tmp/scbi-mkdenvbad' ({native('/tmp/scbi-mkdenvbad')})"
+           " is not in the sandbox")
     t.ngrep('never')
     t.nruns('ls -d /tmp/scbi-mkdenvbad')
