@@ -57,7 +57,7 @@ def test_expand_builtins(tmp_path):
     os.utime(tmp_path / "lib" / "python3.9", (old, old))
     c = ctx(tmp_path, params={"PREFIX": str(tmp_path)})
     #  the unquoted glob is expanded before the call: first match only
-    assert expand("$(last-modified-directory $PREFIX/lib/python*)", c) == f"{tmp_path}/lib/python3.11"
+    assert Path(expand("$(last-modified-directory $PREFIX/lib/python*)", c)) == tmp_path / "lib" / "python3.11"
     assert expand('$(last-modified-directory "$PREFIX/lib/python*")', c) == f"{tmp_path}/lib/python3.11"
     assert expand("$(basename $PREFIX/lib/python3.9)", c) == "python3.9"
     assert expand("$(ls $PREFIX/lib)", c) == "python3.11 python3.9"

@@ -183,7 +183,7 @@ def test_values_written(tmp_path):
     r = make(tmp_path, "cmake -DP=$PREFIX $(config-options) -j$SCBI_JOBS ../src\nX = output date\necho $X")
     lines = script(r).splitlines()
     #  a failing step stops the hook, the last one gives its status
-    assert f"cmake -DP={tmp_path}/inst -DA=1 '-DB=x y' -j4 ../src || exit $?" in lines
+    assert f"cmake -DP={tmp_path / 'inst'} -DA=1 '-DB=x y' -j4 ../src || exit $?" in lines
     assert "X=$(date) || exit $?" in lines
     #  a variable of the hook, unquoted: a glob pattern, one word
     assert '_scbi_glob echo --scbi-g "$X"' in lines

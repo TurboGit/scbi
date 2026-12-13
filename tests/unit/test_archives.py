@@ -65,7 +65,7 @@ def test_tar_dereference_exclude(tmp_path):
     out = str(tmp_path / "r.tar")
     status, msgs = archives.create_tar(out, [(str(rep), "rep")], dereference=True, exclude_vcs=True,
                                        exclude=("__pycache__", "*.pyc"))
-    assert status == 2 and msgs == f"tar: {rep}/broken: Cannot stat: No such file or directory\n"
+    assert status == 2 and msgs == f"tar: {os.path.join(rep, 'broken')}: Cannot stat: No such file or directory\n"
     with tarfile.open(out) as tf:
         members = {m.name: m for m in tf.getmembers()}
     assert sorted(members) == ["rep", "rep/a.c", "rep/link.c", "rep/sub", "rep/sub/run.sh"]

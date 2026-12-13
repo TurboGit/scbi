@@ -164,6 +164,7 @@ jobs:
         if: always()
         run: |
           "$PY" -m pytest -q -p no:cacheprovider -n auto \
+            --basetemp="$(cygpath -m "$RUNNER_TEMP")/drivers" \
             --junitxml=tests/junit-win-${{ matrix.flavor }}.xml tests/drivers
 
       - name: Upload the JUnit reports
@@ -172,6 +173,15 @@ jobs:
         with:
           name: junit-windows-${{ matrix.flavor }}
           path: tests/junit-*win-*.xml
+          if-no-files-found: ignore
+
+      #  the report logs of the drivers (to analyze their failures)
+      - name: Upload the report logs of the drivers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-windows-${{ matrix.flavor }}
+          path: ${{ runner.temp }}/drivers/**/.root/builds/.logs/*-report.log
           if-no-files-found: ignore
 
   lint:

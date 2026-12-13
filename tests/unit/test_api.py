@@ -44,7 +44,7 @@ def test_settings(root):
         assert "test" in s.discriminants
         assert s.target == s.host
         assert s.dirs["plugins"] == str(root / "scripts.d")
-        assert s.dirs["build"] == str(root / ".root" / "builds")
+        assert Path(s.dirs["build"]) == root / ".root" / "builds"
         assert s.dirs["plan"] == ""
         assert "allmods" in s.available_modules()
         assert "ondeps" in s.available_plans()

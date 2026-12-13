@@ -251,7 +251,7 @@ echo $PWD
 return -1
 """
     status, out, _ = run(tmp_path, text)
-    assert out == f"a $PREFIX /p $X\n{tmp_path}\n"
+    assert out == f"a $PREFIX /p $X\n{tmp_path.as_posix()}\n"
     assert (tmp_path / "f").read_text() == "run $1 in /p \\ `x`\n"
     assert status == 255  # modulo 256, as Bash
     #  an escape inside ${...} is the one of its pattern or word
@@ -363,7 +363,7 @@ def test_copy_only_in_the_sandbox(tmp_path):
     assert not (tmp_path / "outside.h").exists() and not (tmp_path / "escape.h").exists()
     #  a source outside the sandbox, directly or through a symbolic link:
     #  error, nothing copied (not even the other sources)
-    for src in (str(tmp_path / "secret"), "lnk"):
+    for src in ((tmp_path / "secret").as_posix(), "lnk"):
         status, out, _ = run(sandbox, f"copy a.h {src} out.h", env=env)
         assert status == 1 and "not in the sandbox" in out
     assert not (sandbox / "out.h").exists()
@@ -371,7 +371,7 @@ def test_copy_only_in_the_sandbox(tmp_path):
     prefix = tmp_path / "opt"
     prefix.mkdir()
     env2 = {**env, "SCBI_PREFIX": str(prefix)}
-    assert run(sandbox, f"copy a.h {prefix}/a.h", env=env2)[0] == 0 and (prefix / "a.h").is_file()
+    assert run(sandbox, f"copy a.h {prefix.as_posix()}/a.h", env=env2)[0] == 0 and (prefix / "a.h").is_file()
     #  no sandbox at all: error
     status, out, _ = run(sandbox, "copy a.h c.h")
     assert status == 1 and "SCBI_BDIR" in out and not (sandbox / "c.h").exists()
@@ -384,8 +384,9 @@ def test_copy_into_the_prefix_itself(tmp_path):
     (sandbox / "lib" / "l.so").write_text("l")
     prefix.mkdir()
     env = {"SCBI_BDIR": str(sandbox), "SCBI_PREFIX": str(prefix)}
-    assert run(sandbox, f"copy lib {prefix}", env=env)[0] == 0 and (prefix / "lib" / "l.so").is_file()
-    assert run(sandbox, f"copy {prefix}/lib copied", env=env)[0] == 0 and (sandbox / "copied" / "l.so").is_file()
+    assert run(sandbox, f"copy lib {prefix.as_posix()}", env=env)[0] == 0 and (prefix / "lib" / "l.so").is_file()
+    assert run(sandbox, f"copy {prefix.as_posix()}/lib copied", env=env)[0] == 0
+    assert (sandbox / "copied" / "l.so").is_file()
 
 
 def test_sync_tree(tmp_path):
@@ -427,10 +428,11 @@ def test_sync_tree_only_in_the_sandbox(tmp_path):
     (sandbox / "lnk").symlink_to(tmp_path / "secret")
     env = {"SCBI_BDIR": str(sandbox), "SCBI_PREFIX": str(prefix)}
     #  to the prefix (itself) and from it: fine
-    assert run(sandbox, f"sync-tree src/. {prefix}", env=env)[0] == 0 and (prefix / "f").is_file()
-    assert run(sandbox, f"sync-tree {prefix}/. back", env=env)[0] == 0 and (sandbox / "back" / "f").is_file()
+    assert run(sandbox, f"sync-tree src/. {prefix.as_posix()}", env=env)[0] == 0 and (prefix / "f").is_file()
+    assert run(sandbox, f"sync-tree {prefix.as_posix()}/. back", env=env)[0] == 0 and (sandbox / "back" / "f").is_file()
     #  outside (directly, through .. or a link): refused, the hook stops
-    for text in (f"sync-tree src {tmp_path}/out", "sync-tree src ../out", f"sync-tree {tmp_path}/secret s",
+    for text in (f"sync-tree src {tmp_path.as_posix()}/out", "sync-tree src ../out",
+                 f"sync-tree {tmp_path.as_posix()}/secret s",
                  "sync-tree lnk/. s", "sync-tree src lnk"):
         status, out, _ = run(sandbox, text + "\necho never", env=env)
         assert status == 1 and "not in the sandbox" in out and "nothing synchronized" in out
@@ -490,12 +492,12 @@ def test_edit_file_only_in_the_sandbox(tmp_path):
     (tmp_path / "outside").write_text("o\n")
     env = {"SCBI_BDIR": str(sandbox), "SCBI_PLUGINS": str(plugins)}
     #  a template of the plug-ins directory edited into the sandbox: fine
-    assert run(sandbox, f"edit-file s/__V__/1.0/ {plugins}/tmpl setup", env=env)[0] == 0
+    assert run(sandbox, f"edit-file s/__V__/1.0/ {plugins.as_posix()}/tmpl setup", env=env)[0] == 0
     assert (sandbox / "setup").read_text() == "1.0\n"
     #  outside, the plug-ins directory in place, a destination outside:
     #  refused, the hook stops
-    for text in (f"edit-file s/o/x/ {tmp_path}/outside", f"edit-file s/V/x/ {plugins}/tmpl",
-                 "edit-file s/a/b/ f ../out", f"edit-file s/o/x/ {tmp_path}/outside copied"):
+    for text in (f"edit-file s/o/x/ {tmp_path.as_posix()}/outside", f"edit-file s/V/x/ {plugins.as_posix()}/tmpl",
+                 "edit-file s/a/b/ f ../out", f"edit-file s/o/x/ {tmp_path.as_posix()}/outside copied"):
         status, out, _ = run(sandbox, text + "\necho never", env=env)
         assert status == 1 and "not in the sandbox" in out and "never" not in out
     assert (tmp_path / "outside").read_text() == "o\n" and (plugins / "tmpl").read_text() == "__V__\n"
@@ -535,17 +537,17 @@ def test_copy_from_the_plugins_directory(tmp_path):
     (tmp_path / "secret").write_text("s")
     env = {"SCBI_BDIR": str(sandbox), "SCBI_PLUGINS": str(plugins)}
     #  a source in the plug-ins directory (a file, a directory): fine
-    assert run(sandbox, f"copy {plugins}/patches/f.h f.h", env=env)[0] == 0
+    assert run(sandbox, f"copy {plugins.as_posix()}/patches/f.h f.h", env=env)[0] == 0
     assert (sandbox / "f.h").read_text() == "p"
-    assert run(sandbox, f"copy {plugins}/patches d", env=env)[0] == 0 and (sandbox / "d" / "f.h").is_file()
+    assert run(sandbox, f"copy {plugins.as_posix()}/patches d", env=env)[0] == 0 and (sandbox / "d" / "f.h").is_file()
     #  the plug-ins directory is read only: not a destination
-    status, out, _ = run(sandbox, f"copy f.h {plugins}/g.h", env=env)
+    status, out, _ = run(sandbox, f"copy f.h {plugins.as_posix()}/g.h", env=env)
     assert status == 1 and "not in the sandbox" in out and not (plugins / "g.h").exists()
     #  a link of the plug-ins directory to a file outside: error
-    status, out, _ = run(sandbox, f"copy {plugins}/lnk s", env=env)
+    status, out, _ = run(sandbox, f"copy {plugins.as_posix()}/lnk s", env=env)
     assert status == 1 and "or the plug-ins directory" in out and not (sandbox / "s").exists()
     #  without SCBI_PLUGINS: only the sandbox
-    status, out, _ = run(sandbox, f"copy {plugins}/patches/f.h h.h", env={"SCBI_BDIR": str(sandbox)})
+    status, out, _ = run(sandbox, f"copy {plugins.as_posix()}/patches/f.h h.h", env={"SCBI_BDIR": str(sandbox)})
     assert status == 1 and "not in the sandbox" in out and not (sandbox / "h.h").exists()
 
 
@@ -653,7 +655,8 @@ def test_delete_only_in_the_sandbox(tmp_path):
     #  outside the sandbox: refused, nothing deleted
     #  link/../keep: m/keep on Windows (.. removed before the link is read)
     for path in ((outside / "keep").as_posix(), "../../outside/keep", "link/f",
-                 *(["link/../keep"] if sys.platform != "win32" else []), "..", str(sandbox), f"{sandbox}/m/..", "/"):
+                 *(["link/../keep"] if sys.platform != "win32" else []), "..", sandbox.as_posix(),
+                 f"{sandbox.as_posix()}/m/..", "/"):
         status, out = go(f"delete-tree install {path}")
         assert status == 1 and "is not in the sandbox" in out and "nothing deleted" in out, path
         assert (outside / "keep" / "f").exists() and (sandbox / "m" / "install").exists(), path
@@ -727,7 +730,7 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     assert go("link-dir t l\nlink-dir ../t d/l\nlink-dir $PREFIX pl") == (0, "")
     assert _readlink(sandbox / "m" / "l") == "t" and (sandbox / "m" / "l" / "f").is_file()
     assert _readlink(sandbox / "m" / "d" / "l") == "../t" and (sandbox / "m" / "d" / "l" / "sub").is_dir()
-    assert _readlink(sandbox / "m" / "pl") == str(prefix)
+    assert _readlink(sandbox / "m" / "pl") == prefix.as_posix()
     assert go("link-dir t/sub l") == (0, "") and _readlink(sandbox / "m" / "l") == "t/sub"
     assert go("link-dir ../bdir/m/t $PREFIX/src") == (0, "") and (prefix / "src" / "f").is_file()
     #  the target or the link outside the sandbox (also through a link,
@@ -752,11 +755,12 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     #  link-dir TARGET... DIR (ln -s /some/dir/* .): a link in DIR named as
     #  each target, a file or a directory, relative to DIR as written
     (sandbox / "m" / "into").mkdir()
-    assert go(f"link-dir {sandbox}/m/t/* into/") == (0, "")
-    assert _readlink(sandbox / "m" / "into" / "f") == f"{sandbox}/m/t/f" and (sandbox / "m" / "into" / "sub").is_dir()
+    assert go(f"link-dir {sandbox.as_posix()}/m/t/* into/") == (0, "")
+    assert _readlink(sandbox / "m" / "into" / "f") == f"{sandbox.as_posix()}/m/t/f"
+    assert (sandbox / "m" / "into" / "sub").is_dir()
     assert (
-        go(f"link-dir {sandbox}/m/t/sub {prefix}/") == (0, "")
-        and _readlink(prefix / "sub") == f"{sandbox}/m/t/sub"
+        go(f"link-dir {sandbox.as_posix()}/m/t/sub {prefix.as_posix()}/") == (0, "")
+        and _readlink(prefix / "sub") == f"{sandbox.as_posix()}/m/t/sub"
     )
     assert go("link-dir ../t/sub into/") == (0, "") and _readlink(sandbox / "m" / "into" / "sub") == "../t/sub"
     #  a file or directory in the way, a missing target: that one not
