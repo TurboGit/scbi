@@ -78,9 +78,10 @@ def t(request, tmp_path) -> Iterator[Driver]:
 
 
 #  The drivers checking the OS packages of the host (dpkg-query of Debian,
-#  the version of the gcc package for the auto variants)
+#  the version of the gcc package for the auto variants) or a plan for it
+#  (@on deb)
 HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074", "test078", "test079",
-                           "test090", "test096", "test108", "test121", "test150", "test205"))
+                           "test090", "test096", "test108", "test121", "test147", "test150", "test205"))
 #  The drivers of the parallel builds (no fcntl nor mkfifo on Windows: the
 #  build is sequential there)
 PARALLEL_BUILDS = frozenset(("test208", "test214", "test217", "test236"))
@@ -97,7 +98,7 @@ LINUX_TOOLS = frozenset(("test207", "test209", "test211", "test215", "test229"))
 MSYS2_SVN = frozenset(("test107",))
 #  Skipped on Windows, with the reason
 WINDOWS_SKIPS = (
-    (HOST_PACKAGES, "OS packages of a Debian host"),
+    (HOST_PACKAGES, "OS packages of a Debian host (@on deb)"),
     (PARALLEL_BUILDS, "parallel builds (sequential on Windows)"),
     (LINUX_PATHS, "Linux paths outside the sandbox (/etc, /tmp)"),
     (REPLAY_SCRIPTS, "replay scripts run by bash"),

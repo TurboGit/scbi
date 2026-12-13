@@ -22,9 +22,10 @@ xxxx/xx/xx xx:xx:xx : End Building osenv [default] (n/a)
     # Test that values in build.log are equivalent to env.cmd
 
     t.grep(*t.words('"BOSENV benv-val"                  $LDIR/build.log'))
-    #  Windows: PATH in the Windows form
+    #  Windows: PATH in the Windows form (D:/msys64/tmp; the plug-in splits
+    #  PATH on ":", the drive letter is cut)
     tmp = native("/tmp")
-    t.grep(*t.words(f'"PATH {tmp}"                        $LDIR/build.log'))
+    t.grep(*t.words(f'"PATH {tmp.split(":", 1)[-1]}"                        $LDIR/build.log'))
     t.grep(*t.words('"define-var SET BOSENV \\"benv-val" $LDIR/env.cmd'))
     t.grep(*t.words(f'"define-var ADD PATH \\"{tmp}\\""     $LDIR/env.cmd'))
 

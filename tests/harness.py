@@ -300,6 +300,9 @@ class Driver:
         if WINDOWS and name == "PATH" and ";" not in self.env[name]:
             #  as MSYS2 gives PATH to a Windows program (the driver)
             self.env[name] = _cygpath("-m -p", [self.env[name]])[0]
+        elif WINDOWS and self.env[name].startswith("/") and ":" not in self.env[name]:
+            #  an MSYS2 path ($PWD/x expanded by bash) for the driver
+            self.env[name] = _cygpath("-m", [self.env[name]])[0]
 
     def binary_store_on(self, on: bool = True) -> None:
         """The binary stores used by the runs (as --binary-store: the ini
@@ -337,7 +340,11 @@ class Driver:
             self.env.pop(n, None)
 
     def cd(self, path: str) -> None:
-        self.cwd = _posix(os.path.normpath(os.path.join(self.cwd, self.value(path))))
+        path = self.value(path)
+        if WINDOWS and path.startswith("/"):
+            #  an MSYS2 path (/tmp)
+            path = _cygpath("-m", [path])[0]
+        self.cwd = _posix(os.path.normpath(os.path.join(self.cwd, path)))
 
     def sh(self, code: str) -> int:
         """Run Bash code (setup commands) as in the shell of the former
@@ -426,6 +433,10 @@ class Driver:
                 os.chdir(saved_cwd)
             out.seek(0)
             text = out.read().decode(errors="surrogateescape")
+            if WINDOWS:
+                #  the \r\n of the Windows programs (scbi shell --run), as
+                #  the MSYS2 terminal shows them
+                text = text.replace("\r\n", "\n")
         return status or 0, text
 
     def runs(self, cmd: str) -> bool:
