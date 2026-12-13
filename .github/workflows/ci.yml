@@ -10,8 +10,7 @@
 #   tests-windows    the same on Windows, MSYS2 providing bash and the
 #                    tools: with the Python of MSYS2 UCRT64 (flavor
 #                    ucrt64) and with the Windows Python of python.org
-#                    (flavor native) - warns, does not fail
-#                    (continue-on-error) until it passes
+#                    (flavor native) - must pass
 #   lint             ruff check - warns, does not fail
 #   static-analysis  ty check - warns, does not fail
 #
@@ -96,8 +95,6 @@ jobs:
   tests-windows:
     name: tests-windows (${{ matrix.flavor }})
     runs-on: windows-latest
-    #  not yet required: remove when both flavors pass
-    continue-on-error: true
 
     strategy:
       fail-fast: false
