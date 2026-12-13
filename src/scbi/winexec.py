@@ -121,6 +121,28 @@ def msys_path(path: str) -> str:
     return out or path
 
 
+def windows_path_list(value: str) -> str:
+    """A list of paths written for Linux (``.:D:/x/lib:/usr/lib``, :
+    separated) in the Windows form (``.;D:/x/lib;D:/msys64/usr/lib``, ;
+    separated, the MSYS2 paths given to cygpath), as MSYS2 converts the
+    lists given to a Windows program: a value already with ; or without :
+    separator is unchanged (but a single MSYS2 path)."""
+    if ";" in value:
+        return value
+    parts = value.split(":")
+    items: list[str] = []
+    i = 0
+    while i < len(parts):
+        part = parts[i]
+        #  a drive letter: D:/x, D:\x
+        if len(part) == 1 and part.isalpha() and i + 1 < len(parts) and parts[i + 1][:1] in ("/", "\\"):
+            part = f"{part}:{parts[i + 1]}"
+            i += 1
+        items.append(native_path(part) if part.startswith("/") else part)
+        i += 1
+    return ";".join(items)
+
+
 def posix_sep(path: str) -> str:
     """``path`` with ``/`` separators (a relative path recorded in a file
     list, a manifest...: the same on Windows as on Linux)."""

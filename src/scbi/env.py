@@ -23,7 +23,7 @@ from pathlib import Path
 
 from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
-from scbi.winexec import native_path
+from scbi.winexec import native_path, windows_path_list
 
 #  a Windows Python: the names of the environment are not case sensitive
 _WINDOWS = sys.platform == "win32"
@@ -164,6 +164,10 @@ class Environment:
             #  a Windows Python: PATH in the Windows form (the MSYS2 path
             #  /ucrt64/bin given to cygpath)
             value = native_path(value)
+        elif windows and var.endswith("PATH") and sys.platform == "win32" and ACTIONS.get(action) == "SET":
+            #  a list of paths set for Linux (set-var LIBRARY_PATH .:$PWD/lib:
+            #  $LIBRARY_PATH): ; separated for the Windows programs (gcc)
+            value = windows_path_list(value)
 
         #  If adding to PATH, do so only if VALUE exists
         if var == "PATH" and not os.path.isdir(value):

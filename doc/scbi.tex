@@ -4274,7 +4274,7 @@ This section describes the structure of the sandbox. It is generally not needed 
 }
 
 \begin{quote}
-	On Windows a symbolic link needs a privilege (or the developer mode): without it, the links made by the driver (\file{build}, the directories of \ddash{}flat, the sources, the links of a zip archive) are directory junctions, else copies (a file is copied). Removing a link or a junction never removes its target. With a Windows Python, a script run by a command hook (\code{./configure}, \code{./autogen.sh}...) is given to the interpreter of its \code{\#!} line (\code{sh} without one), found in \code{PATH}; \code{PATH} is kept in the Windows form.
+	On Windows a symbolic link needs a privilege (or the developer mode): without it, the links made by the driver (\file{build}, the directories of \ddash{}flat, the sources, the links of a zip archive) are directory junctions, else copies (a file is copied). Removing a link or a junction never removes its target. With a Windows Python, a script run by a command hook (\code{./configure}, \code{./autogen.sh}...) is given to the interpreter of its \code{\#!} line (\code{sh} without one), found in \code{PATH}; \code{PATH} is kept in the Windows form, and a list of paths set for Linux in a variable whose name ends with \code{PATH} (\code{set-var LIBRARY\_PATH .:\$PWD/lib:\$LIBRARY\_PATH}) is converted to the Windows form (\code{;} separated, the drive letters kept), as MSYS2 converts it for a Windows program.
 \end{quote}
 
 \section{Complete example}
