@@ -1,3 +1,6 @@
+from harness import native
+
+
 def test(t):
     # Check for OS specific function in env scripts
 
@@ -19,9 +22,11 @@ xxxx/xx/xx xx:xx:xx : End Building osenv [default] (n/a)
     # Test that values in build.log are equivalent to env.cmd
 
     t.grep(*t.words('"BOSENV benv-val"                  $LDIR/build.log'))
-    t.grep(*t.words('"PATH /tmp"                        $LDIR/build.log'))
+    #  Windows: PATH in the Windows form
+    tmp = native("/tmp")
+    t.grep(*t.words(f'"PATH {tmp}"                        $LDIR/build.log'))
     t.grep(*t.words('"define-var SET BOSENV \\"benv-val" $LDIR/env.cmd'))
-    t.grep(*t.words('"define-var ADD PATH \\"/tmp\\""     $LDIR/env.cmd'))
+    t.grep(*t.words(f'"define-var ADD PATH \\"{tmp}\\""     $LDIR/env.cmd'))
 
     #  the Windows OS module (testsuite knob), with a fake cygpath
     t.set('SCBI_OS_MODULE', 'windows')

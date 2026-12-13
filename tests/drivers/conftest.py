@@ -77,39 +77,22 @@ def t(request, tmp_path) -> Iterator[Driver]:
         raise pytest.fail.Exception(message, pytrace=False)
 
 
-#  The drivers building the C sources of the test repositories with the
-#  Linux conventions of the test plug-ins (lib*.so, LIBRARY_PATH and
-#  LD_LIBRARY_PATH lists separated by :, -l of a .so): skipped on Windows
-#  (MinGW gcc links neither a .so nor these lists)
-LINUX_C_BUILDS = frozenset((
-    "test004", "test005", "test006", "test007", "test008", "test009", "test010", "test012", "test014",
-    "test015", "test024", "test033", "test035", "test036", "test043", "test044", "test045", "test046",
-    "test052", "test066", "test076", "test083", "test086", "test089", "test091", "test098", "test100",
-    "test109", "test113", "test117", "test118", "test119", "test120", "test122", "test125", "test129",
-    "test134", "test135", "test136", "test138", "test140", "test143", "test144", "test146", "test147",
-    "test148", "test152", "test153", "test154", "test155", "test156", "test157", "test158", "test159",
-    "test160", "test165", "test166", "test178", "test181", "test182", "test184", "test186", "test206",
-    "test207", "test209", "test210", "test214", "test216", "test217", "test225", "test227",
-))
-
-
-#  The drivers checking the define-var of Linux (: lists, the PATH given):
-#  on Windows the lists are ; separated and PATH in the Windows form
-LINUX_DEFINE_VAR = frozenset(("test017", "test037", "test073", "test093", "test114", "test202", "test203"))
 #  The drivers checking the OS packages of the host (dpkg-query of Debian,
 #  the version of the gcc package for the auto variants)
 HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074", "test078", "test079",
                            "test090", "test096", "test108", "test121", "test150", "test205"))
 #  The drivers of the parallel builds (no fcntl nor mkfifo on Windows: the
 #  build is sequential there)
-PARALLEL_BUILDS = frozenset(("test208", "test236"))
+PARALLEL_BUILDS = frozenset(("test208", "test214", "test217", "test236"))
 #  The drivers using Linux paths outside the sandbox (/etc, /tmp)
 LINUX_PATHS = frozenset(("test204", "test221", "test223", "test224"))
 #  The replay scripts run by bash (realpath -m of GNU, Linux paths)
 REPLAY_SCRIPTS = frozenset(("test179",))
-#  Linux tools: the ELF links relocated (test211), an ssh:// URL made of a
-#  local path (test215), the bwrap isolation of --check-deps (test229)
-LINUX_TOOLS = frozenset(("test211", "test215", "test229"))
+#  Linux tools: the CPU time of the steps (resource, test207), strace of
+#  --check-deps:trace (test209), the ELF links relocated (test211), an
+#  ssh:// URL made of a local path (test215), the bwrap isolation of
+#  --check-deps (test229)
+LINUX_TOOLS = frozenset(("test207", "test209", "test211", "test215", "test229"))
 #  svn of MSYS2 (Cygwin paths) switching branches through the vcs link
 MSYS2_SVN = frozenset(("test107",))
 #  Skipped on Windows, with the reason
@@ -118,7 +101,7 @@ WINDOWS_SKIPS = (
     (PARALLEL_BUILDS, "parallel builds (sequential on Windows)"),
     (LINUX_PATHS, "Linux paths outside the sandbox (/etc, /tmp)"),
     (REPLAY_SCRIPTS, "replay scripts run by bash"),
-    (LINUX_TOOLS, "Linux tools (ELF, ssh URL of a local path, bwrap)"),
+    (LINUX_TOOLS, "Linux tools (resource, strace, ELF, ssh URL of a local path, bwrap)"),
     (MSYS2_SVN, "svn of MSYS2 switching branches through the vcs link"),
 )
 

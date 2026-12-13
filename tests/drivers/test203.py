@@ -1,3 +1,9 @@
+from harness import WINDOWS
+
+#  the first item of PATH (Windows: ; separated)
+FIRST = ";*}" if WINDOWS else ":*}"
+
+
 def test(t):
     # host@<module>: a dependency built for the host, whatever the target.
     # In a cross build it is built by a run of the driver for the host
@@ -27,7 +33,7 @@ build: |-
   echo "htool for $(output cat $D/bin/htool-target)" > $SCBI_BDIR/hlib-$TARGET.txt
   echo "PATH ${PATH%%:*}" >> $SCBI_BDIR/hlib-$TARGET.txt
 EOF
-""")
+""".replace(":*}", FIRST))
 
     # =================== native: host@htool is htool
     t.runs('./scbi --deps -W hlib')
@@ -183,7 +189,7 @@ build-depends:
 
 build: echo "PATH ${PATH%%:*}" > $SCBI_BDIR/hlib2-$TARGET.txt
 EOF2
-""")
+""".replace(":*}", FIRST))
     t.runs('./scbi --deps -W --target=x86_64-w64-mingw32 hlib2')
     t.runs('cat .root/builds/hlib2-x86_64-w64-mingw32.txt')
     t.clean_diff("""\

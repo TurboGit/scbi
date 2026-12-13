@@ -1,3 +1,9 @@
+from harness import WINDOWS
+
+#  Windows: the lists of define-var are ; separated
+SEP = ";" if WINDOWS else ":"
+
+
 def test(t):
     # check meta-module env
 
@@ -19,4 +25,4 @@ xxxx/xx/xx xx:xx:xx : End Building metaenv [default] (n/a)
     t.grep(*t.words('"NAME1 m1"       $LDIR/config.log'))
     t.grep(*t.words('"NAME2 m2"       $LDIR/config.log'))
     t.grep(*t.words('"NAME3 m3"       $LDIR/config.log'))
-    t.grep(*t.words('"LIST  m3:m2:m1" $LDIR/config.log'))
+    t.grep(*t.words(f'"LIST  m3{SEP}m2{SEP}m1" $LDIR/config.log'))

@@ -57,6 +57,18 @@ _WINDOWS_ENV = ("SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "PATHEXT", 
                 "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "MSYSTEM", "MINGW_PREFIX", "MSYS2_PATH_TYPE")
 
 
+#  bash of the PATH of the harness (a test may change its PATH; on Windows
+#  bash.exe of System32 is the WSL launcher)
+_BASH = (shutil.which("bash") or "bash") if WINDOWS else "bash"
+
+
+def native(path: str) -> str:
+    """The Windows form of an MSYS2 path (D:/msys64/usr/bin for
+    /usr/bin) on Windows, the path elsewhere: the expected outputs of
+    Windows."""
+    return _cygpath("-m", [path])[0] if WINDOWS else path
+
+
 def _posix(path) -> str:
     """A path given to the drivers: C:/x/y on Windows."""
     return Path(path).as_posix() if WINDOWS else str(path)
@@ -76,6 +88,20 @@ def _cygpath(option: str, values: list[str]) -> list[str]:
 def _msys_path(path: str) -> str:
     """The MSYS2 form of a Windows path (/tmp/x, /c/x)."""
     return _cygpath("-u", [path])[0]
+
+
+def _windows_args(args: list[str]) -> list[str]:
+    """The arguments given by bash to a Windows program, as MSYS2 converts
+    them: an MSYS2 path (/x, --opt=/x, $PWD expanded) in the Windows form."""
+    out = list(args)
+    todo = []
+    for i, a in enumerate(args):
+        m = re.match(r"^(-[-\w:]*=)?(/[^/].*)$", a)
+        if m:
+            todo.append((i, m.group(1) or "", m.group(2)))
+    for (i, opt, _), win in zip(todo, _cygpath("-m", [p for _, _, p in todo])):
+        out[i] = opt + win
+    return out
 
 
 def _windows_env(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
@@ -245,7 +271,7 @@ class Driver:
     # ---------------------------------------------------------- shell
 
     def _bash(self, code: str, capture: bool = True, **kw) -> subprocess.CompletedProcess:
-        return subprocess.run(["bash", "-c", code], cwd=self.cwd, env=self.env, capture_output=capture, **kw)
+        return subprocess.run([_BASH, "-c", code], cwd=self.cwd, env=self.env, capture_output=capture, **kw)
 
     def value(self, word: str) -> str:
         """A Bash word expanded (variables, $(...), quotes...)."""
@@ -271,6 +297,9 @@ class Driver:
     def set(self, name: str, word: str = "", export: bool = True) -> None:
         """``NAME=word`` (all variables are given to the commands)."""
         self.env[name] = self.value(word)
+        if WINDOWS and name == "PATH" and ";" not in self.env[name]:
+            #  as MSYS2 gives PATH to a Windows program (the driver)
+            self.env[name] = _cygpath("-m -p", [self.env[name]])[0]
 
     def binary_store_on(self, on: bool = True) -> None:
         """The binary stores used by the runs (as --binary-store: the ini
@@ -325,7 +354,7 @@ class Driver:
                   "printenv -0\nexit $__status\n")
         try:
             env = dict(self.env, TEST_OUTPUT=path)
-            proc = subprocess.run(["bash", "-c", script], cwd=self.cwd, env=env, stdin=subprocess.DEVNULL,
+            proc = subprocess.run([_BASH, "-c", script], cwd=self.cwd, env=env, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             self.output = Path(path).read_text(encoding="utf-8", errors="surrogateescape")
         finally:
@@ -347,7 +376,8 @@ class Driver:
     def _run(self, cmd: str) -> tuple[int, str]:
         first = cmd.split(None, 1)[0] if cmd.split() else ""
         if first in ("./scbi", "scbi") and not self.subprocess and not _SHELL_OPS.search(cmd):
-            return self._scbi(first, self.words(cmd)[1:])
+            args = self.words(cmd)[1:]
+            return self._scbi(first, _windows_args(args) if WINDOWS else args)
         proc = self._bash(cmd, capture=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           stdin=subprocess.DEVNULL)
         out = proc.stdout.decode(errors="surrogateescape")
@@ -453,7 +483,7 @@ class Driver:
             argv = [*args, f.name]
             env = dict(self.env, **{f"_SCBI_GREP_{i}": a for i, a in enumerate(argv)})
             script = "set --" + "".join(f' "$_SCBI_GREP_{i}"' for i in range(len(argv))) + '\ngrep -q "$@"\n'
-            return subprocess.run(["bash", "-c", script], cwd=self.cwd, env=env).returncode
+            return subprocess.run([_BASH, "-c", script], cwd=self.cwd, env=env).returncode
         finally:
             os.unlink(f.name)
 

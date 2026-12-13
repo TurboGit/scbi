@@ -1,3 +1,10 @@
+from harness import native
+
+#  Windows: the lists ; separated, the MSYS2 paths of PATH in the Windows
+#  form (/bin is /usr/bin for MSYS2)
+WPATH = ";".join(native(p) for p in ("/var", "/tmp", "/bin", "/usr/bin"))
+
+
 def test(t):
     t.runs('./scbi test37')
 
@@ -30,6 +37,12 @@ in config (overriding)
 # ABC_ROOT /perfect/here
 # PATH     /var:/tmp:/bin:/usr/bin
 # CONF17   two:one
+""", windows=f"""\
+in config (overriding)
+# ROOT_DIR /this/is/it
+# ABC_ROOT /perfect/here
+# PATH     {WPATH}
+# CONF17   two;one
 """)
 
     t.runs('cat .root/builds/.logs/*test37*build.log')
@@ -40,6 +53,12 @@ ROOT_DIR /this/is/it
 ABC_ROOT /perfect/here
 PATH     /var:/tmp:/bin:/usr/bin
 CONF17   two:one
+""", windows=f"""\
+in build
+ROOT_DIR /this/is/it
+ABC_ROOT /perfect/here
+PATH     {WPATH}
+CONF17   two;one
 """)
 
     t.runs('cat .root/builds/.logs/*test37*install.log')
@@ -72,6 +91,16 @@ ADD CONF17 one
 ADD CONF17 two
 ADD PATH /usr/bin
 ADD PATH /var
+""", windows=f"""\
+ADD ROOT_DIR /this/is/it
+ADD ROOT_DIR /this/is/it
+ADD ROOT_DIR /this/is/it
+ADD PATH {native("/tmp")}
+ADD ABC_ROOT /perfect/here
+ADD CONF17 one
+ADD CONF17 two
+ADD PATH {native("/usr/bin")}
+ADD PATH {native("/var")}
 """)
 
     # check out of tree build

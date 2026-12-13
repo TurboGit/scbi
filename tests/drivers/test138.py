@@ -18,7 +18,7 @@ xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (v1.2)
 """)
 
-    t.sh('TARGET=$(gcc -dumpmachine)')
+    t.sh('TARGET=${SCBI_TEST_HOST:-$(gcc -dumpmachine)}')
 
     t.ok('-f .root/builds/lib1/$TARGET-default/lib1-bin.tar.bz2')
 
