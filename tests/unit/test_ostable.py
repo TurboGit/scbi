@@ -1,5 +1,6 @@
 """The OS packages table (scbi/ostable.py)."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -131,7 +132,8 @@ def test_load_skips_invalid_layers(tmp_path):
     broken = tmp_path / "broken.yaml"
     broken.write_text("packages: [\n")
     table, issues = ostable.load([good, bad, broken])
-    assert [Path(i.where.split(":")[0]).name for i in issues] == ["bad.yaml", "broken.yaml"]
+    #  "file:line" (a Windows path has a drive letter: D:\...)
+    assert [Path(re.sub(r":\d+$", "", i.where)).name for i in issues] == ["bad.yaml", "broken.yaml"]
     assert table.value("os@-boost-dev", "deb") == "libboost-all-dev"
 
 
