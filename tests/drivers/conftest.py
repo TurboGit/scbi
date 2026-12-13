@@ -87,9 +87,9 @@ LINUX_C_BUILDS = frozenset((
     "test052", "test066", "test076", "test083", "test086", "test089", "test091", "test098", "test100",
     "test109", "test113", "test117", "test118", "test119", "test120", "test122", "test125", "test129",
     "test134", "test135", "test136", "test138", "test140", "test143", "test144", "test146", "test147",
-    "test148", "test153", "test154", "test155", "test156", "test157", "test158", "test159", "test160",
-    "test165", "test166", "test178", "test181", "test182", "test184", "test186", "test206", "test207",
-    "test209", "test210", "test214", "test216", "test217", "test225", "test227",
+    "test148", "test152", "test153", "test154", "test155", "test156", "test157", "test158", "test159",
+    "test160", "test165", "test166", "test178", "test181", "test182", "test184", "test186", "test206",
+    "test207", "test209", "test210", "test214", "test216", "test217", "test225", "test227",
 ))
 
 
@@ -105,6 +105,11 @@ HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074"
 PARALLEL_BUILDS = frozenset(("test208", "test236"))
 #  The drivers using Linux paths outside the sandbox (/etc, /tmp)
 LINUX_PATHS = frozenset(("test204", "test221", "test223", "test224"))
+#  The replay scripts run by bash (realpath -m of GNU, Linux paths)
+REPLAY_SCRIPTS = frozenset(("test179",))
+#  Linux tools: the ELF links relocated (test211), an ssh:// URL made of a
+#  local path (test215), the bwrap isolation of --check-deps (test229)
+LINUX_TOOLS = frozenset(("test211", "test215", "test229"))
 #  Skipped on Windows, with the reason
 WINDOWS_SKIPS = (
     (LINUX_C_BUILDS, "Linux C build of the test plug-ins (.so, : lists)"),
@@ -112,6 +117,8 @@ WINDOWS_SKIPS = (
     (HOST_PACKAGES, "OS packages of a Debian host"),
     (PARALLEL_BUILDS, "parallel builds (sequential on Windows)"),
     (LINUX_PATHS, "Linux paths outside the sandbox (/etc, /tmp)"),
+    (REPLAY_SCRIPTS, "replay scripts run by bash"),
+    (LINUX_TOOLS, "Linux tools (ELF, ssh URL of a local path, bwrap)"),
 )
 
 

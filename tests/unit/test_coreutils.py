@@ -187,3 +187,25 @@ def test_ln_s_rm_ln_s(tmp_path):
     assert not os.path.lexists(os.path.join(m, "vcs")) and (tmp_path / ".vcs" / "repo" / "f").is_file()
     assert coreutils.ln_s("../.vcs/repo", "vcs", m) == (0, "")
     assert sorted(os.listdir(tmp_path / ".vcs" / "repo")) == ["f"]
+
+
+def test_rmtree_writable(tmp_path):
+    """Windows: rmtree removes the read-only files (made writable first),
+    an error left is raised unless ignore_errors."""
+    from scbi import winexec
+
+    f = tmp_path / "ro"
+    f.write_text("x")
+    f.chmod(0o444)
+    calls = []
+
+    def fake(path, ignore_errors=False, onerror=None, **kw):
+        handler = kw.get("onexc") or (lambda fn, p, e: onerror(fn, p, (type(e), e, None)))
+        handler(lambda p: (calls.append(os.stat(p).st_mode & 0o200), os.unlink(p)), str(f), PermissionError())
+        handler(os.unlink, str(tmp_path / "missing"), PermissionError())
+
+    rmtree = winexec._rmtree_writable(fake)
+    with pytest.raises(OSError):
+        rmtree(str(tmp_path))
+    assert calls == [0o200] and not f.exists()
+    rmtree(str(tmp_path), ignore_errors=True)

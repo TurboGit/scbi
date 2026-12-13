@@ -71,7 +71,10 @@ def test_as_gnu_sed(script, final_nl):
     got = sedscript.run(sedscript.parse(script), text)
     if shutil.which("sed") is None:
         raise pytest.skip.Exception("no sed")
-    assert got == _gnu(script, text), shutil.which("sed", path=_PATH)
+    if sys.platform == "win32":
+        #  sed of MSYS2 uses the regex of Cygwin ({1} is an interval)
+        pytest.skip("Windows: compared with GNU sed and the regex of glibc")
+    assert got == _gnu(script, text)
 
 
 def test_examples():

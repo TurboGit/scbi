@@ -155,56 +155,6 @@ jobs:
           command -v bash sh gcc cygpath
           "$py" -c "import sys, platform, yaml; print(sys.executable, sys.platform, platform.uname())"
 
-      #  TEMPORARY: the vcs link of the module between the builds (test025)
-      - name: Diagnose the vcs link
-        continue-on-error: true
-        run: |
-          "$PY" - <<'PYEOF'
-          import os, sys, tempfile, pathlib
-          sys.path[:0] = ["tests", "src"]
-          import scbi  # noqa: F401
-          from scbi import build, coreutils
-          from scbi.hooks import sandbox
-          from harness import Driver, make_root
-
-          def state(p):
-              if not os.path.lexists(p):
-                  return "missing"
-              return (f"islink={os.path.islink(p)} junction={getattr(os.path, 'isjunction', lambda x: None)(p)} "
-                      f"isdir={os.path.isdir(p)} is_link={sandbox.is_link(p)} "
-                      f"target={os.readlink(p) if sandbox.is_link(p) else '-'}")
-
-          rm, ln = build._rm, coreutils.ln_s
-          def _rm(p):
-              print("  _rm", os.getcwd(), p, "before:", state(p))
-              try:
-                  rm(p)
-              except Exception as e:
-                  print("  _rm raised", repr(e)); raise
-              print("  _rm after:", state(p))
-          def ln_s(target, name, cwd=None):
-              r = ln(target, name, cwd)
-              print("  ln_s", target, name, cwd, "->", r, state(os.path.join(cwd or "", name)))
-              return r
-          build._rm, coreutils.ln_s = _rm, ln_s
-          root = pathlib.Path(tempfile.mkdtemp()) / "tests"
-          root.mkdir()
-          make_root(root)
-          t = Driver(root, "diag")
-          for cmd in ("./scbi oot2", "./scbi -f oot2", "./scbi -f --safe oot2"):
-              t.runs(cmd)
-              print("==", cmd, t.status)
-              print("\n".join(ln for ln in t.output.splitlines() if "ln:" in ln))
-              m = root / ".root" / "builds" / "oot2"
-              for n in ("vcs", "src"):
-                  print(" ", n, state(str(m / n)))
-          #  cannot switch to the default branch (test031): the report log
-          t.runs("./scbi --tests checkenv")
-          print("== checkenv", t.status)
-          for f in (root / ".root" / "builds" / ".logs").glob("*checkenv-report.log"):
-              print(f.read_text(errors="replace")[-3000:])
-          PYEOF
-
       - name: Run the unit tests
         run: |
           "$PY" -m pytest -q -p no:cacheprovider -n auto \
