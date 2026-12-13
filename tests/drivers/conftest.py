@@ -94,16 +94,13 @@ REPLAY_SCRIPTS = frozenset(("test179",))
 #  ssh:// URL made of a local path (test215), the bwrap isolation of
 #  --check-deps (test229)
 LINUX_TOOLS = frozenset(("test207", "test209", "test211", "test215", "test229"))
-#  svn of MSYS2 (Cygwin paths) switching branches through the vcs link
-MSYS2_SVN = frozenset(("test107",))
 #  Skipped on Windows, with the reason
 WINDOWS_SKIPS = (
     (HOST_PACKAGES, "OS packages of a Debian host (@on deb)"),
-    (PARALLEL_BUILDS, "parallel builds (sequential on Windows)"),
+    (PARALLEL_BUILDS, "parallel builds: not supported on Windows for now"),
     (LINUX_PATHS, "Linux paths outside the sandbox (/etc, /tmp)"),
-    (REPLAY_SCRIPTS, "replay scripts run by bash"),
+    (REPLAY_SCRIPTS, "scbi replay --script: not supported on Windows for now"),
     (LINUX_TOOLS, "Linux tools (resource, strace, ELF, ssh URL of a local path, bwrap)"),
-    (MSYS2_SVN, "svn of MSYS2 switching branches through the vcs link"),
 )
 
 

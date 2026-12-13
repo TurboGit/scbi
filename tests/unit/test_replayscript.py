@@ -46,7 +46,7 @@ def scripted(r: replay.Replay, inline: bool = False) -> tuple[int, str]:
     if sys.platform == "win32":
         #  the helpers of the script (sandbox checks) use realpath -m of
         #  GNU and the Linux paths (MSYS2: /tmp/x for D:/x)
-        pytest.skip("Windows: the replay scripts run by bash are not checked")
+        pytest.skip("Windows: scbi replay --script not supported for now")
     proc = subprocess.run([_BASH, "-c", script(r, inline=inline)], capture_output=True, text=True, cwd="/",
                           env=_BASH_ENV)
     return proc.returncode, proc.stdout
@@ -230,3 +230,17 @@ def test_read_from_the_module_sources(tmp_path, inline):
         results.append(run_it(r))
         assert (checkout / "f").read_text() == "a=1\n"
     assert results[0] == results[1] == (1, "../../src/.git\na=1\na=1\na=2\n")
+
+
+def test_script_refused_on_windows(monkeypatch, capsys):
+    """scbi replay --script: a Bash script, not supported on Windows for
+    now (PowerShell scripts planned)."""
+    import types
+
+    from scbi.tools import replay as replay_tool
+
+    driver = types.SimpleNamespace(get=lambda name: "", argv0="scbi")
+    monkeypatch.setattr(sys, "platform", "win32")
+    for opt in ("--script", "--script:inline"):
+        assert replay_tool.main(driver, [opt, "build.cmd"]) == 1
+        assert "not supported on Windows for now" in capsys.readouterr().err
