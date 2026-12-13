@@ -659,9 +659,9 @@ class Driver:
         pkgs, alias = setup.os_packages(self.get("SCBI_OS_NAME"), self.get, os.getcwd())
         self.sv.arrays["SCBI_PKGS"] = ("A", pkgs)
         self.sv.arrays["SCBI_ALIAS"] = ("A", alias)
-        #  _os_windows
-        if self.get("SCBI_OS_MODULE") == "windows" and self.get("SCBI_OS_NAME") == "mingw":
-            self.set("SCBI_LNK", ".lnk")
+        #  _os_windows: the links of the Bash driver on MSYS were files
+        #  with a .lnk extension (SCBI_LNK); the Python driver makes real
+        #  links (a symbolic link, a junction or a copy): SCBI_LNK is empty
 
         #  the define-var of _os_windows
         env_mod.WINDOWS_DEFINE_VAR = self.get("SCBI_OS_MODULE") == "windows"

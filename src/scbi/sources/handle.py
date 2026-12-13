@@ -39,7 +39,7 @@ def read_content(path: str) -> str:
 
 
 def _write(path: str, text: str, mode: str = "w") -> None:
-    with open(path, mode) as f:
+    with open(path, mode, encoding="utf-8", newline="\n") as f:
         f.write(text)
 
 
