@@ -90,9 +90,10 @@ class Subversion(Vcs):
     def commit_id(self, short: bool, dir: str, env: dict[str, str]) -> str:
         path = f"{dir}/../src"
         if sys.platform == "win32":
-            #  svn of MSYS2 (a POSIX program): the MSYS2 form of the path (.. as
-            #  svn takes it, lexically)
-            path = msys_path(posix_sep(os.path.normpath(path)))
+            #  svn of MSYS2 (a POSIX program): the MSYS2 form of the real
+            #  directory (svn does not follow the Windows links src and vcs
+            #  into the working copy; .. as svn takes it, lexically)
+            path = msys_path(posix_sep(os.path.realpath(os.path.normpath(path))))
         proc = subprocess.run(["svn", "log", "-l", "1", path], env=env,
                               stdin=subprocess.DEVNULL, capture_output=True)
         ids = [line.split(" ", 1)[0] for line in proc.stdout.decode(errors="surrogateescape").split("\n")
