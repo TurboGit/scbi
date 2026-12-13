@@ -91,6 +91,7 @@ def _builtin(argv: list[str], functions) -> bool:
     return argv[0] in COMMANDS or argv[0] in functions
 
 _inside = sandbox.inside
+_real = sandbox.real
 _is_link = sandbox.is_link
 _remove_link = sandbox.remove_link
 
@@ -1053,6 +1054,8 @@ class Runner:
     # --------------------------------------------------------- commands
 
     def _path(self, path: str, state: State) -> str:
+        #  Windows: an MSYS2 path (/tmp) as the MSYS2 tools read it
+        path = sandbox.host_path(path)
         return path if os.path.isabs(path) else os.path.join(state.cwd, path)
 
     def _redirect_path(self, target: str, state: State) -> str:
@@ -1234,9 +1237,9 @@ class Runner:
             name = os.path.basename(p)
             if name in ("", ".", ".."):
                 #  delete dir/.. or dir/.: the directory itself
-                real = os.path.realpath(p)
+                real = _real(p)
             else:
-                real = os.path.join(os.path.realpath(os.path.dirname(p)), name)
+                real = os.path.join(_real(os.path.dirname(p)), name)
             if not _inside(real, roots):
                 error(f"'{a}' ({real}) is not in the sandbox {sandbox}, nothing deleted", refuse=True)
             if not tree and os.path.isdir(real) and not _is_link(real):
@@ -1283,8 +1286,8 @@ class Runner:
             p = self._path(a, state).rstrip(os.sep) or os.sep
             name = os.path.basename(p)
             if name in ("", ".", ".."):
-                return os.path.realpath(p)
-            return os.path.join(os.path.realpath(os.path.dirname(p)), name)
+                return _real(p)
+            return os.path.join(_real(os.path.dirname(p)), name)
 
         dest_arg = args[-1]
         dest = location(dest_arg)
@@ -1462,13 +1465,13 @@ class Runner:
         if not roots:
             error("no sandbox (SCBI_BDIR not set), nothing copied", refuse=True)
         plugins = self.ctx.env.get("SCBI_PLUGINS") if self.ctx.env is not None else ""
-        src_roots = roots + self._sources() + ([os.path.realpath(plugins)] if plugins else [])
+        src_roots = roots + self._sources() + ([_real(plugins)] if plugins else [])
         for a in sources:
-            real = os.path.realpath(self._path(a, state))
+            real = _real(self._path(a, state))
             if not _inside(real, src_roots, itself=True):
                 where = f"the sandbox {roots[0]}" + (f" or the plug-ins directory {src_roots[-1]}" if plugins else "")
                 error(f"'{a}' ({real}) is not in {where}, nothing copied", refuse=True)
-        real = os.path.realpath(dpath)
+        real = _real(dpath)
         if not _inside(real, roots, itself=True):
             error(f"'{dest}' ({real}) is not in the sandbox {roots[0]}, nothing copied", refuse=True)
         into = os.path.isdir(dpath)
@@ -1490,13 +1493,13 @@ class Runner:
             target = os.path.join(dpath, os.path.basename(os.path.normpath(spath))) if into else dpath
             if exe and not into and not target.lower().endswith(exe):
                 target += exe
-            if os.path.realpath(spath) == os.path.realpath(target):
+            if _real(spath) == _real(target):
                 error(f"'{src}' and '{dest}' are the same file")
                 status = 1
                 continue
             try:
                 if os.path.isdir(spath) and not os.path.islink(spath):
-                    if os.path.realpath(target).startswith(os.path.realpath(spath) + os.sep):
+                    if _real(target).startswith(_real(spath) + os.sep):
                         error(f"cannot copy a directory, '{src}', into itself, '{dest}'")
                         status = 1
                         continue
@@ -1545,11 +1548,11 @@ class Runner:
             error("no sandbox (SCBI_BDIR not set), nothing synchronized", refuse=True)
         src_roots = roots + self._sources()
         for a in sources:
-            real = os.path.realpath(self._path(a, state))
+            real = _real(self._path(a, state))
             if not _inside(real, src_roots, itself=True):
                 error(f"'{a}' ({real}) is not in the sandbox {roots[0]}, nothing synchronized", refuse=True)
         dpath = self._path(dest, state)
-        real = os.path.realpath(dpath)
+        real = _real(dpath)
         if not _inside(real, roots, itself=True):
             error(f"'{dest}' ({real}) is not in the sandbox {roots[0]}, nothing synchronized", refuse=True)
         if delete and real in roots:
@@ -1598,13 +1601,13 @@ class Runner:
             error("no sandbox (SCBI_BDIR not set), nothing edited", refuse=True)
         plugins = self.ctx.env.get("SCBI_PLUGINS") if self.ctx.env is not None else ""
         spath = self._path(src, state)
-        src_roots = roots + ((self._sources() + ([os.path.realpath(plugins)] if plugins else [])) if dest else [])
-        real = os.path.realpath(spath)
+        src_roots = roots + ((self._sources() + ([_real(plugins)] if plugins else [])) if dest else [])
+        real = _real(spath)
         if not _inside(real, src_roots):
             error(f"'{src}' ({real}) is not in the sandbox {roots[0]}, nothing edited", refuse=True)
         dpath = self._path(dest[0], state) if dest else spath
         if dest:
-            real = os.path.realpath(dpath)
+            real = _real(dpath)
             if not _inside(real, roots):
                 error(f"'{dest[0]}' ({real}) is not in the sandbox {roots[0]}, nothing edited", refuse=True)
         try:

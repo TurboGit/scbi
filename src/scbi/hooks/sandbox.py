@@ -8,6 +8,25 @@ import sys
 from collections.abc import Callable
 
 from scbi.errors import strerror
+from scbi.winexec import native_path
+
+_WINDOWS = sys.platform == "win32"
+
+
+def host_path(path: str) -> str:
+    """A path of a plug-in as the tools of the system read it: on Windows
+    an absolute POSIX path (/etc/hostname, /tmp) is the one of MSYS2
+    (cygpath), as for the MSYS2 tools the hooks run; elsewhere the path."""
+    if _WINDOWS and path.startswith("/") and not path.startswith("//"):
+        return native_path(path)
+    return path
+
+
+def real(path: str) -> str:
+    """``os.path.realpath`` (on Windows with / separators: the form of the
+    roots, the comparisons and the messages)."""
+    r = os.path.realpath(path)
+    return r.replace("\\", "/") if _WINDOWS else r
 
 
 def sandbox_roots(env) -> list[str]:
@@ -17,10 +36,10 @@ def sandbox_roots(env) -> list[str]:
     bdir = env.get("SCBI_BDIR") if env is not None else ""
     if not bdir:
         return []
-    roots = [os.path.realpath(bdir)]
+    roots = [real(bdir)]
     prefix = env.get("SCBI_PREFIX") or ""
     if prefix:
-        roots.append(os.path.realpath(prefix))
+        roots.append(real(prefix))
     return roots
 
 
@@ -34,13 +53,13 @@ def source_root(env, module: str) -> str:
     if not bdir or not module:
         return ""
     src = os.path.join(bdir, module, "src")
-    return os.path.realpath(src) if os.path.isdir(src) else ""
+    return real(src) if os.path.isdir(src) else ""
 
 
 def inside(real: str, roots: list[str], itself: bool = False) -> bool:
     """``real`` (a real path) is under one of the ``roots`` (or one of
     them, with ``itself``: never for a deletion)."""
-    return any(real.startswith(r + os.sep) or (itself and real == r) for r in roots)
+    return any(real.startswith((r + "/", r + os.sep)) or (itself and real == r) for r in roots)
 
 
 def make_dirs(dirs: list[tuple[str, str]], roots: list[str],
@@ -56,9 +75,9 @@ def make_dirs(dirs: list[tuple[str, str]], roots: list[str],
     if not roots:
         error("no sandbox (SCBI_BDIR not set), nothing created", refuse=True)
     for arg, path in dirs:
-        real = os.path.realpath(path)
-        if not inside(real, roots, itself=True):
-            error(f"'{arg}' ({real}) is not in the sandbox {roots[0]}, nothing created", refuse=True)
+        rpath = real(path)
+        if not inside(rpath, roots, itself=True):
+            error(f"'{arg}' ({rpath}) is not in the sandbox {roots[0]}, nothing created", refuse=True)
     status = 0
     for arg, path in dirs:
         try:
@@ -214,8 +233,9 @@ def link_into(targets: list[str], dest: str, cwd: str, roots: list[str],
     when one link was not made."""
     if not roots:
         error("no sandbox (SCBI_BDIR not set), nothing linked", refuse=True)
-    dpath = dest if os.path.isabs(dest) else os.path.join(cwd, dest)
-    dreal = os.path.realpath(dpath)
+    dpath = host_path(dest)
+    dpath = dpath if os.path.isabs(dpath) else os.path.join(cwd, dpath)
+    dreal = real(dpath)
     if not inside(dreal, roots, itself=True):
         error(f"'{dest}' ({dreal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
     todo = []
@@ -223,7 +243,8 @@ def link_into(targets: list[str], dest: str, cwd: str, roots: list[str],
         name = os.path.basename(target.rstrip("/"))
         if name in ("", ".", ".."):
             error(f"'{target}' does not give a link name, nothing linked", refuse=True)
-        treal = os.path.realpath(target if os.path.isabs(target) else os.path.join(dreal, target))
+        tpath = host_path(target)
+        treal = real(tpath if os.path.isabs(tpath) else os.path.join(dreal, tpath))
         if not inside(treal, roots + (read_roots or []), itself=True):
             error(f"'{target}' ({treal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
         todo.append((target, treal, os.path.join(dreal, name)))
@@ -271,15 +292,17 @@ def link_dir(target: str, link: str, cwd: str, roots: list[str],
     junction or a copy (make_dir_link)."""
     if not roots:
         error("no sandbox (SCBI_BDIR not set), nothing linked", refuse=True)
-    lpath = (link if os.path.isabs(link) else os.path.join(cwd, link)).rstrip(os.sep) or os.sep
+    hlink = host_path(link)
+    lpath = (hlink if os.path.isabs(hlink) else os.path.join(cwd, hlink)).rstrip(os.sep) or os.sep
     name = os.path.basename(lpath)
     if name in ("", ".", ".."):
         error(f"'{link}' is not a link name, nothing linked", refuse=True)
-    lreal = os.path.join(os.path.realpath(os.path.dirname(lpath)), name)
+    lreal = os.path.join(real(os.path.dirname(lpath)), name)
     if not inside(lreal, roots):
         error(f"'{link}' ({lreal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
-    tpath = target if os.path.isabs(target) else os.path.join(os.path.dirname(lreal), target)
-    treal = os.path.realpath(tpath)
+    tpath = host_path(target)
+    tpath = tpath if os.path.isabs(tpath) else os.path.join(os.path.dirname(lreal), tpath)
+    treal = real(tpath)
     if not inside(treal, roots + (read_roots or []), itself=True):
         error(f"'{target}' ({treal}) is not in the sandbox {roots[0]}, nothing linked", refuse=True)
     if not os.path.isdir(treal):

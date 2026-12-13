@@ -181,7 +181,8 @@ def _make_dir(op: EnvOp, args: list[str], ctx: HookContext) -> None:
     def error(message: str, refuse: bool = False) -> None:
         raise EvalError(f"make-dir: {message}")
 
-    dirs = [(a, os.path.join(ctx.cwd, a)) for a in args]
+    #  Windows: an MSYS2 path (/tmp) as the MSYS2 tools read it
+    dirs = [(a, os.path.join(ctx.cwd, sandbox.host_path(a))) for a in args]
     sandbox.make_dirs(dirs, sandbox.sandbox_roots(ctx.env), error)
 
 
