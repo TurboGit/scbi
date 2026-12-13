@@ -155,6 +155,55 @@ jobs:
           command -v bash sh gcc cygpath
           "$py" -c "import sys, platform, yaml; print(sys.executable, sys.platform, platform.uname())"
 
+      #  TEMPORARY: the archive SHA-1 link (test067), --safe (test025)
+      - name: Diagnose archives and safe mode
+        continue-on-error: true
+        run: |
+          "$PY" - <<'PYEOF'
+          import os, sys, tempfile, pathlib
+          sys.path[:0] = ["tests", "src"]
+          import scbi  # noqa: F401
+          from scbi.hooks import sandbox
+          from harness import Driver, make_root
+
+          def state(p):
+              p = str(p)
+              if not os.path.lexists(p):
+                  return "missing"
+              link = sandbox.is_link(p)
+              data = open(p, "rb").read()[:60] if os.path.isfile(p) else b"-"
+              return f"link={link} target={os.readlink(p) if link else '-'} data={data!r}"
+
+          root = pathlib.Path(tempfile.mkdtemp()) / "tests"
+          root.mkdir()
+          make_root(root)
+          t = Driver(root, "diag")
+          t.sh("cp .root/.store/dltar-1-src.tar.bz2 .root/.store/dltar-src.tar.bz2\n"
+               "cp .root/.store/dltar-1-src.tar.bz2.sha1 .root/.store/dltar-src.tar.bz2.sha1")
+          steps = [None, "cp .root/.store/dltar-2-src.tar.bz2 .root/.store/dltar-src.tar.bz2",
+                   "rm -f .root/.archives/dltar-src.tar.bz2",
+                   "cp .root/.store/dltar-2-src.tar.bz2.sha1 .root/.store/dltar-src.tar.bz2.sha1"]
+          for step in steps:
+              if step:
+                  t.sh(step)
+              t.runs("./scbi --tests --update dltar:#0")
+              print("== after", step, t.status)
+              print("\n".join(ln for ln in t.output.splitlines() if "trigger" in ln or "matching" in ln
+                              or "extract" in ln or "Script" in ln or "cp:" in ln))
+              m = root / ".root" / "builds" / "dltar"
+              print("  archive-sha1", state(m / "archive-sha1"))
+              print("  local sha1  ", state(root / ".root" / ".archives" / "dltar-src.tar.bz2.sha1"))
+              print("  store sha1  ", state(root / ".root" / ".store" / "dltar-src.tar.bz2.sha1"))
+          #  --safe: the OOT build directory removed
+          t.runs("./scbi oot2")
+          rep = root / ".root" / "builds" / "oot2"
+          (rep / "build" / "build" / "b-some-file").write_text("x")
+          print("== before safe", state(rep / "build"), state(rep / "build" / "build" / "b-some-file"))
+          t.runs("./scbi -f --safe oot2")
+          print("== after safe", t.status, state(rep / "build" / "build" / "b-some-file"))
+          print("   build dir", os.listdir(rep / "build" / "build") if os.path.isdir(rep / "build" / "build") else "-")
+          PYEOF
+
       - name: Run the unit tests
         run: |
           "$PY" -m pytest -q -p no:cacheprovider -n auto \

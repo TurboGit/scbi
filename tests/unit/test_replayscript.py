@@ -193,7 +193,7 @@ def test_values_written(tmp_path):
     #  a variable of the hook, unquoted: a glob pattern, one word
     assert '_scbi_glob echo --scbi-g "$X"' in lines
     inline = script(r, inline=True)
-    assert inline.startswith(f"( cd {tmp_path} || exit 1; export ") and inline.endswith(" )\n")
+    assert inline.startswith(f"( cd {shlex.quote(str(tmp_path))} || exit 1; export ") and inline.endswith(" )\n")
     assert inline.count("\n") == 1
 
 

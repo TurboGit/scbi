@@ -1,10 +1,11 @@
-from harness import REPO
+from harness import REPO, WINDOWS, _msys_path
 
 
 def test(t):
     # The demos of the Python API (tools/scbi-*.py, scbi.api)
 
-    t.set('TOOLS', (REPO / "tools").as_posix())
+    #  Windows: the path given to python3 of MSYS2 in its form
+    t.set('TOOLS', _msys_path((REPO / "tools").as_posix()) if WINDOWS else str(REPO / "tools"))
     #  the fake OS: os@-mylualib gives two installed packages
     t.set('SCBI_OS_NAME', 'test')
     t.set('SCBI_TEST_PKGS', 'liblua5.2-0=5.2.4 liblua5.2-dev=5.2.5')
