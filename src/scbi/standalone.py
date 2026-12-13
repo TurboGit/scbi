@@ -26,7 +26,7 @@ from scbi.walker import Walker
 #  bin/scbi of the archive: the embedded driver
 WRAPPER = """#!/bin/bash
 D=$(cd "$(dirname "$0")/.." && pwd)
-SCBI_ARGV0="$0" PYTHONPATH=$D/lib${PYTHONPATH:+:$PYTHONPATH} exec python3 -m scbi "$@"
+SCBI_ARGV0="$0" PYTHONPATH=$D/lib${PYTHONPATH:+:$PYTHONPATH} exec "${SCBI_PYTHON:-python3}" -m scbi "$@"
 """
 
 ENV_FILE = '''#  Environment of the standalone package

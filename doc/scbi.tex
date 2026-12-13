@@ -378,7 +378,9 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 	\item[SCBI\_PREFETCH\_JOBS] \index{prefetch}The number of jobs fetching the sources ahead with \ddash{}update:prefetch (\seeref{prefetch}). \\Default is 4; 0 disables the prefetch.
 	\item[SCBI\_HALF\_JOBS] Half the number of parallel jobs, to be used in the plug-ins. \\Default is the number of cores divided by 2. It can be changed with the \ddash{}jobs option.\label{half-njobs}
 
-	\item[SCBI\_TMP] The directory of the standalone archives (\seeref{standalone}). \\Default is \file{/tmp}.
+	\item[SCBI\_TMP] The directory of the standalone archives (\seeref{standalone}). \\Default is \file{/tmp} (on Windows the temporary directory of the system).
+
+	\item[SCBI\_PYTHON] The Python running the driver of a standalone archive (\seeref{standalone}). \\Default is \code{python3} (on Windows, set it when \code{python3} is the Python of MSYS2 and the driver should run with a Windows Python).
 
 	\item[SCBI\_INI\_FILE] An additional ini file (\seeref{inifile}).
 
