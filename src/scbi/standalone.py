@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
+import tempfile
 from pathlib import Path
 
 from scbi.bashcompat import words
@@ -106,7 +108,10 @@ class Standalone:
 
     def create(self, modules: list[str]) -> None:
         """``create-standalone-package``."""
-        tmp = self.get("SCBI_TMP") or "/tmp"
+        #  Windows: the temporary directory of the system (/tmp of a Windows
+        #  Python is not the one of the MSYS2 tools)
+        tmp = self.get("SCBI_TMP") or (tempfile.gettempdir().replace("\\", "/") if sys.platform == "win32"
+                                       else "/tmp")
         name = "sa-" + self.get("SCBI_BDIR").rsplit("/", 1)[-1]
         dest = Path(tmp, name)
         shutil.rmtree(dest, ignore_errors=True)
