@@ -363,7 +363,7 @@ class Driver:
             f.write(self.output)
             path = f.name
         mark = "__SCBI_TEST_STATE__"
-        pwd = '"$(cygpath -m "$PWD")"' if WINDOWS else '"$PWD"'
+        pwd = '"$(/usr/bin/cygpath -m "$PWD")"' if WINDOWS else '"$PWD"'
         script = (f"set -a\n{code}\n__status=$?\nprintf '\\0{mark}\\0%s\\0' {pwd}\n"
                   "printenv -0\nexit $__status\n")
         try:
