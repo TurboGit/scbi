@@ -320,9 +320,6 @@ def main(driver, args: list[str]) -> int:
     if not 1 <= len(names) <= 2 or (len(names) == 2 and not names[1].startswith("os@-")):
         print(f"usage: {driver.argv0} package [--project=<name>] <package> [os@-<name>]", file=sys.stderr)
         return 1
-    if driver.get("SCBI_IS_WINDOWS") == "yes":
-        print("error: scbi package runs on Linux only", file=sys.stderr)
-        return 1
     recorded = os.environ.get("SCBI_TEST_REPOLOGY", "") if driver.testsuite else ""
     try:
         text = draft(driver.ostable, names[0], driver.get("SCBI_OS_NAME"), driver.get("SCBI_OS_VERSION"),
