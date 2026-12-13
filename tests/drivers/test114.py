@@ -29,7 +29,10 @@ xxxx/xx/xx xx:xx:xx : End Building osenv [default] (n/a)
     t.grep(*t.words('"define-var SET BOSENV \\"benv-val" $LDIR/env.cmd'))
     t.grep(*t.words(f'"define-var ADD PATH \\"{tmp}\\""     $LDIR/env.cmd'))
 
-    #  the Windows OS module (testsuite knob), with a fake cygpath
+    #  the Windows OS module (testsuite knob), with a fake cygpath: emulated
+    #  off Windows (on Windows the driver uses the cygpath of MSYS2)
+    if WINDOWS:
+        return
     t.set('SCBI_OS_MODULE', 'windows')
     t.sh("""\
 printf '#!/bin/sh\\necho /path/osenv$2\\n' > cygpath
