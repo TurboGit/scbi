@@ -438,6 +438,13 @@ class Driver:
                 os.environ.clear()
                 os.environ.update(saved_env)
                 os.chdir(saved_cwd)
+                if WINDOWS:
+                    #  the conversions of cygpath cached by the driver: a
+                    #  test may have given a fake cygpath (test114)
+                    from scbi import winexec
+
+                    winexec.native_path.cache_clear()
+                    winexec.msys_path.cache_clear()
             out.seek(0)
             text = out.read().decode(errors="surrogateescape")
             if WINDOWS:
