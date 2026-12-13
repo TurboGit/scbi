@@ -661,7 +661,9 @@ class Driver:
         from scbi.ospkg import FAMILY_TOOLS
 
         tools = FAMILY_TOOLS.get(self.get("SCBI_OS_FAMILY"))
-        if tools:
+        #  scbi package reads the OS packages table, not the installed
+        #  packages: it runs without the tools of the distribution
+        if tools and self.subcmd != "package":
             self.check_tools_abort(*tools)
         pkgs, alias = setup.os_packages(self.ostable, self.get("SCBI_OS_NAME"), self.get)
         self.sv.arrays["SCBI_PKGS"] = ("A", pkgs)
