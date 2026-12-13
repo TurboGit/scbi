@@ -5,6 +5,7 @@ import re
 import shutil
 import stat
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -251,7 +252,9 @@ echo $PWD
 return -1
 """
     status, out, _ = run(tmp_path, text)
-    assert out == f"a $PREFIX /p $X\n{tmp_path.as_posix()}\n"
+    #  $PWD: the directory as the OS writes it (Windows: \)
+    lines = out.split("\n")
+    assert lines[0] == "a $PREFIX /p $X" and Path(lines[1]) == tmp_path and lines[2:] == [""]
     assert (tmp_path / "f").read_text() == "run $1 in /p \\ `x`\n"
     assert status == 255  # modulo 256, as Bash
     #  an escape inside ${...} is the one of its pattern or word
@@ -440,7 +443,7 @@ def test_sync_tree_only_in_the_sandbox(tmp_path):
     assert not (tmp_path / "out").exists() and not (sandbox / "s").exists()
     assert not (tmp_path / "secret" / "f").exists()
     #  --delete on the sandbox or the prefix itself: refused
-    for dest in (str(sandbox), str(prefix)):
+    for dest in (sandbox.as_posix(), prefix.as_posix()):
         status, out, _ = run(sandbox, f"sync-tree --delete src/. {dest}", env=env)
         assert status == 1 and "itself" in out
     assert (prefix / "f").is_file()
@@ -771,7 +774,7 @@ def test_link_dir_only_in_the_sandbox(tmp_path):
     assert "'../nope' (" in out and "does not exist" in out and _readlink(sandbox / "m" / "d" / "sub") == "../t/sub"
     assert _readlink(sandbox / "m" / "d" / "file") == "../file" and (sandbox / "m" / "d" / "f").read_text() == "x"
     status, out = go("link-dir t . || echo failed")
-    assert status == 0 and "'./t' exists and is a directory" in out and "failed" in out
+    assert status == 0 and f"'{os.path.join('.', 't')}' exists and is a directory" in out and "failed" in out
     assert go("link-dir t nodir/ || echo failed")[1].count("is not a directory") == 1
     #  refused: all checked first, nothing linked, the hook stops
     for args in (f"t {outside.as_posix()}/", f"{outside.as_posix()} .", "t/sub out/", "t/sub /tmp/", "t/.. .",

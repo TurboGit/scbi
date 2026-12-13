@@ -182,6 +182,7 @@ jobs:
         with:
           name: logs-windows-${{ matrix.flavor }}
           path: ${{ runner.temp }}/drivers/**/.root/builds/.logs/*-report.log
+          include-hidden-files: true
           if-no-files-found: ignore
 
   lint:

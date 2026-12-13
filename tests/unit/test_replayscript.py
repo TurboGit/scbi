@@ -11,7 +11,7 @@ import pytest
 
 from scbi.hooks.cmdlang import State, parse
 from scbi.steps import replay
-from scbi.steps.replayscript import ScriptError, script
+from scbi.steps.replayscript import ScriptError, q, script
 
 
 def make(tmp_path, run, **kw) -> replay.Replay:
@@ -183,7 +183,8 @@ def test_values_written(tmp_path):
     r = make(tmp_path, "cmake -DP=$PREFIX $(config-options) -j$SCBI_JOBS ../src\nX = output date\necho $X")
     lines = script(r).splitlines()
     #  a failing step stops the hook, the last one gives its status
-    assert f"cmake -DP={tmp_path / 'inst'} -DA=1 '-DB=x y' -j4 ../src || exit $?" in lines
+    #  the path quoted when needed (Windows: \)
+    assert f"cmake -DP={q(str(tmp_path / 'inst'))} -DA=1 '-DB=x y' -j4 ../src || exit $?" in lines
     assert "X=$(date) || exit $?" in lines
     #  a variable of the hook, unquoted: a glob pattern, one word
     assert '_scbi_glob echo --scbi-g "$X"' in lines
