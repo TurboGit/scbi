@@ -196,7 +196,8 @@ class Session:
             "logs": self.get("SCBI_LOGS"),
             "plugins": self.get("SCBI_PLUGINS"),
             "plan": self.get("SCBI_PLAN"),
-            "env-file": str(envfile) if envfile is not None else "",
+            #  with / (a Windows Python writes \)
+            "env-file": Path(envfile).as_posix() if envfile is not None else "",
         }
 
     def available_modules(self) -> list[str]:

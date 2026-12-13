@@ -36,7 +36,7 @@ from scbi.modref import parse_module_ref
 from scbi.plan import PlanError, PlanLoader, PlanState, load_ref
 from scbi.plugin import formats
 from scbi.textio import write_text
-from scbi.winexec import native_path, which
+from scbi.winexec import native_path, posix_sep, which
 
 #  Replaced by the installation (as in the Bash driver)
 SCBI_VERSION = "@VERSION@"
@@ -152,6 +152,10 @@ class Driver:
     def __init__(self, argv0: str, environ: dict[str, str] | None = None):
         self.argv0 = argv0
         self.environ = dict(os.environ if environ is None else environ)
+        if _WINDOWS and environ is None:
+            #  PWD given by bash of MSYS2 is in its form (/tmp/x): the
+            #  directory of the process
+            self.environ["PWD"] = posix_sep(os.getcwd())
         #  shell variables of the driver; the process environment is the
         #  initial set of exported variables
         self.sv = ShellVars(dict(self.environ), set(self.environ))
