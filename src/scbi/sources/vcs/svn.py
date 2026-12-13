@@ -14,7 +14,7 @@ import sys
 
 from scbi.bashcompat import words
 from scbi.sources.vcs.base import Vcs, VcsRun
-from scbi.winexec import msys_path
+from scbi.winexec import msys_path, posix_sep
 
 
 def _file_url(url: str) -> str:
@@ -88,7 +88,12 @@ class Subversion(Vcs):
         return self.branch(r, "", module, ref, "")
 
     def commit_id(self, short: bool, dir: str, env: dict[str, str]) -> str:
-        proc = subprocess.run(["svn", "log", "-l", "1", f"{dir}/../src"], env=env,
+        path = f"{dir}/../src"
+        if sys.platform == "win32":
+            #  svn of MSYS2 (a POSIX program): the MSYS2 form of the path (.. as
+            #  svn takes it, lexically)
+            path = msys_path(posix_sep(os.path.normpath(path)))
+        proc = subprocess.run(["svn", "log", "-l", "1", path], env=env,
                               stdin=subprocess.DEVNULL, capture_output=True)
         ids = [line.split(" ", 1)[0] for line in proc.stdout.decode(errors="surrogateescape").split("\n")
                if re.match(r"^r[0-9]", line)]
