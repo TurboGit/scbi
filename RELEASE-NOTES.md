@@ -94,7 +94,9 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   `targets` of the OS packages table: `mgw` for
   `x86_64-w64-mingw32ucrt`), installed in a sysroot (`SCBI_SYSROOT`);
   the ones of the `build-depends` stay packages of the host. The
-  discriminant `target-<name>` is set. Without target distribution
+  discriminant `target-<name>` is set. Cross builds to
+  `x86_64-w64-mingw32ucrt` now have one: `SCBI_TARGET_OS_NAME=none`
+  keeps the packages of the host for them. Without target distribution
   nothing changes.
 - **`c-sandbox`**: with a target distribution, the CMake toolchain file
   and the pkg-config files of the sysroot are given to the build, and for

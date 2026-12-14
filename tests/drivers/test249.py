@@ -117,6 +117,13 @@ mkpkg() {
     t.set('SCBI_TARGET_OS_NAME', 'nosuch')
     t.nruns(f'./scbi {T} xlib')
     t.grep('error: unknown target distribution nosuch [(]SCBI_TARGET_OS_NAME[)]')
+    # none: no target distribution, the packages of the host
+    t.set('SCBI_TARGET_OS_NAME', 'none')
+    t.runs(f'./scbi {T} show --depends:full --externals:only xlib')
+    t.grep('zlibpkg')
+    t.ngrep('mingw-')
+    t.runs(f'./scbi {T} --stat')
+    t.ngrep('target distribution')
     t.unset('SCBI_TARGET_OS_NAME')
 
     # the auto variant checks the packages of the target distribution

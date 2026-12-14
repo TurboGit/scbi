@@ -80,7 +80,7 @@ def _license(builder, node: Node) -> str:
 
 def graph(driver, builder) -> tuple[dict, int]:
     """The graph of the build (the --json document)."""
-    from scbi.walker import get_pkg_version
+    from scbi.walker import get_os_pkg_version
 
     roots = root_modules(driver)
     nodes, status = walk(driver, builder, roots)
@@ -107,7 +107,7 @@ def graph(driver, builder) -> tuple[dict, int]:
         m: dict = {"id": nid, "name": n.module}
         if n.external:
             m["type"] = "os-package"
-            m["version"] = get_pkg_version(driver, n.module)
+            m["version"] = get_os_pkg_version(driver, n.module)
         else:
             m["type"] = "meta-module" if n.meta else "module"
             m["variant"] = n.variant

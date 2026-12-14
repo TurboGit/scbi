@@ -242,6 +242,44 @@ XEOF''')
     t.nruns(f'./scbi {T} sysroot --lock=lock.txt')
     t.grep('error: mingw-zlib 1.3.0-1: not in the repository')
 
+    # the plug-ins of the tests-depends and all their dependencies; a
+    # plug-in with a variant is no package
+    t.sh('''cat > scripts.d/ytest.yaml <<'XEOF'
+plugin: ytest
+
+depends:
+  - yvar/v1
+  - os@-cunit
+
+build: echo build
+XEOF
+cat > scripts.d/yvar.yaml <<'XEOF'
+plugin: yvar
+
+depends:
+  common:
+    - os@-zlib
+  v1:
+    - os@-png
+
+build: echo build
+XEOF
+cat > scripts.d/ytop.yaml <<'XEOF'
+plugin: ytop
+
+tests-depends:
+  - ytest
+
+build: echo build
+XEOF''')
+    t.runs(f'./scbi {T} sysroot --list ytop')
+    t.clean_diff('''\
+mingw-cunit 2.1-3 (ytest)
+mingw-png 1.6.59-2 (yvar)
+mingw-png-tools 1.6.59-2 (yvar)
+mingw-zlib 1.3.1-2 (yvar)
+''')
+
     # upgrade: the new versions of the repository
     t.set('SCBI_TEST_SYSROOT_PKGS',
           'mingw-zlib=1.3.2-1 mingw-png=1.6.59-2 mingw-png-tools=1.6.59-2 mingw-cunit=2.1-3 mingw-qt=5.15.19-3')

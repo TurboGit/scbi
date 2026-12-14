@@ -683,12 +683,16 @@ class Driver:
         (SCBI_TARGET_PKGS) are the ones installed in the sysroot
         (SCBI_SYSROOT, default $SCBI_BDIR/sysroot/$SCBI_TARGET), its aliases
         SCBI_TARGET_ALIAS; it adds the discriminant target-<name>. None in a
-        native build or without such a distribution: all the OS packages
-        are then the ones of the host."""
+        native build, without such a distribution or with
+        SCBI_TARGET_OS_NAME=none: all the OS packages are then the ones of
+        the host."""
         from scbi import setup
 
         host, target = self.get("SCBI_HOST"), self.get("SCBI_TARGET")
         name = "" if host == target else (self.get("SCBI_TARGET_OS_NAME") or self.ostable.target(target))
+        #  none: no target distribution, all the OS packages are the host ones
+        if name == "none":
+            name = ""
         family = ""
         pkgs: dict[str, str] = {}
         alias: dict[str, str] = {}

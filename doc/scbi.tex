@@ -388,7 +388,7 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[SCBI\_OS\_NAME] The acronym of the distribution (\code{deb}, \code{ubt}, \code{fed}...), computed by the driver; it can be set to force a distribution (\seeref{os-distributions}).
 
-	\item[SCBI\_TARGET\_OS\_NAME] In a cross build, the target distribution: the distribution whose OS packages the modules built for the target use (\seeref{target-distribution}). \\Default is the distribution of the OS packages table whose \code{targets} match \code{\$SCBI\_TARGET}, none if no distribution does. Always empty in a native build.
+	\item[SCBI\_TARGET\_OS\_NAME] In a cross build, the target distribution: the distribution whose OS packages the modules built for the target use (\seeref{target-distribution}). \\Default is the distribution of the OS packages table whose \code{targets} match \code{\$SCBI\_TARGET}, none if no distribution does. \code{none} gives no target distribution (the OS packages are then all the ones of the host, as before target distributions). Always empty in a native build.
 
 	\item[SCBI\_SYSROOT] In a cross build with a target distribution, the directory where its packages are installed (\seeref{target-distribution}). \\Default is \file{\$SCBI\_BDIR/sysroot/\$SCBI\_TARGET}.
 
@@ -3075,7 +3075,7 @@ The former tables \file{.pkgs-<distrib>} and \file{.scbi-pkgs-<distrib>} are no 
 
 \emph{Experimental:} the target distribution and its sysroot (\seeref{sysroot}) are new; the names of their variables (\code{SCBI\_TARGET\_OS\_NAME}, \code{SCBI\_SYSROOT}...) and of the fields of the OS packages table they use may still change.
 
-In a cross build the libraries a module links with are libraries for the target, not the ones of the host: their OS packages come from a distribution of the target, the \emph{target distribution}, installed in a directory of the build machine, the \emph{sysroot}. The target distribution is the one given by \code{SCBI\_TARGET\_OS\_NAME}, else the distribution of the OS packages table whose \code{targets} match the target triplet:
+In a cross build the libraries a module links with are libraries for the target, not the ones of the host: their OS packages come from a distribution of the target, the \emph{target distribution}, installed in a directory of the build machine, the \emph{sysroot}. The target distribution is the one given by \code{SCBI\_TARGET\_OS\_NAME} (\code{none} for no target distribution), else the distribution of the OS packages table whose \code{targets} match the target triplet:
 
 \begin{lstlisting}[language={yaml}]
 distributions:
@@ -3091,7 +3091,7 @@ Without target distribution (a native build, or no distribution for the target) 
 	\item in \code{depends} and \code{tests-depends}: a package of the target distribution, its alias looked up for this distribution (\code{mgw:} values of the table) and checked against the packages installed in the sysroot (\code{SCBI\_SYSROOT}, \file{\$SCBI\_BDIR/sysroot/\$SCBI\_TARGET} by default). The sysroot is read as the database of the package manager of the family (\code{pacman}: \file{var/lib/pacman/local}, \code{dpkg}: \file{var/lib/dpkg/status}); a package not installed there is reported as \code{should be installed in the sysroot}; \code{scbi sysroot} installs them (\seeref{sysroot}).
 \end{itemize}
 
-A library needed at build time only (a header-only library, a static library) is a package of the target: it is given in \code{depends}, or in a \code{build-depends} of the \code{cross} qualifier. The modules built for the host (\code{host@}, \seeref{host-deps}) always use the packages of the host. In a cross build the \code{auto} variant (\seeref{variant}) checks the packages of the target distribution; the versions of the packages installed in the sysroot are part of the build ids, as the build of the modules they are a dependency of depends on them. The \code{\ddash{}stat} option displays the target distribution and the number of packages of its sysroot; the discriminant \code{target-<acronym>} (e.g. \code{target-mgw}) is set (\seeref{discriminants}).
+A library needed at build time only (a header-only library, a static library) is a package of the target: it is given in \code{depends} (every \code{build-depends}, whatever its qualifier, is a package of the host). The modules built for the host (\code{host@}, \seeref{host-deps}) always use the packages of the host. In a cross build the \code{auto} variant (\seeref{variant}) checks the packages of the target distribution; the versions of the packages installed in the sysroot are part of the build ids, as the build of the modules they are a dependency of depends on them. The \code{\ddash{}stat} option displays the target distribution and the number of packages of its sysroot; the discriminant \code{target-<acronym>} (e.g. \code{target-mgw}) is set (\seeref{discriminants}).
 
 \subsection{Private Store}
 \index{Private Store}

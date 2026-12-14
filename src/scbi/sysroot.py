@@ -44,6 +44,10 @@ from scbi import archives, setup
 
 TIMEOUT = 60
 
+#  written in the keyring directory once the keyring is set up
+KEYRING_DONE = "scbi-keyring"
+
+
 class SysrootError(Exception):
     pass
 
@@ -128,7 +132,8 @@ NoExtract = {noextract}
 [{repo.rsplit('/', 1)[-1]}]
 Server = {repo}/
 """)
-        if not (self.gpgdir / "pubring.gpg").is_file() or not (self.gpgdir / "pubring.gpg").stat().st_size:
+        #  the keyring once complete (a failed set-up is done again)
+        if not (self.gpgdir / KEYRING_DONE).is_file():
             if not self.dist.keyring:
                 raise SysrootError(f"{self.name}: no keyring in the OS packages table")
             self.init_keyring()
@@ -165,6 +170,7 @@ Server = {repo}/
                 #  deleted: a signature by a revoked key is rejected
                 subprocess.run(gpg + ["--yes", "--delete-keys", fpr], capture_output=True)
             _run(gpg + ["--check-trustdb"])
+            (self.gpgdir / KEYRING_DONE).write_text(files[-1] + "\n")
             self.out(f"keyring: {len(trusted)} trusted keys")
 
     # ------------------------------------------------------------ fix-ups
@@ -307,10 +313,6 @@ Server = {repo}/
     def pacman(self, args: list[str]) -> int:
         """pacman on the sysroot (under fakeroot when not root)."""
         argv = (["fakeroot"] if os.geteuid() != 0 else []) + ["pacman", "--config", str(self.conf), *args]
-        help_text = subprocess.run(["pacman", "--help"], capture_output=True, text=True).stdout
-        if "--disable-sandbox" in help_text and any(a in ("-S", "-Sy", "-U", "-Syu") for a in args):
-            #  pacman 7 downloads in a sandbox (Landlock), not usable here
-            argv.insert(argv.index("--config"), "--disable-sandbox")
         if any(a in ("-S", "-U", "-Syu") for a in args):
             #  never installed: their dependents install without them
             for pkg in self.dist.assume_installed:
@@ -321,6 +323,9 @@ Server = {repo}/
         """Install the packages (and their dependencies) not installed."""
         if self.fake is not None:
             return self._fake_install(packages)
+        #  a sysroot installed from a lock list (-U) has no sync database
+        if not refresh and packages and not any((self.root / "var" / "lib" / "pacman" / "sync").glob("*.db")):
+            refresh = True
         if refresh and self.pacman(["--noconfirm", "-Sy"]) != 0:
             return 1
         if packages and self.pacman(["--noconfirm", "--needed", "--noscriptlet", "-S", *packages]) != 0:

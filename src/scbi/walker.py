@@ -39,6 +39,8 @@ ENTRY_POINTS = {
     "for-all-direct-modules-with-meta-ext": ("true", "both", "true", 1, "default"),
     "for-all-modules-build-depends-with-meta": ("true", "build-deps-1", "false", 99999, "build"),
     "for-all-modules-tests-depends-with-meta": ("true", "tests-deps", "false", 999999, "tests"),
+    #  the OS packages listed, not checked (scbi sysroot)
+    "for-all-modules-tests-depends-with-meta-ext": ("true", "tests-deps", "true", 999999, "tests"),
 }
 
 
@@ -87,6 +89,18 @@ def unknown_alias(driver, pkg: str, target: bool = False) -> bool:
 def get_pkg_version(driver, pkg: str, target: bool = False) -> str:
     """Port of ``get-pkg-version``."""
     return " ".join(words(array(driver, _side(target)[0]).get(get_pkg_name(driver, pkg, target), "")))
+
+
+def get_os_pkg_version(driver, pkg: str) -> str:
+    """The version of an OS package listed by the walker (a package of the
+    target distribution or of the host, by its name): in a cross build
+    with a target distribution, the version installed in the sysroot,
+    else the one of the host."""
+    if driver.get("SCBI_TARGET_OS_NAME"):
+        version = get_pkg_version(driver, pkg, True)
+        if version:
+            return version
+    return get_pkg_version(driver, pkg)
 
 
 class Walker:

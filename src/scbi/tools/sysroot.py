@@ -3,8 +3,9 @@ installed in its sysroot (scbi.sysroot).
 
 The packages needed by modules are the os@ dependencies of their depends
 and tests-depends (the build-depends are packages of the host) resolved
-for the target distribution, for the modules and all their dependencies
-(not the host@ ones, built for the host). For a module whose variant was
+for the target distribution, for the modules and all their dependencies,
+the plug-ins of their tests-depends included (not the host@ ones, built
+for the host). For a module whose variant was
 chosen by ``auto``, the packages of its native variant are added: once
 installed, the next build uses the native variant.
 """
@@ -66,8 +67,31 @@ def needed_packages(driver, modules: list[str]) -> dict[str, list[str]]:
         if reg.plugin_file(module) is not None and (module, variant) not in seen:
             seen.append((module, variant))
 
+    def walk(entry: str, modref: str) -> None:
+        Walker(builder).walk(entry, callback, modref, name="sysroot-callback")
+
+    def ref(module: str, variant: str) -> str:
+        return f"{module}/{variant}" if variant else module
+
     for modref in modules:
-        Walker(builder).walk("for-all-modules-with-meta-ext", callback, modref, name="sysroot-callback")
+        walk("for-all-modules-with-meta-ext", modref)
+    #  the plug-ins of the tests-depends of the modules found, and all
+    #  their dependencies in turn
+    walked = {ref(m, v) for m, v in seen}
+    tested: set[str] = set()
+    i = 0
+    while i < len(seen):
+        r = ref(*seen[i])
+        i += 1
+        if r in tested:
+            continue
+        tested.add(r)
+        before = len(seen)
+        walk("for-all-modules-tests-depends-with-meta-ext", r)
+        for m, v in seen[before:]:
+            if ref(m, v) not in walked:
+                walked.add(ref(m, v))
+                walk("for-all-modules-with-meta-ext", ref(m, v))
 
     result: dict[str, list[str]] = {}
     for module, variant in seen:
@@ -79,8 +103,9 @@ def needed_packages(driver, modules: list[str]) -> dict[str, list[str]]:
             for hook in ("depends", "tests-depends"):
                 for dep in builder.get_all_depends(module, v, hook):
                     #  os@-<name>[:version|:[v]] or <package>[:version]
+                    #  (a plug-in, maybe with a variant: <module>/<variant>)
                     name = dep.split(":", 1)[0]
-                    if dep.startswith("host@") or reg.plugin_file(name) is not None:
+                    if dep.startswith("host@") or reg.plugin_file(name.split("/", 1)[0]) is not None:
                         continue
                     for pkg in words(get_pkg_name(driver, name, True)):
                         users = result.setdefault(pkg, [])

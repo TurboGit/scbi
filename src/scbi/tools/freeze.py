@@ -102,11 +102,11 @@ def freeze(driver, builder) -> int:
             out.append(f"@for {fm} use {m}:skip" if fm else f"{k}:skip")
 
     if externals:
-        from scbi.walker import get_pkg_version
+        from scbi.walker import get_os_pkg_version
 
         out += ["", "# OS packages (not pinned):"]
         for pkg in sorted(set(externals)):
-            v = get_pkg_version(driver, pkg)
+            v = get_os_pkg_version(driver, pkg)
             out.append(f"#   {pkg}{' ' + v if v else ''}")
 
     sys.stdout.write("\n".join(out) + "\n")
