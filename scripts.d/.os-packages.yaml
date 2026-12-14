@@ -94,6 +94,45 @@ distributions:
       - mingw-w64-ucrt-x86_64-crt-git
       - mingw-w64-ucrt-x86_64-winpthreads
       - mingw-w64-ucrt-x86_64-winpthreads-git
+    #  the Windows headers included with capitals inside their name by
+    #  Windows sources (the initial capital alone needs no entry)
+    header-aliases:
+      - AclAPI.h
+      - CommCtrl.h
+      - CommDlg.h
+      - DbgHelp.h
+      - IPHlpApi.h
+      - IPTypes.h
+      - LMCons.h
+      - LMErr.h
+      - MMSystem.h
+      - MSWSock.h
+      - NTSecAPI.h
+      - ObjBase.h
+      - OleAuto.h
+      - PowrProf.h
+      - SetupAPI.h
+      - ShellAPI.h
+      - ShlObj.h
+      - ShlwAPI.h
+      - TlHelp32.h
+      - UserEnv.h
+      - VersionHelpers.h
+      - WS2tcpip.h
+      - WinBase.h
+      - WinCrypt.h
+      - WinDef.h
+      - WinError.h
+      - WinIoCtl.h
+      - WinInet.h
+      - WinNT.h
+      - WinReg.h
+      - WinSock.h
+      - WinSock2.h
+      - WinSvc.h
+      - WinUser.h
+      - WinVer.h
+      - WtsApi32.h
 
 packages:
   os@-afterimage-dev:

@@ -44,19 +44,6 @@ from scbi import archives, setup
 
 TIMEOUT = 60
 
-#  The Windows headers included with capitals inside their name by the
-#  Windows sources (the initial capital alone is derived from the headers)
-HEADER_CASE_ALIASES = (
-    "AclAPI.h", "CommCtrl.h", "CommDlg.h", "DbgHelp.h", "IPHlpApi.h", "IPTypes.h",
-    "LMCons.h", "LMErr.h", "MMSystem.h", "MSWSock.h", "NTSecAPI.h", "ObjBase.h",
-    "OleAuto.h", "PowrProf.h", "SetupAPI.h", "ShellAPI.h", "ShlObj.h", "ShlwAPI.h",
-    "TlHelp32.h", "UserEnv.h", "VersionHelpers.h", "WS2tcpip.h", "WinBase.h",
-    "WinCrypt.h", "WinDef.h", "WinError.h", "WinIoCtl.h", "WinInet.h", "WinNT.h",
-    "WinReg.h", "WinSock.h", "WinSock2.h", "WinSvc.h", "WinUser.h", "WinVer.h",
-    "WtsApi32.h",
-)
-
-
 class SysrootError(Exception):
     pass
 
@@ -223,7 +210,8 @@ Server = {repo}/
         (``Windows.h``, ``WinSock2.h``...: the file systems of Windows are
         case-insensitive, the headers of mingw-w64 are lowercase). A link
         for each header with its first letter in upper case, and for the
-        names of HEADER_CASE_ALIASES; only for an existing header, none
+        names of the field header-aliases of the distribution; only for an
+        existing header, none
         hiding a real one (a copy when links cannot be made). Empty on a
         case-insensitive file system, where the lowercase headers are found
         under any name. None for another target."""
@@ -238,7 +226,7 @@ Server = {repo}/
         out.mkdir(parents=True)
         if not _case_sensitive(out):
             return out
-        names = {n[:1].upper() + n[1:] for n in headers} | set(HEADER_CASE_ALIASES)
+        names = {n[:1].upper() + n[1:] for n in headers} | set(self.dist.header_aliases)
         for name in sorted(names):
             real = headers.get(name.lower())
             if real is not None and name not in headers:

@@ -13,6 +13,8 @@ distributions:
     targets:
       - "*-w64-mingw32"
     prefix: xw64
+    header-aliases:
+      - WinSock2.h
 packages:
   os@-zlib:
     test: zlibpkg
