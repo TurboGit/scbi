@@ -1,3 +1,6 @@
+import os
+
+
 def test(t):
     # scbi sysroot: the packages of the target distribution needed by the
     # modules installed in the sysroot (a fake repository in the testsuite:
@@ -183,14 +186,22 @@ set(CMAKE_FIND_ROOT_PATH <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64 <pwd
 ''')
     # Windows target: the headers under the names with capitals of the
     # Windows sources (links to the lowercase headers, none hiding a real one)
+    # (none on a case-insensitive file system: Windows, macOS)
+    probe = os.path.join(t.root, 'case-probe')
+    open(probe, 'w').close()
+    sensitive = not os.path.exists(os.path.join(t.root, 'CASE-PROBE'))
+    os.unlink(probe)
     t.runs('cd .root/builds/sysroot/x86_64-w64-mingw32/include-case && '
-           'for f in *; do echo $f $(readlink $f); done')
-    t.clean_diff('''\
+           'for f in *; do [[ -e $f ]] && echo $f $(readlink $f); done; true')
+    if sensitive:
+        t.clean_diff('''\
 WinSock2.h <pwd>/cc/x86_64-w64-mingw32/include/winsock2.h
 Windows.h <pwd>/cc/x86_64-w64-mingw32/include/windows.h
 Winsock2.h <pwd>/cc/x86_64-w64-mingw32/include/winsock2.h
 Zlib.h <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include/zlib.h
 ''')
+    else:
+        t.clean_diff('')
     t.sh('export PATH=$OLDPATH')
 
     # a second time: the files already fixed are kept

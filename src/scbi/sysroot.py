@@ -224,7 +224,9 @@ Server = {repo}/
         case-insensitive, the headers of mingw-w64 are lowercase). A link
         for each header with its first letter in upper case, and for the
         names of HEADER_CASE_ALIASES; only for an existing header, none
-        hiding a real one. None for another target."""
+        hiding a real one (a copy when links cannot be made). Empty on a
+        case-insensitive file system, where the lowercase headers are found
+        under any name. None for another target."""
         if not re.search(r"mingw|windows|cygwin", self.d.get("SCBI_TARGET")):
             return None
         headers: dict[str, Path] = {}
@@ -234,11 +236,16 @@ Server = {repo}/
         out = self.root / "include-case"
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
+        if not _case_sensitive(out):
+            return out
         names = {n[:1].upper() + n[1:] for n in headers} | set(HEADER_CASE_ALIASES)
         for name in sorted(names):
             real = headers.get(name.lower())
             if real is not None and name not in headers:
-                (out / name).symlink_to(real)
+                try:
+                    (out / name).symlink_to(real)
+                except OSError:
+                    shutil.copyfile(real, out / name)
         return out
 
     def write_toolchain(self) -> Path:
@@ -387,6 +394,17 @@ Server = {repo}/
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def _case_sensitive(directory: Path) -> bool:
+    """Whether the file system of an (empty) directory tells the names
+    differing by case apart."""
+    probe = directory / "scbi-case-probe"
+    probe.touch()
+    try:
+        return not (directory / "SCBI-CASE-PROBE").exists()
+    finally:
+        probe.unlink()
 
 
 def _raw_desc(path: Path) -> dict[str, str]:
