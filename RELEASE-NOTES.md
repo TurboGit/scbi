@@ -48,6 +48,11 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Builds
 
+- **Build directory of a new version**: the build directory of an
+  out-of-tree module is removed before its configuration when the module
+  is built from another version, branch or tag than the last time (an
+  old CMake cache kept the settings of the former version); new commits
+  of the same branch still build incrementally.
 - **Missing OS packages**: the packages of a `native` variant to install
   are listed with the version of the module in the build plan
   (`boost-regex version 1.83 should be installed`), not `[v]`.

@@ -2136,7 +2136,7 @@ build-env:
 		\item[return] \tabto{2cm} NONE
 	\end{description}
 
-	\item[out-of-tree {[}<variant>{]}] \index{hook!out-of-tree}Whether the module is built out of its source tree (in \file{build}) or in it. Default is \code{true}.
+	\item[out-of-tree {[}<variant>{]}] \index{hook!out-of-tree}Whether the module is built out of its source tree (in \file{build}) or in it. Default is \code{true}. The build directory is kept between builds (incremental builds), unless the module is built from another reference than the last time (another version, branch or tag: the reference is recorded in the file \file{build-ref} of the sandbox): it is then removed before the configuration, as what an earlier configuration left there (a CMake cache...) is for other sources; new commits of the same branch keep it. \ddash{}safe always removes it (\seeref{options}).
 	\begin{description}[font=\textit,style=standard]
 		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
 		\item[return] \tabto{2cm} \code{\textbf{true} | false}

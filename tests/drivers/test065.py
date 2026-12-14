@@ -42,6 +42,7 @@ xxxx/xx/xx xx:xx:xx : Using cached module plan (xxxxxxxxxxxxxxxxxxxx)
 2021/12/21 14:05:45 : steps: setup config build install wrapup
 2021/12/21 14:05:46 : get sources from git
 xxxx/xx/xx xx:xx:xx : trigger: sources changed
+xxxx/xx/xx xx:xx:xx : build directory removed: built from v1, now v2
 2021/12/21 14:05:46 : config starting
 2021/12/21 14:05:46 : config completed
 2021/12/21 14:05:46 : build starting
@@ -100,6 +101,7 @@ xxxx/xx/xx xx:xx:xx : native x86_64-linux-gnu
 xxxx/xx/xx xx:xx:xx : steps: setup config build install wrapup
 xxxx/xx/xx xx:xx:xx : get sources from git
 xxxx/xx/xx xx:xx:xx : trigger: sources changed
+xxxx/xx/xx xx:xx:xx : build directory removed: built from v2, now master
 xxxx/xx/xx xx:xx:xx : config starting
 xxxx/xx/xx xx:xx:xx : config completed
 xxxx/xx/xx xx:xx:xx : build starting

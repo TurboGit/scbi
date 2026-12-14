@@ -319,6 +319,27 @@ class Builder:
             return B_NOTYET if ebid else B_NOT_UPTODATE
         return V_MATCHING
 
+    def fresh_build_dir(self, module: str, variant: str, ref: str, tvdir: str) -> None:
+        """The build directory of an out-of-tree module, configured and built
+        again, is removed when the reference it was built from (version,
+        branch: build-ref of the sandbox) is not the one built now: what an
+        earlier configuration left there (a CMake cache...) is for other
+        sources. A new commit of the same branch keeps it (incremental
+        build). Not without a record (builds of a former driver) nor when
+        the configuration is not run."""
+        if (self.get("SCBI_ISOOT") != "true" or self.get("DO_CONFIG") != "yes"
+                or self.get("DO_BUILD") != "yes"):
+            return
+        #  the reference as the build displays it (NONE: the default branch)
+        ref = self.display_ref(module, variant, ref)
+        record = Path(tvdir, "build-ref")
+        before = _read_first_line(record)
+        build = f"{tvdir}/build{self.get('SCBI_LNK')}"
+        if before and before != ref and os.path.lexists(build):
+            self.ilog(module, f"build directory removed: built from {before}, now {ref}")
+            _rm(build)
+        write_text(record, ref + "\n")
+
     # ------------------------------------------------------------ records
 
     def record_build_plan(self, module: str, variant: str) -> None:
@@ -1256,6 +1277,7 @@ class Builder:
             if (self.get("SAFE_MODE") == "yes" and self.get("SCBI_ISOOT") == "true"
                     and self.get("DO_BUILD") == "yes"):
                 _rm(f"{tvdir}/build{lnk}")
+            self.fresh_build_dir(module, variant, ref, tvdir)
         envtmp.unlink(missing_ok=True)
 
         if session is not None and session.hit is not None:
