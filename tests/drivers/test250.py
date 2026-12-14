@@ -144,8 +144,10 @@ Libs: -L<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/lib -lz
 Cflags: -I<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include
 ''')
     t.nruns('test -e .root/builds/sysroot/x86_64-w64-mingw32/xw64/lib/libz.la')
-    # (without the emulator, wine being installed or not)
-    t.runs('grep -v "^#" .root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake | grep -v EMULATOR | cat -s')
+    # (without the emulator, wine being installed or not, nor the directory
+    # of a cross compiler of the host: MSYS2 has x86_64-w64-mingw32-gcc)
+    t.runs('grep -v "^#" .root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake | grep -v EMULATOR | cat -s'
+           ' | sed -e "s| [^ ]*/x86_64-w64-mingw32 | |"')
     t.clean_diff('''\
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
@@ -179,6 +181,7 @@ mkdir -p .root/builds/sysroot/x86_64-w64-mingw32/xw64/include
 touch .root/builds/sysroot/x86_64-w64-mingw32/xw64/include/zlib.h
 printf '#!/bin/sh\\n' > cc/bin/x86_64-w64-mingw32-gcc
 chmod +x cc/bin/x86_64-w64-mingw32-gcc
+cp cc/bin/x86_64-w64-mingw32-gcc cc/bin/x86_64-w64-mingw32-gcc.exe
 OLDPATH=$PATH
 export PATH=$PWD/cc/bin:$PATH''')
     t.runs(f'./scbi {T} --plan=y250 sysroot yapp')
@@ -193,9 +196,9 @@ set(CMAKE_FIND_ROOT_PATH <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64 <pwd
     open(probe, 'w').close()
     sensitive = not os.path.exists(os.path.join(t.root, 'CASE-PROBE'))
     os.unlink(probe)
-    t.runs('cd .root/builds/sysroot/x86_64-w64-mingw32/include-case && '
-           'for f in *; do [[ -e $f ]] && echo $f $(readlink $f); done; true')
     if sensitive:
+        t.runs('cd .root/builds/sysroot/x86_64-w64-mingw32/include-case && '
+               'for f in *; do echo $f $(readlink $f); done')
         t.clean_diff('''\
 WinSock2.h <pwd>/cc/x86_64-w64-mingw32/include/winsock2.h
 Windows.h <pwd>/cc/x86_64-w64-mingw32/include/windows.h
@@ -203,7 +206,8 @@ Winsock2.h <pwd>/cc/x86_64-w64-mingw32/include/winsock2.h
 Zlib.h <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include/zlib.h
 ''')
     else:
-        t.clean_diff('')
+        t.runs('ls -A .root/builds/sysroot/x86_64-w64-mingw32/include-case | wc -l')
+        t.diff('0')
     t.sh('export PATH=$OLDPATH')
 
     # a second time: the files already fixed are kept
