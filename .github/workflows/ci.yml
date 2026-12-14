@@ -11,6 +11,8 @@
 #                    tools: with the Python of MSYS2 UCRT64 (flavor
 #                    ucrt64) and with the Windows Python of python.org
 #                    (flavor native) - must pass
+#   vscode           the tests of the VSCode extension (some run the
+#                    driver) and its package (.vsix) - must pass
 #   lint             ruff check - warns, does not fail
 #   static-analysis  ty check - warns, does not fail
 #
@@ -185,6 +187,30 @@ jobs:
           path: ${{ runner.temp }}/drivers/**/.root/builds/.logs/*-report.log
           include-hidden-files: true
           if-no-files-found: ignore
+
+  vscode:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      #  the tests of the extension run the driver
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python -m pip install pyyaml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      #  the tests, then the package (as the release builds it)
+      - name: Build the extension
+        run: make vscode
 
   lint:
     runs-on: ubuntu-latest
