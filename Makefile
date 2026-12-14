@@ -32,11 +32,10 @@ LIB_DIR=$(HOME)/.local/lib/scbi
 BASH_TOOLS=scbi-lint scbi-format scbi-store scbi-source-archive scbi-show scbi-shell
 
 #  Get SHA-1 of last commit in core SCBI
-CORE_SHA1=$(shell git log -1 --format="%h" -- src/scbi pyproject.toml scripts.d/.os-packages*.yaml \
-	bash_completion.d/*)
+CORE_SHA1=$(shell git log -1 --format="%h" -- . ':!scripts.d' ':!tests')
 CORE_VER=$(shell git describe $(CORE_SHA1))
 
-PLG_SHA1=$(shell git log -1 --format="%h" -- scripts.d/c-* scripts.d/patches)
+PLG_SHA1=$(shell git log -1 --format="%h" -- scripts.d)
 PLG_VER=$(shell git describe $(PLG_SHA1))
 
 install: all
