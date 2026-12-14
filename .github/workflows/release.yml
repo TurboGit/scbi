@@ -4,8 +4,10 @@
 #   ci       the jobs of ci.yml (tests on Python 3.9 to 3.14, lint and
 #            static analysis warning only), on the tag
 #   doc      the reference manual doc/scbi.pdf, its version the tag
-#   release  a draft GitHub release for the tag, the PDF attached; when
-#            the release exists (a run again), the PDF is replaced
+#   release  a draft GitHub release for the tag, the PDF and
+#            RELEASE-NOTES.md attached, its description RELEASE-NOTES.md
+#            followed by the generated changelog; when the release exists
+#            (a run again), the files and the description are replaced
 #
 # Started by pushing the tag (git push origin v12.7), or by hand for an
 # existing tag (Actions > Release > Run workflow, or
@@ -72,6 +74,13 @@ jobs:
       contents: write
 
     steps:
+      #  before the download: the checkout cleans the directory
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          sparse-checkout: RELEASE-NOTES.md
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v4
         with:
           name: scbi-doc
@@ -81,9 +90,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          {
+            cat RELEASE-NOTES.md
+            echo
+            gh api "repos/$GH_REPO/releases/generate-notes" \
+              -f tag_name="$TAG" --jq .body
+          } > notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" scbi.pdf --clobber
+            gh release upload "$TAG" scbi.pdf RELEASE-NOTES.md --clobber
+            gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" scbi.pdf --draft --verify-tag \
-              --title "SCBI $TAG" --generate-notes
+            gh release create "$TAG" scbi.pdf RELEASE-NOTES.md --draft \
+              --verify-tag --title "SCBI $TAG" --notes-file notes.md
           fi
