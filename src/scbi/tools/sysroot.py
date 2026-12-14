@@ -161,7 +161,7 @@ def main(driver, args: list[str]) -> int:
         toolchain = sysroot.write_toolchain()
         sysroot.write_lock()
         count = len(sysroot.installed())
-        print(f"CMake toolchain file: {toolchain}")
+        print(f"CMake toolchain file: {toolchain.as_posix()}")
         print(f"{count} packages in {driver.get('SCBI_SYSROOT')} (packages.lock)")
         return 1 if status else 0
     except SysrootError as e:

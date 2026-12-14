@@ -192,7 +192,8 @@ Server = {repo}/
         for sub in ("lib/pkgconfig", "share/pkgconfig"):
             for pc in sorted((prefix / sub).glob("*.pc")):
                 text = pc.read_text(errors="replace")
-                new = pattern.sub(lambda m: m.group(1) + str(prefix), text)
+                #  (with slashes, also on Windows)
+                new = pattern.sub(lambda m: m.group(1) + prefix.as_posix(), text)
                 if new != text:
                     pc.write_text(new)
         for la in (prefix / "lib").glob("*.la"):
@@ -251,13 +252,14 @@ Server = {repo}/
         target = self.d.get("SCBI_TARGET")
         system = "Windows" if re.search(r"mingw|windows|cygwin", target) else \
             "Darwin" if "darwin" in target else "Linux"
-        roots = [str(self.prefix_dir())]
+        #  (the paths with slashes, also on Windows)
+        roots = [self.prefix_dir().as_posix()]
         #  the directory of the target of the cross compiler, its headers and
         #  libraries (pthread...): <prefix>/<target> of <prefix>/bin/<target>-gcc
         #  (e.g. /usr/x86_64-w64-mingw32ucrt of the Debian compilers)
         gcc = shutil.which(f"{target}-gcc")
         if gcc:
-            cdir = os.path.join(os.path.dirname(os.path.dirname(gcc)), target)
+            cdir = Path(os.path.dirname(os.path.dirname(gcc)), target).as_posix()
             if os.path.isdir(cdir):
                 roots.append(cdir)
         for var in ("SCBI_BDIR", "SCBI_PREFIX"):
@@ -266,7 +268,7 @@ Server = {repo}/
                 roots.append(path)
         lines = [
             f"#  written by scbi sysroot: the cross build to {target}, target",
-            f"#  distribution {self.name} (sysroot {self.root})",
+            f"#  distribution {self.name} (sysroot {self.root.as_posix()})",
             f"set(CMAKE_SYSTEM_NAME {system})",
             f"set(CMAKE_SYSTEM_PROCESSOR {target.split('-', 1)[0]})",
             "",
