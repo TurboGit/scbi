@@ -1030,7 +1030,11 @@ class Builder:
         os.chdir(self.get("SCBI_ROOT"))
 
         if not is_module:
-            if self.check_pkg(fmodule, fvariant, f"{module}:{ref}", quiet=True) == 0:
+            from scbi.walker import target_side
+
+            #  an OS package of the target distribution or of the host
+            if self.check_pkg(fmodule, fvariant, f"{module}:{ref}", quiet=True,
+                              target=target_side(d, depends_kind)) == 0:
                 return 0
             mname = fmodule if fvariant == "default" else f"{fmodule}/{fvariant}"
             msg = "warning" if self.get("DO_WARNING_EXTERNAL") == "yes" else "error"
@@ -1047,7 +1051,7 @@ class Builder:
                         #  os@-<name>:[v]: the version of the module in the plan
                         #  shown, not checked (as when building)
                         dep, shown = plan_version(dmodule, finfo[3])
-                        self.check_pkg(fmodule, fvariant, dep, shown=shown)
+                        self.check_pkg(fmodule, fvariant, dep, shown=shown, target=target_side(d, hook))
             return 0 if self.get("DO_WARNING_EXTERNAL") == "yes" else 1
 
         self.handle_module(fmodule, modref, depends_kind, is_aggregated)
@@ -1079,13 +1083,15 @@ class Builder:
 
         Walker(self).walk("for-all-modules-depends-with-meta", do_sync, module, name="do-sync")
 
-    def check_pkg(self, module: str, variant: str, pkg: str, quiet: bool = False, shown: str = "") -> int:
+    def check_pkg(self, module: str, variant: str, pkg: str, quiet: bool = False, shown: str = "",
+                  target: bool = False) -> int:
         """``check-pkg PKG`` (its messages to the console unless ``quiet``;
-        ``shown``: the version in the messages, see ospkg.plan_version)."""
+        ``shown``: the version in the messages, see ospkg.plan_version;
+        ``target``: a package of the target distribution)."""
         from scbi import ospkg
 
         sys.stdout.flush()
-        return ospkg.OsPackages(self.d).check_pkg(pkg, (lambda line: None) if quiet else self.out, shown)
+        return ospkg.OsPackages(self.d, target).check_pkg(pkg, (lambda line: None) if quiet else self.out, shown)
 
     def display_ref(self, module: str, variant: str, ref: str) -> str:
         """Port of ``get-module-display-ref``."""

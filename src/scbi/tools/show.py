@@ -229,11 +229,11 @@ def module_label(driver, module: str, ref: str, external: bool, host: bool) -> s
     """A module as --depends lists it: ``module[:version]``, an OS
     package with its version, ``host@`` for the build for the host in a
     cross build."""
-    from scbi.walker import get_pkg_version
+    from scbi.walker import get_os_pkg_version
 
     if ref == "NONE":
         if external:
-            v = get_pkg_version(driver, module)
+            v = get_os_pkg_version(driver, module)
             mod = f"{module}:{v}" if v else module
         else:
             mod = module

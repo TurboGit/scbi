@@ -387,12 +387,24 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 	\item[KEEP\_LOG\_DAYS] The number of days the logs are kept in \code{\$SCBI\_LOGS}. \\Default is 120.
 
 	\item[SCBI\_OS\_NAME] The acronym of the distribution (\code{deb}, \code{ubt}, \code{fed}...), computed by the driver; it can be set to force a distribution (\seeref{os-distributions}).
+
+	\item[SCBI\_TARGET\_OS\_NAME] In a cross build, the target distribution: the distribution whose OS packages the modules built for the target use (\seeref{target-distribution}). \\Default is the distribution of the OS packages table whose \code{targets} match \code{\$SCBI\_TARGET}, none if no distribution does. \code{none} gives no target distribution (the OS packages are then all the ones of the host, as before target distributions). Always empty in a native build.
+
+	\item[SCBI\_SYSROOT] In a cross build with a target distribution, the directory where its packages are installed (\seeref{target-distribution}). \\Default is \file{\$SCBI\_BDIR/sysroot/\$SCBI\_TARGET}.
+
+	\item[SCBI\_SYSROOT\_CACHE] The directory of the packages downloaded by \code{scbi sysroot} (\seeref{sysroot}). \\Default is \file{\$SCBI\_ARCHIVES/sysroot-<distribution>}.
+
+	\item[SCBI\_CMAKE\_TOOLCHAIN\_INCLUDES] CMake files (separated by colons) included by the CMake toolchain file of a cross build (\seeref{sysroot}), usually set by the \code{env} hook of a module.
 \end{description}
 
 The driver also sets the following variables, which the plug-ins can use:
 
 \begin{description}[before=\let\item\myitem]
 	\item[SCBI\_OS\_FAMILY] The family of the distribution: \code{dpkg}, \code{rpm}, \code{pacman}, empty if not known (\seeref{os-distributions}).
+
+	\item[SCBI\_TARGET\_OS\_FAMILY] The family of the target distribution of a cross build, empty without target distribution (\seeref{target-distribution}).
+
+	\item[SCBI\_SYSROOT\_PREFIX] The directory of the packages of the target distribution in the sysroot: \file{\$SCBI\_SYSROOT/<prefix>} (\code{prefix} field of the distribution, e.g. \file{ucrt64} for MSYS2), \code{\$SCBI\_SYSROOT} without prefix (\seeref{target-distribution}).
 
 	\item[SCBI\_OS\_VERSION, SCBI\_OS\_MAJOR\_VERSION] The version of the distribution, and its major version.
 
@@ -454,7 +466,8 @@ The discriminants are:
 	\item the architecture (e.g. \code{x86\_64}, \code{i686});
 	\item the words of the OS description (e.g. \code{debian}, \code{gnu}, \code{linux});
 	\item for a native build, the \code{native} discriminant;
-	\item for a cross build, the \code{cross} discriminant and each part of the target triplet prefixed with \code{target-} (e.g. \code{target-mingw32}, \code{target-arm}).
+	\item for a cross build, the \code{cross} discriminant and each part of the target triplet prefixed with \code{target-} (e.g. \code{target-mingw32}, \code{target-arm});
+	\item for a cross build with a target distribution (\seeref{target-distribution}), its acronym prefixed with \code{target-} (e.g. \code{target-mgw}).
 \end{itemize}
 
 The option \ddash{}stat displays the discriminants of the running machine.
@@ -2623,6 +2636,18 @@ to it. Its variants give the four environments of a build:
 	finds the target headers and libraries in its own directories, the
 	native compiler used for the build tools keeps its defaults), and
 	\code{pkg-config} and \code{cmake} set for the target libraries only.
+	With a target distribution (\seeref{target-distribution}): the
+	pkg-config files of its packages after the ones of the sandbox
+	(\code{\$SCBI\_SYSROOT\_PREFIX/lib/pkgconfig}...), the CMake toolchain
+	file written by \code{scbi sysroot} in \code{CMAKE\_TOOLCHAIN\_FILE}
+	(\seeref{sysroot}); the compilers are then the ones the toolchain file
+	names, in \code{PATH} (the sandbox or the system). For a MinGW target,
+	the Windows programs run with \code{wine}: \code{WINEPREFIX} in
+	\file{\$SCBI\_BDIR/.wine-<target>}, \code{WINEDEBUG=-all} and
+	\code{WINEPATH} (wine does not look for the DLLs in \code{PATH}) with
+	the \file{bin} directories of the global install of the target and of
+	the packages of the sysroot; a module whose DLLs are elsewhere adds its
+	\file{bin} directory to \code{WINEPATH} in its \code{env} hook.
 	\item[c-sandbox/host] The native sandbox, also in a cross build: for the
 	tools running on the host, such as a cross compiler built with the
 	native compiler of the sandbox (the cross binutils already installed in
@@ -3007,7 +3032,9 @@ packages:
 		\item [\code{family}] \code{dpkg}, \code{rpm} or \code{pacman} (mandatory);
 		\item [\code{id}] the os-release \code{ID} values detecting the distribution;
 		\item [\code{description}] a description;
-		\item [\code{repology}, \code{repology-version}] the repositories of the distribution in Repology, \code{\{major\}} and \code{\{minor\}} replaced by its version (the running one, else \code{repology-version}), used by \code{scbi package} (\seeref{package}).
+		\item [\code{repology}, \code{repology-version}] the repositories of the distribution in Repology, \code{\{major\}} and \code{\{minor\}} replaced by its version (the running one, else \code{repology-version}), used by \code{scbi package} (\seeref{package});
+		\item [\code{targets}] the target triplets (shell patterns) of the cross builds whose target distribution it is (\seeref{target-distribution}), e.g. \code{x86\_64-w64-mingw32ucrt} for \code{mgw};
+		\item [\code{repository}, \code{keyring}, \code{prefix}, \code{assume-installed}, \code{header-aliases}] for \code{scbi sysroot} (\seeref{sysroot}): the URL of the repository of the packages, the URL of the package of its signing keys without its version, the directory of the packages in the sysroot, the packages never installed in the sysroot (their dependents installed without them: e.g. the toolchain of the distribution, whose headers and runtime would hide the ones of the cross compiler), the names with inner capitals the headers of a Windows target are included by (\file{WinSock2.h} for \file{winsock2.h}, \seeref{sysroot}).
 	\end{description}
 	\item [\code{packages}] The \code{os@-} aliases. The value of an alias maps a family, a distribution or a version of a distribution (\code{<distrib>\textasciitilde{}<major>} or \code{<distrib>\textasciitilde{}<major>.<minor>}) to the packages (separated by spaces, or a list). For a distribution the most specific key is used: its version with major and minor, its major version, the distribution, its family. An empty value, or no value at all, means that no package is needed on the distribution: the dependency is known and always satisfied. An alias not in the table is an unknown dependency (see the \code{auto} variant, \seeref{variant}).
 \end{description}
@@ -3041,6 +3068,30 @@ An invalid file is an error. \code{scbi lint} checks a table file (unknown keys 
 \cmd{scbi format \ddash{}replace .os-packages.yaml}
 
 The former tables \file{.pkgs-<distrib>} and \file{.scbi-pkgs-<distrib>} are no longer read.
+
+\subsubsection{Cross builds: the target distribution}
+\label{target-distribution}
+\index{target distribution}\index{sysroot}\index{cross compilation!OS packages}
+
+\emph{Experimental:} the target distribution and its sysroot (\seeref{sysroot}) are new; the names of their variables (\code{SCBI\_TARGET\_OS\_NAME}, \code{SCBI\_SYSROOT}...) and of the fields of the OS packages table they use may still change.
+
+In a cross build the libraries a module links with are libraries for the target, not the ones of the host: their OS packages come from a distribution of the target, the \emph{target distribution}, installed in a directory of the build machine, the \emph{sysroot}. The target distribution is the one given by \code{SCBI\_TARGET\_OS\_NAME} (\code{none} for no target distribution), else the distribution of the OS packages table whose \code{targets} match the target triplet:
+
+\begin{lstlisting}[language={yaml}]
+distributions:
+  mgw:
+    family: pacman
+    targets: [x86_64-w64-mingw32ucrt]
+\end{lstlisting}
+
+Without target distribution (a native build, or no distribution for the target) all the \code{os@-} dependencies are the packages of the host, as before. With a target distribution, an \code{os@-} dependency is resolved by its kind:
+
+\begin{itemize}
+	\item in \code{build-depends}: a package of the host. The build dependencies are the tools running during the build (\code{swig}, \code{doxygen}, a code generator...): the host programs are used and what they produce is built for the target;
+	\item in \code{depends} and \code{tests-depends}: a package of the target distribution, its alias looked up for this distribution (\code{mgw:} values of the table) and checked against the packages installed in the sysroot (\code{SCBI\_SYSROOT}, \file{\$SCBI\_BDIR/sysroot/\$SCBI\_TARGET} by default). The sysroot is read as the database of the package manager of the family (\code{pacman}: \file{var/lib/pacman/local}, \code{dpkg}: \file{var/lib/dpkg/status}); a package not installed there is reported as \code{should be installed in the sysroot}; \code{scbi sysroot} installs them (\seeref{sysroot}).
+\end{itemize}
+
+A library needed at build time only (a header-only library, a static library) is a package of the target: it is given in \code{depends} (every \code{build-depends}, whatever its qualifier, is a package of the host). The modules built for the host (\code{host@}, \seeref{host-deps}) always use the packages of the host. In a cross build the \code{auto} variant (\seeref{variant}) checks the packages of the target distribution; the versions of the packages installed in the sysroot are part of the build ids, as the build of the modules they are a dependency of depends on them. The \code{\ddash{}stat} option displays the target distribution and the number of packages of its sysroot; the discriminant \code{target-<acronym>} (e.g. \code{target-mgw}) is set (\seeref{discriminants}).
 
 \subsection{Private Store}
 \index{Private Store}
@@ -3879,6 +3930,46 @@ The package is looked up on the network in Repology (\url{https://repology.org})
 The alias is the second argument, else \code{os@-} and the name of the package without a leading \code{lib}. The option \code{\ddash{}project=<name>} gives the Repology project, for a package of a project of one distribution only (e.g. \code{libboost-all-dev} is in the Debian project \code{boost-defaults}, \code{\ddash{}project=boost} gives the packages of the others).
 
 The entry is a draft: check the packages chosen before adding it to a table.
+
+\subsection{Sysroot of a cross build}
+\label{sysroot}
+\index{sysroot}\index{scbi sysroot}
+
+\emph{Experimental:} like the target distribution (\seeref{target-distribution}), \code{scbi sysroot}, its options and the files it writes may still change.
+
+The \code{scbi sysroot} sub-command installs in the sysroot (\code{\$SCBI\_SYSROOT}) the packages of the target distribution of a cross build (\seeref{target-distribution}) needed by modules:
+
+\cmd{scbi \ddash{}target=x86\_64-w64-mingw32ucrt sysroot c-foo}
+
+The packages needed are the \code{os@-} dependencies of the \code{depends} and \code{tests-depends} of the modules and of all their dependencies, resolved for the target distribution; not the ones of the \code{build-depends} (packages of the host), nor the ones of the \code{host@} modules (built for the host). For a module whose variant was chosen by \code{auto}, the packages of its \code{native} variant are added: once they are installed, the next build uses the native variant. The packages not installed are installed with their dependencies.
+
+The packages come from the repository of the distribution (the fields \code{repository}, \code{keyring} and \code{prefix} of the OS packages table, \seeref{os-packages-table}), for example for MSYS2:
+
+\begin{lstlisting}[language={yaml}]
+distributions:
+  mgw:
+    family: pacman
+    targets: [x86_64-w64-mingw32ucrt]
+    repository: https://repo.msys2.org/mingw/ucrt64
+    keyring: https://repo.msys2.org/msys/x86_64/msys2-keyring
+    prefix: ucrt64
+\end{lstlisting}
+
+Only the \code{pacman} family is supported. pacman runs on the sysroot with its own configuration (\file{etc/pacman.conf}), database (\file{var/lib/pacman}) and keyring (\file{etc/pacman.d/gnupg}) in the sysroot, under \code{fakeroot} when not run as root (the tools \code{pacman}, \code{gpg} and \code{fakeroot} are needed); the packages downloaded are kept in \code{\$SCBI\_SYSROOT\_CACHE}. The install scripts and the hooks of the packages are programs of the target: they are not run. The packages of the field \code{assume-installed} of the distribution are assumed installed (\code{pacman \ddash{}assume-installed}): for MSYS2 its toolchain (\code{gcc}, \code{headers}, \code{crt}...), a dependency of some packages (\code{clang}), whose C runtime headers would hide the ones of the cross compiler. The signatures of the packages are checked with the keys of the \code{keyring} package (its latest version), set up as \code{pacman-key \ddash{}populate} does (a local key signs its trusted keys, its revoked keys are removed), without \code{pacman-key}. The packages are then in \code{\$SCBI\_SYSROOT\_PREFIX} (\file{\$SCBI\_SYSROOT/ucrt64} for MSYS2).
+
+After each run the packages are made usable from the sysroot: in their pkg-config files the prefix of the packages (\file{/ucrt64}) is replaced by its directory in the sysroot (\code{PKG\_CONFIG\_SYSROOT\_DIR} is not used: it would also change the absolute paths of the pkg-config files of the modules), and the libtool archives (\file{*.la}) are removed. The CMake toolchain file of the cross build is written in \file{\$SCBI\_SYSROOT/toolchain.cmake}: the system of the target (\code{CMAKE\_SYSTEM\_NAME}, \code{Windows} for a MinGW target), the compilers \code{<target>-gcc}, \code{<target>-g++}, \code{<target>-gfortran} (and \code{<target>-windres}) found in \code{PATH} (those of the sandbox or of the system, e.g. the mingw-w64 compilers of Debian), the libraries, headers and CMake packages looked for in the sysroot, in the directory of the target of the cross compiler (\file{<prefix>/<target>} for \file{<prefix>/bin/<target>-gcc}: \file{/usr/x86\_64-w64-mingw32ucrt} for the compilers of Debian, with \file{pthread.h}...) and in the build directory only (\code{CMAKE\_FIND\_ROOT\_PATH}: the modules built for the target are found by their absolute paths, e.g. in \code{CMAKE\_PREFIX\_PATH}), the programs on the host; for Windows, \code{wine} runs the programs of the target (\code{CMAKE\_CROSSCOMPILING\_EMULATOR}: \code{try\_run}, the tests of \code{ctest}). It also includes the CMake files listed (separated by colons) in the variable \code{SCBI\_CMAKE\_TOOLCHAIN\_INCLUDES} of the environment of the build, which the \code{env} hook of a module can set: for example the programs of the host for the tools of a package of the target (the \code{moc} of Qt, whose package names a Windows program), defined before the package is looked for. The \code{c-sandbox} plug-in gives it to CMake (\seeref{build-environment}).
+
+For a Windows target the headers are also given under the names with capitals the Windows sources use, the file systems of Windows being case-insensitive while the headers of mingw-w64 are lowercase: \file{\$SCBI\_SYSROOT/include-case} holds links to the headers of the cross compiler and of the sysroot, for each one with its first letter in upper case (\file{Windows.h}) and for the names with inner capitals of the field \code{header-aliases} of the distribution (\file{WinSock2.h}, \file{WS2tcpip.h}, \file{TlHelp32.h}...), never hiding a real header (copies when links cannot be made); it is empty when the sysroot is on a case-insensitive file system, where the headers are found under any name. \code{c-sandbox} adds it to \code{CPATH}.
+
+After each change the list of the installed packages and their versions, the \emph{lock list}, is written in \file{\$SCBI\_SYSROOT/packages.lock} (a package and its version per line). The options:
+
+\begin{description}
+	\item[\ddash{}list] Lists the packages needed by the modules, their installed version (\code{-} when not installed) and the modules needing them; nothing is installed.
+	\item[\ddash{}lock=<file>] Installs the packages of a lock list at their versions (from the cache, else from the repository): another sysroot with the same packages, as long as the repository still has these versions.
+	\item[\ddash{}upgrade] Upgrades all the packages of the sysroot to the versions of the repository.
+\end{description}
+
+As the versions of the packages of the sysroot are part of the build ids (\seeref{target-distribution}), a change of the sysroot rebuilds the modules depending on the changed packages.
 
 \subsection{Create Source Archive}
 \label{createsourcearchive}

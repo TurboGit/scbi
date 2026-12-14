@@ -56,7 +56,7 @@ def depends_build_id(builder, modref: str) -> str:
     whatever the order of the dependencies (the chunks are sorted); run
     in a sub-shell in Bash, so an exit of the walker only ends the list."""
     from scbi.plugin.resolved import env_md5
-    from scbi.walker import Walker
+    from scbi.walker import Walker, target_side
 
     d = builder.d
     walker = Walker(builder)
@@ -66,15 +66,19 @@ def depends_build_id(builder, modref: str) -> str:
     max_level = 0 if is_meta else 1
     out: list[bytes] = []
     pkgs = d.sv.arrays.get("SCBI_PKGS", ("A", {}))[1]
+    #  the packages of the target distribution (installed in the sysroot,
+    #  their versions are part of the build id)
+    tpkgs = d.sv.arrays.get("SCBI_TARGET_PKGS", ("A", {}))[1]
 
     def callback(argv: list[str]) -> None:
         a = (argv + [""] * 7)[:7]
-        formodule, ref, level, _kind, is_ext, meta = a[:6]
+        formodule, ref, level, kind, is_ext, meta = a[:6]
         if _int(level) >= max_level and meta == "false":
             m, v = (d.plan.module_ref(ref, formodule) + ["", ""])[:2]
             #  one chunk per dependency
             if is_ext == "true":
-                out.append((" ".join(words(pkgs.get(m, ""))) + "\n").encode())
+                side = tpkgs if target_side(d, kind) else pkgs
+                out.append((" ".join(words(side.get(m, ""))) + "\n").encode())
             else:
                 path = f"{d.get('SCBI_BDIR')}/{m}/build-id-{v}"
                 if builder.is_host_dep(ref):

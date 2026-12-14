@@ -165,17 +165,31 @@ def plan_version(dep: str, ref: str) -> tuple[str, str]:
     return dep[:-len(":[v]")], shown
 
 
+def check_sysroot(pkgs: dict[str, str], pck: str, version: str) -> int:
+    """The packages of the target distribution: the ones installed in the
+    sysroot (SCBI_TARGET_PKGS), not looked for in its repository."""
+    if pkgs.get(pck):
+        return _installed(pkgs, pck, version)
+    return PKG_NOT_INSTALLED
+
+
 class OsPackages:
-    def __init__(self, driver):
+    def __init__(self, driver, target: bool = False):
+        """``target``: the packages of the target distribution of a cross
+        build (installed in the sysroot), else the ones of the host."""
         self.d = driver
-        self.family = driver.get("SCBI_OS_FAMILY")
+        self.target = target
+        self.family = driver.get("SCBI_TARGET_OS_FAMILY" if target else "SCBI_OS_FAMILY")
         #  a copy: in Bash the queries run in sub-shells (the parallel
         #  auto-variant jobs), a candidate version they record is not kept
-        self.pkgs = dict(array(driver, "SCBI_PKGS"))
+        self.pkgs = dict(array(driver, "SCBI_TARGET_PKGS" if target else "SCBI_PKGS"))
 
     def check_os(self, pck: str, version: str) -> int:
         """``check-${SCBI_OS_NAME}-pkg PCK VERSION`` (the fake OS of the
-        testsuite, scbi.setup.TEST_OS, is checked as Debian)."""
+        testsuite, scbi.setup.TEST_OS, is checked as Debian); the target
+        packages are the ones of the sysroot."""
+        if self.target:
+            return check_sysroot(self.pkgs, pck, version)
         checker = CHECKERS.get(self.family)
         if checker is None:
             checker = check_deb if self.family == "test" else check_none
@@ -192,14 +206,15 @@ class OsPackages:
         0 installed, 1 not installed or wrong version, 2 not found."""
         pkg, version = self._name_ver(arg)
         msg = "warning" if self.d.get("DO_WARNING_EXTERNAL") == "yes" else "error"
+        where = f" in the sysroot {self.d.get('SCBI_SYSROOT')}" if self.target else ""
         cpres = 0
-        for distname in words(get_pkg_name(self.d, pkg)):
+        for distname in words(get_pkg_name(self.d, pkg, self.target)):
             res = self.check_os(distname, version)
             if res == PKG_NOT_FOUND:
                 out(f"{msg}: {distname} not found")
                 cpres = 2
             elif res in (PKG_NOT_INSTALLED, VERSION_NOK):
-                out(f"{msg}: {distname}{_version_text(shown or version)} should be installed")
+                out(f"{msg}: {distname}{_version_text(shown or version)} should be installed{where}")
                 cpres = 1
         return cpres
 
@@ -207,11 +222,11 @@ class OsPackages:
         """Port of ``check-pkg-status``: 4 fields per package (status,
         required version, OS version, package name)."""
         pkg, version = self._name_ver(arg)
-        if unknown_alias(self.d, pkg):
+        if unknown_alias(self.d, pkg, self.target):
             #  no alias for the distribution: an unknown dependency
             return [str(PKG_NOT_FOUND), *words(version or "0"), "0", pkg]
         result: list[str] = []
-        for distname in words(get_pkg_name(self.d, pkg)):
+        for distname in words(get_pkg_name(self.d, pkg, self.target)):
             res = self.check_os(distname, version or "0")
             result += [str(res), *words(version or "0"), *words(self.pkgs.get(distname) or "0"),
                        *words(distname)]
@@ -319,5 +334,6 @@ class OsPackages:
             elif status == str(ERROR_HOOK_NOT_FOUND):
                 echo("2", *words(m), f"{m} auto mode must define a native variant")
             elif status == str(NO_OS_PACKAGE):
-                echo("1", *words(m), f"\u00a0\u00a0↳ no OS package on {self.d.get('SCBI_OS_NAME')}")
+                osname = self.d.get("SCBI_TARGET_OS_NAME" if self.target else "SCBI_OS_NAME")
+                echo("1", *words(m), f"\u00a0\u00a0↳ no OS package on {osname}")
         return lines

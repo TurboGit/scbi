@@ -39,6 +39,8 @@ ENTRY_POINTS = {
     "for-all-direct-modules-with-meta-ext": ("true", "both", "true", 1, "default"),
     "for-all-modules-build-depends-with-meta": ("true", "build-deps-1", "false", 99999, "build"),
     "for-all-modules-tests-depends-with-meta": ("true", "tests-deps", "false", 999999, "tests"),
+    #  the OS packages listed, not checked (scbi sysroot)
+    "for-all-modules-tests-depends-with-meta-ext": ("true", "tests-deps", "true", 999999, "tests"),
 }
 
 
@@ -47,24 +49,58 @@ def array(driver, name: str) -> dict[str, str]:
     return entry[1] if entry else {}
 
 
-def get_pkg_name(driver, pkg: str) -> str:
+#  the kinds of dependencies (walker kinds and hook names) whose OS
+#  packages are the ones of the host in a cross build: the tools running
+#  during the build
+HOST_KINDS = ("build", "build-depends")
+
+
+def target_side(driver, kind: str = "default") -> bool:
+    """The OS packages of a dependency of kind ``kind`` (``default``,
+    ``build``, ``tests`` or a hook name) are the ones of the target
+    distribution: a cross build with a target distribution
+    (SCBI_TARGET_OS_NAME), not a build dependency. Otherwise they are
+    the ones of the host."""
+    return bool(driver.get("SCBI_TARGET_OS_NAME")) and kind not in HOST_KINDS
+
+
+def _side(target: bool) -> tuple[str, str]:
+    """The arrays of the packages and of the aliases of a side."""
+    return ("SCBI_TARGET_PKGS", "SCBI_TARGET_ALIAS") if target else ("SCBI_PKGS", "SCBI_ALIAS")
+
+
+def get_pkg_name(driver, pkg: str, target: bool = False) -> str:
     """Port of ``get-pkg-name``: an ``os@-`` alias is looked up in
-    SCBI_ALIAS (echoed unquoted)."""
+    SCBI_ALIAS, SCBI_TARGET_ALIAS for the target distribution (echoed
+    unquoted)."""
     if pkg[:4] == "os@-":
         key = pkg.removesuffix(":[v]")
-        return " ".join(words(array(driver, "SCBI_ALIAS").get(key, "")))
+        return " ".join(words(array(driver, _side(target)[1]).get(key, "")))
     return pkg
 
 
-def unknown_alias(driver, pkg: str) -> bool:
-    """An ``os@-`` alias missing from SCBI_ALIAS (not one with an empty
-    value: no package needed on this distribution)."""
-    return pkg[:4] == "os@-" and pkg.removesuffix(":[v]") not in array(driver, "SCBI_ALIAS")
+def unknown_alias(driver, pkg: str, target: bool = False) -> bool:
+    """An ``os@-`` alias missing from SCBI_ALIAS (SCBI_TARGET_ALIAS for
+    the target), not one with an empty value: no package needed on this
+    distribution."""
+    return pkg[:4] == "os@-" and pkg.removesuffix(":[v]") not in array(driver, _side(target)[1])
 
 
-def get_pkg_version(driver, pkg: str) -> str:
+def get_pkg_version(driver, pkg: str, target: bool = False) -> str:
     """Port of ``get-pkg-version``."""
-    return " ".join(words(array(driver, "SCBI_PKGS").get(get_pkg_name(driver, pkg), "")))
+    return " ".join(words(array(driver, _side(target)[0]).get(get_pkg_name(driver, pkg, target), "")))
+
+
+def get_os_pkg_version(driver, pkg: str) -> str:
+    """The version of an OS package listed by the walker (a package of the
+    target distribution or of the host, by its name): in a cross build
+    with a target distribution, the version installed in the sysroot,
+    else the one of the host."""
+    if driver.get("SCBI_TARGET_OS_NAME"):
+        version = get_pkg_version(driver, pkg, True)
+        if version:
+            return version
+    return get_pkg_version(driver, pkg)
 
 
 class Walker:
@@ -99,11 +135,12 @@ class Walker:
             self.load_module(modref)
         return self.d.registry.loaded.get(f"{module}.{variant}.agg", "")
 
-    def check_pkg(self, module: str, ref: str) -> int:
-        """``check-pkg`` (queries the OS packages, scbi.ospkg)."""
+    def check_pkg(self, module: str, ref: str, target: bool = False) -> int:
+        """``check-pkg`` (queries the OS packages, scbi.ospkg; ``target``:
+        the packages of the target distribution)."""
         from scbi import ospkg
 
-        return ospkg.OsPackages(self.d).check_pkg(f"{module}:{ref}", self.b.out)
+        return ospkg.OsPackages(self.d, target).check_pkg(f"{module}:{ref}", self.b.out)
 
     # ------------------------------------------------------------ walker
 
@@ -247,14 +284,16 @@ class Walker:
             self.rectree.pop()
             return res
 
-        #  not a plug-in: an external dependency
+        #  not a plug-in: an external dependency (an OS package of the
+        #  target distribution or of the host, depending on its kind)
         ext = "true"
+        target = target_side(self.d, depends_kind)
         if with_ext == "true":
-            pkgname = get_pkg_name(self.d, modref)
+            pkgname = get_pkg_name(self.d, modref, target)
             if pkgname:
                 emit(pkgname)
         else:
-            if self.check_pkg(module, ref) == 1 and self.d.get("DO_WARNING_EXTERNAL") == "no":
+            if self.check_pkg(module, ref, target) == 1 and self.d.get("DO_WARNING_EXTERNAL") == "no":
                 raise Exit(1)
         return 0
 

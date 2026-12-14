@@ -143,6 +143,43 @@ def installed_packages(family: str, getvar: Callable[[str], str]) -> dict[str, s
     return pkgs
 
 
+def sysroot_packages(family: str, sysroot: str) -> dict[str, str]:
+    """The packages installed in the sysroot of the target distribution
+    of a cross build, read from its package database (pacman:
+    ``var/lib/pacman/local/*/desc``, dpkg: ``var/lib/dpkg/status``); none
+    for another family or a missing sysroot."""
+    pkgs: dict[str, str] = {}
+    if family == "pacman":
+        local = os.path.join(sysroot, "var", "lib", "pacman", "local")
+        try:
+            entries = sorted(os.listdir(local))
+        except OSError:
+            return pkgs
+        for entry in entries:
+            try:
+                with open(os.path.join(local, entry, "desc"), encoding="utf-8", errors="replace") as f:
+                    lines = f.read().splitlines()
+            except OSError:
+                continue
+            #  %NAME% / %VERSION% then the value on the next line
+            fields = {lines[i]: lines[i + 1].strip() for i in range(len(lines) - 1)
+                      if lines[i].startswith("%") and lines[i].endswith("%")}
+            if fields.get("%NAME%"):
+                pkgs[fields["%NAME%"]] = clean_version_string(fields.get("%VERSION%", ""))
+    elif family == "dpkg":
+        try:
+            with open(os.path.join(sysroot, "var", "lib", "dpkg", "status"), encoding="utf-8",
+                      errors="replace") as f:
+                stanzas = f.read().split("\n\n")
+        except OSError:
+            return pkgs
+        for stanza in stanzas:
+            fields = dict(line.split(":", 1) for line in stanza.splitlines() if ":" in line and line[:1] != " ")
+            if fields.get("Status", "").split()[-1:] == ["installed"] and fields.get("Package"):
+                pkgs[fields["Package"].strip()] = clean_version_string(fields.get("Version", "").strip())
+    return pkgs
+
+
 def load_os_table(plugins: str, bdir: str, cwd: str, testsuite: bool = False):
     """The OS packages table (scbi.ostable) and its issues (in the
     testsuite the aliases may be given for its fake distribution)."""

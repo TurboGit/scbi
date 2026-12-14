@@ -2,7 +2,9 @@
 # alias, the packages it stands for (see "OS dependencies" in doc/scbi.tex).
 #
 # distributions: <acronym> (SCBI_OS_NAME) with its family (how its packages
-# are queried: dpkg, rpm or pacman), the os-release ID it is detected by.
+# are queried: dpkg, rpm or pacman), the os-release ID it is detected by,
+# the target triplets of the cross builds it is the target distribution of
+# (targets: its packages installed in $SCBI_SYSROOT).
 #
 # packages: os@-<name> with the packages of a family, overridden for a
 # distribution (rhl:) or one of its versions (deb~12:, deb~12.4:); the most
@@ -71,6 +73,66 @@ distributions:
     description: MSYS2 MinGW (Windows, detected by the driver)
     repology:
       - msys2_ucrt64
+    #  the UCRT64 packages: the target distribution of a cross build to
+    #  the UCRT runtime (packages in $SCBI_SYSROOT)
+    targets:
+      - x86_64-w64-mingw32ucrt
+    #  for scbi sysroot: the repository, its keyring package, the
+    #  directory of the packages in the sysroot
+    repository: https://repo.msys2.org/mingw/ucrt64
+    keyring: https://repo.msys2.org/msys/x86_64/msys2-keyring
+    prefix: ucrt64
+    #  the toolchain of MSYS2 (a dependency of clang...): its headers and
+    #  runtime would hide the ones of the cross compiler
+    assume-installed:
+      - mingw-w64-ucrt-x86_64-gcc
+      - mingw-w64-ucrt-x86_64-cc
+      - mingw-w64-ucrt-x86_64-binutils
+      - mingw-w64-ucrt-x86_64-headers
+      - mingw-w64-ucrt-x86_64-headers-git
+      - mingw-w64-ucrt-x86_64-crt
+      - mingw-w64-ucrt-x86_64-crt-git
+      - mingw-w64-ucrt-x86_64-winpthreads
+      - mingw-w64-ucrt-x86_64-winpthreads-git
+    #  the Windows headers included with capitals inside their name by
+    #  Windows sources (the initial capital alone needs no entry)
+    header-aliases:
+      - AclAPI.h
+      - CommCtrl.h
+      - CommDlg.h
+      - DbgHelp.h
+      - IPHlpApi.h
+      - IPTypes.h
+      - LMCons.h
+      - LMErr.h
+      - MMSystem.h
+      - MSWSock.h
+      - NTSecAPI.h
+      - ObjBase.h
+      - OleAuto.h
+      - PowrProf.h
+      - SetupAPI.h
+      - ShellAPI.h
+      - ShlObj.h
+      - ShlwAPI.h
+      - TlHelp32.h
+      - UserEnv.h
+      - VersionHelpers.h
+      - WS2tcpip.h
+      - WinBase.h
+      - WinCrypt.h
+      - WinDef.h
+      - WinError.h
+      - WinIoCtl.h
+      - WinInet.h
+      - WinNT.h
+      - WinReg.h
+      - WinSock.h
+      - WinSock2.h
+      - WinSvc.h
+      - WinUser.h
+      - WinVer.h
+      - WtsApi32.h
 
 packages:
   os@-afterimage-dev:
