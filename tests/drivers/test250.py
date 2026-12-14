@@ -144,7 +144,8 @@ Libs: -L<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/lib -lz
 Cflags: -I<pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include
 ''')
     t.nruns('test -e .root/builds/sysroot/x86_64-w64-mingw32/xw64/lib/libz.la')
-    t.runs('grep -v "^#" .root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake | grep -v EMULATOR')
+    # (without the emulator, wine being installed or not)
+    t.runs('grep -v "^#" .root/builds/sysroot/x86_64-w64-mingw32/toolchain.cmake | grep -v EMULATOR | cat -s')
     t.clean_diff('''\
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
@@ -159,7 +160,6 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
-
 
 if(DEFINED ENV{SCBI_CMAKE_TOOLCHAIN_INCLUDES})
   string(REPLACE ":" ";" _scbi_includes "$ENV{SCBI_CMAKE_TOOLCHAIN_INCLUDES}")
