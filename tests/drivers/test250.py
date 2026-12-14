@@ -206,8 +206,8 @@ Winsock2.h <pwd>/cc/x86_64-w64-mingw32/include/winsock2.h
 Zlib.h <pwd>/.root/builds/sysroot/x86_64-w64-mingw32/xw64/include/zlib.h
 ''')
     else:
-        t.runs('ls -A .root/builds/sysroot/x86_64-w64-mingw32/include-case | wc -l')
-        t.diff('0')
+        t.is_(' '.join(os.listdir(os.path.join(t.root, '.root', 'builds', 'sysroot',
+                                              'x86_64-w64-mingw32', 'include-case'))), '==', '')
     t.sh('export PATH=$OLDPATH')
 
     # a second time: the files already fixed are kept
