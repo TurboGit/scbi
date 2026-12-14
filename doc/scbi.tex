@@ -3073,6 +3073,8 @@ The former tables \file{.pkgs-<distrib>} and \file{.scbi-pkgs-<distrib>} are no 
 \label{target-distribution}
 \index{target distribution}\index{sysroot}\index{cross compilation!OS packages}
 
+\emph{Experimental:} the target distribution and its sysroot (\seeref{sysroot}) are new; the names of their variables (\code{SCBI\_TARGET\_OS\_NAME}, \code{SCBI\_SYSROOT}...) and of the fields of the OS packages table they use may still change.
+
 In a cross build the libraries a module links with are libraries for the target, not the ones of the host: their OS packages come from a distribution of the target, the \emph{target distribution}, installed in a directory of the build machine, the \emph{sysroot}. The target distribution is the one given by \code{SCBI\_TARGET\_OS\_NAME}, else the distribution of the OS packages table whose \code{targets} match the target triplet:
 
 \begin{lstlisting}[language={yaml}]
@@ -3932,6 +3934,8 @@ The entry is a draft: check the packages chosen before adding it to a table.
 \subsection{Sysroot of a cross build}
 \label{sysroot}
 \index{sysroot}\index{scbi sysroot}
+
+\emph{Experimental:} like the target distribution (\seeref{target-distribution}), \code{scbi sysroot}, its options and the files it writes may still change.
 
 The \code{scbi sysroot} sub-command installs in the sysroot (\code{\$SCBI\_SYSROOT}) the packages of the target distribution of a cross build (\seeref{target-distribution}) needed by modules:
 

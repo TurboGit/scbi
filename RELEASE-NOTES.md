@@ -88,6 +88,17 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   longer applies).
 - The environment of a `with-variant` is given in cross builds.
 - A `host@` module is no longer listed as a missing OS package.
+- **Target distribution** (experimental): in a cross build, the `os@`
+  dependencies of the `depends` and `tests-depends` are packages of a
+  distribution of the target (`SCBI_TARGET_OS_NAME`, else the new field
+  `targets` of the OS packages table: `mgw` for
+  `x86_64-w64-mingw32ucrt`), installed in a sysroot (`SCBI_SYSROOT`);
+  the ones of the `build-depends` stay packages of the host. The
+  discriminant `target-<name>` is set. Without target distribution
+  nothing changes.
+- **`c-sandbox`**: with a target distribution, the CMake toolchain file
+  and the pkg-config files of the sysroot are given to the build, and for
+  a Windows target wine runs the programs of the target.
 
 ## Sources and updates
 
@@ -109,6 +120,11 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Sub-commands
 
+- **`scbi sysroot [--list|--upgrade|--lock=<file>] <modules>`** (new,
+  experimental): installs in the sysroot of a cross build the packages of
+  the target distribution needed by the modules (pacman distributions:
+  MSYS2), with a lock list to install the same versions again; writes the
+  CMake toolchain file of the cross build.
 - **`scbi package <package> [os@-<name>]`** (new): drafts the entry of
   the OS packages table for a package of the running distribution, looked
   up in Repology for every distribution of the table (alternatives and
