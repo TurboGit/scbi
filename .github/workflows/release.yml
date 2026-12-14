@@ -4,8 +4,11 @@
 #   ci       the jobs of ci.yml (tests on Python 3.9 to 3.14, lint and
 #            static analysis warning only), on the tag
 #   doc      the reference manual doc/scbi.pdf, its version the tag
-#   release  a draft GitHub release for the tag, the PDF and
-#            RELEASE-NOTES.md attached, its description RELEASE-NOTES.md
+#   vscode   the VSCode extension scbi-<version>.vsix (make vscode: its
+#            tests, then the package)
+#   release  a draft GitHub release for the tag, the PDF, the .vsix, the
+#            Bash completion (scbi-completion.bash) and RELEASE-NOTES.md
+#            attached, its description RELEASE-NOTES.md
 #            followed by the generated changelog; when the release exists
 #            (a run again), the files and the description are replaced
 #
@@ -67,8 +70,38 @@ jobs:
           path: doc/scbi.pdf
           if-no-files-found: error
 
+  vscode:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      #  the tests of the extension run the driver
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python -m pip install pyyaml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build the extension
+        run: make vscode
+
+      - name: Upload the extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: scbi-vscode
+          path: editors/vscode/scbi-*.vsix
+          if-no-files-found: error
+
   release:
-    needs: [ci, doc]
+    needs: [ci, doc, vscode]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -78,18 +111,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.TAG }}
-          sparse-checkout: RELEASE-NOTES.md
+          sparse-checkout: |
+            RELEASE-NOTES.md
+            bash_completion.d/scbi
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
         with:
           name: scbi-doc
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: scbi-vscode
+
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          cp bash_completion.d/scbi scbi-completion.bash
+          files=(scbi.pdf scbi-*.vsix scbi-completion.bash RELEASE-NOTES.md)
           {
             cat RELEASE-NOTES.md
             echo
@@ -97,9 +138,9 @@ jobs:
               -f tag_name="$TAG" --jq .body
           } > notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" scbi.pdf RELEASE-NOTES.md --clobber
+            gh release upload "$TAG" "${files[@]}" --clobber
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" scbi.pdf RELEASE-NOTES.md --draft \
+            gh release create "$TAG" "${files[@]}" --draft \
               --verify-tag --title "SCBI $TAG" --notes-file notes.md
           fi
