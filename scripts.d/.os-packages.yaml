@@ -974,7 +974,8 @@ packages:
     mgw: mingw-w64-ucrt-x86_64-texlive-core
   os@-texlive-latex-extra:
     dpkg: texlive-latex-extra
-    rpm: texlive-collection-latexrecommended
+    #  no latexextra collection on Red Hat 9: the packages used (Sphinx math)
+    rpm: texlive-collection-latexrecommended texlive-anyfontsize tex-preview
     fed: texlive-collection-latexextra
     mgw: mingw-w64-ucrt-x86_64-texlive-latex-extra
   os@-theora-dev:
