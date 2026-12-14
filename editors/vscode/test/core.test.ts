@@ -35,6 +35,9 @@ const SCBI = ["-m", "scbi"];
 
 function driver(args: string[], input: string, cwd: string) {
   process.env.PYTHONPATH = path.join(REPO, "src");
+  //  the plug-ins of the repository: the driver does not look for them in
+  //  the current directory, and the CI runners have no $HOME/.config/scbi
+  process.env.SCBI_PLUGINS = path.join(REPO, "scripts.d");
   return run("python3", [...SCBI, ...args], input, cwd);
 }
 
