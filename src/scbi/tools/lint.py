@@ -1,4 +1,5 @@
-"""scbi lint: checks of YAML plug-ins (scbi.plugin.lint).
+"""scbi lint: checks of YAML plug-ins (scbi.plugin.lint) and of the
+layers of the OS packages table (scbi.ostable).
 
 Bash plug-ins are not checked: they are converted to YAML once with
 ``python3 -m scbi.convert``.
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from scbi import ostable
 from scbi.bashcompat import words
 from scbi.getopt import getopt
 from scbi.plugin import yamlfmt
@@ -22,6 +24,7 @@ USAGE = """
 SCBI-LINT {version}
 
 {argv0} lint [options] plug-in1 [plug-in2...]
+{argv0} lint [options] .os-packages.yaml
 
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
@@ -34,7 +37,9 @@ SCBI-LINT {version}
 
 Checks YAML plug-ins (<name>.yaml): unknown hooks and keys, structure and
 values, conditions, environment actions; warnings for empty hooks and
-variables not known in a hook.
+variables not known in a hook. Checks the OS packages tables
+(.os-packages[-<id>].yaml, .scbi-os-packages[-<id>].yaml): keys, families,
+distributions; warnings for a value repeating the one of its family.
 
 With --json the output is a JSON list of the issues, each one an object
 with the keys file, line, column (1-based), level (error or warning),
@@ -77,6 +82,18 @@ def main(driver, args: list[str]) -> int:
             print(f"========== Handle {display(driver, path)}")
         plugin = path.name[: -len(".yaml")]
         text = sys.stdin.read() if stdin else path.read_text(errors="replace")
+        if ostable.is_table_file(path):
+            for line, level, message in lint_table(driver, path, text):
+                if level == ERROR:
+                    status = 1
+                elif not warnings:
+                    continue
+                if as_json:
+                    found.append({"file": str(path), "line": line, "column": 1 if line else 0,
+                                  "level": level, "hook": "", "message": message})
+                else:
+                    print(f"   {level + ':':<8} {message}" + (f" (line {line})" if line else ""))
+            continue
         #  the variables given to the hooks by the environment file and by
         #  the plug-ins used (env of the dependencies, inherited plug-ins)
         known = frozenset(driver.envfile.settings) | frozenset(driver.envfile.passthrough)
@@ -102,3 +119,22 @@ def main(driver, args: list[str]) -> int:
         print(json.dumps(found, indent=1))
     sys.stdout.flush()
     return status
+
+
+def lint_table(driver, path: Path, text: str) -> list[tuple[int, str, str]]:
+    """The issues (line, level, message) of a layer of the OS packages
+    table; a layer other than the main table is checked against it (its
+    distributions are known)."""
+    known = None
+    main = Path(driver.get("SCBI_PLUGINS")) / ostable.FILE
+    if path.name != ostable.FILE and main.is_file() and main.resolve() != path.resolve():
+        known, _ = ostable.load([main])
+    try:
+        data = ostable.load_data(text, path.name)
+    except ostable.TableError as e:
+        return [(0, ERROR, str(e))]
+    out = []
+    for issue in ostable.check_data(data, text, path.name, known):
+        _, _, line = issue.where.rpartition(":")
+        out.append((int(line) if line.isdigit() else 0, ERROR if issue.error else "warning", issue.message))
+    return out

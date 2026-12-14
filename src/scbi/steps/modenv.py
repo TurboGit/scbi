@@ -121,6 +121,8 @@ class ModuleEnv:
         if self.is_meta_module(modref):
             mode = self.walker.aggregate_mode(modref) or mode
         if host:
+            #  the build for the host: the variant of the plan for the host
+            variant = self.b.host_variant(modref, module, variant)
             tvdir = self.b.host_dir(module, variant)
             target = self.d.get("SCBI_HOST")
         else:
@@ -154,7 +156,7 @@ class ModuleEnv:
         self._record(f"\n# {modref}\n")
         if self.b.is_host_dep(modref):
             #  the build for the host: its directories, its native hooks
-            hvdir = self.b.host_dir(module, variant)
+            hvdir = self.b.host_dir(module, self.b.host_variant(modref, module, variant))
             builddir = "src" if self.d.get("SCBI_ISOOT") == "false" else "build"
             self.b.modules_dir[module] = f"{hvdir}/install"
             self.b.modules_dir[f"{module}@src"] = f"{hvdir}/src"

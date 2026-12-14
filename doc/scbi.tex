@@ -70,7 +70,7 @@
 \lstdefinelanguage{yaml}
 {
 	alsoletter={-},
-	keywords={true,false,yes,no,plugin,depends,vcs,options,protocol,packages,config-options,cross,variants,patches,for,in,if,then,else,version,write,append,setup,wrapup,archive,file,plan,modules,functions,params,run,proxy,inherit,hooks,name,from,variants,vars,passthrough,echo,prefix,source-tree,exclude},
+	keywords={true,false,yes,no,plugin,depends,vcs,options,protocol,packages,config-options,cross,variants,patches,for,in,if,then,else,version,write,append,setup,wrapup,archive,file,plan,modules,functions,params,run,proxy,inherit,hooks,name,from,variants,vars,passthrough,echo,prefix,source-tree,exclude,distributions},
 	keywordstyle=\color{black}\bfseries,
 	sensitive=false,
 	comment=[l]{\#},
@@ -386,15 +386,17 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 
 	\item[KEEP\_LOG\_DAYS] The number of days the logs are kept in \code{\$SCBI\_LOGS}. \\Default is 120.
 
-	\item[SCBI\_OS\_NAME] The 3-letter acronym of the distribution (\code{deb}, \code{ubt}, \code{fed}...), computed by the driver; it can be set to force a distribution (\seeref{os-deps}).
+	\item[SCBI\_OS\_NAME] The acronym of the distribution (\code{deb}, \code{ubt}, \code{fed}...), computed by the driver; it can be set to force a distribution (\seeref{os-distributions}).
 \end{description}
 
 The driver also sets the following variables, which the plug-ins can use:
 
 \begin{description}[before=\let\item\myitem]
+	\item[SCBI\_OS\_FAMILY] The family of the distribution: \code{dpkg}, \code{rpm}, \code{pacman}, empty if not known (\seeref{os-distributions}).
+
 	\item[SCBI\_OS\_VERSION, SCBI\_OS\_MAJOR\_VERSION] The version of the distribution, and its major version.
 
-	\item[SCBI\_OS\_CODENAME, SCBI\_OS\_ID] The code name and the identifier of the distribution (as given by \code{lsb\_release}).
+	\item[SCBI\_OS\_CODENAME, SCBI\_OS\_ID] The code name and the identifier of the distribution (from \file{/etc/os-release}, as \code{lsb\_release} gives them).
 
 	\item[SCBI\_IS\_WINDOWS] \code{yes} on Windows, else \code{no}. The driver runs with the Python of MSYS2 or Cygwin, or with a Windows Python (\code{sys.platform} \code{win32}, MSYS2 providing the tools); \code{SCBI\_HOST} is then \code{x86\_64-mingw64} (\code{x86\_64-cygwin} with Cygwin).
 
@@ -830,7 +832,7 @@ The following options are supported:
 
 	\label{force-prefix}\index{force prefix}To rebuild some modules only, give them on the command line with the \code{force@} prefix: \code{scbi \ddash{}deps force@c-gmp c-mpfr} rebuilds \code{c-gmp} (all its variants handled, or the one given: \code{force@c-gmp/shared}), \code{c-mpfr} is built only when it is not up to date. The module is rebuilt also when it is reached as a dependency of another module of the command line. A module rebuilt keeps its build id when nothing changed: the modules depending on it are not rebuilt. As with \ddash{}force, a \code{force@} module is not looked up in the binary stores.
 
-	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies, and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}, \code{tests-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item or a branch (\code{elif}, \code{else}) not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits (or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
+	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies, and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}, \code{tests-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item or a branch (\code{elif}, \code{else}) not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits, with or without a name (\seeref{inheritance}; or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
 
 	\item[-p | \ddash{}purge{[:only]}] Removes the build directory of the module, then builds it unless \code{only} is given. With \ddash{}deps all the modules handled (the dependencies too) are purged.
 
@@ -860,7 +862,7 @@ The following options are supported:
 		\item for a Python module (a \file{pyproject.toml}, \file{setup.py} or \file{setup.cfg} in its sources or build directory), the modules imported by its Python files, found in the \file{site-packages} (or \file{dist-packages}) directories of the other modules; an import in a \code{try} block is optional: it counts as a use, it is never reported as undeclared;
 		\item with \code{trace}, the files opened and the programs run by the commands of the \code{config}, \code{build}, \code{install} and \code{tests} steps, recorded with \code{strace} in \file{logs/trace} of the module (a file per process, \file{<step>.<pid>}): everything is seen (tools found in \code{PATH}, \file{.pc} files, data, Python imports...), at the price of a slower build. Without \code{strace}, a warning is displayed and the other sources are used.
 	\end{itemize}
-	With \code{trace}, the OS packages used are checked too. The files of the system opened or run (regular files under \file{/usr}, \file{/lib*}, \file{/bin}, \file{/sbin}) are mapped to the packages owning them (\code{dpkg-query -S}); a package to which an \code{os@-<name>} of the distribution maps (\file{.pkgs-<distrib>}) is reported when no \code{os@} dependency of the module, nor of its dependencies (direct or not, the testsuite ones included), gives it, directly or through the dependencies of the packages (\code{Depends}, \code{Pre-Depends}, \code{Provides}): \code{uses os@-zlib1g-dev (zlib1g-dev), not a dependency: /usr/include/zlib.h}, a warning, an error with \code{error}. As in the \code{Build-Depends} of Debian, the base of a build is never reported: \code{build-essential} (the C library, the compiler, \code{make}...) and the Essential packages, with their dependencies; nor a package no \code{os@} name maps to. Only on Debian and Ubuntu: elsewhere the OS packages are not checked.
+	With \code{trace}, the OS packages used are checked too. The files of the system opened or run (regular files under \file{/usr}, \file{/lib*}, \file{/bin}, \file{/sbin}) are mapped to the packages owning them (\code{dpkg-query -S}); a package to which an \code{os@-<name>} of the distribution maps (\seeref{os-packages-table}) is reported when no \code{os@} dependency of the module, nor of its dependencies (direct or not, the testsuite ones included), gives it, directly or through the dependencies of the packages (\code{Depends}, \code{Pre-Depends}, \code{Provides}): \code{uses os@-zlib1g-dev (zlib1g-dev), not a dependency: /usr/include/zlib.h}, a warning, an error with \code{error}. As in the \code{Build-Depends} of Debian, the base of a build is never reported: \code{build-essential} (the C library, the compiler, \code{make}...) and the Essential packages, with their dependencies; nor a package no \code{os@} name maps to. Only on the distributions of the \code{dpkg} family (Debian, Ubuntu): elsewhere the OS packages are not checked.
 
 	With \code{trace}, the connections to the network (an IP address but the loopback, or a DNS server, even the local one) attempted by the commands of the \code{config}, \code{build} and \code{install} steps are reported too, as a warning (\code{uses the network}, \code{(cut by the isolation)} with \code{isolate}), unless the \code{isolate} hook of the module has \code{network}.
 
@@ -1485,6 +1487,11 @@ parentheses. The operands are:
 	meta-module, a meta-module aggregating its modules, a module installed
 	in an aggregate.
 \end{description}
+
+The operands marked \emph{(commands)} are only available in the
+conditions of the command hooks: in the guard of an item of a value or
+environment list, they are an error when the plug-in is read (reported
+by \code{scbi lint}).
 
 Conditions never select between variants: this is done with the
 qualifiers (\seeref{yaml-plugin}).
@@ -2660,9 +2667,25 @@ build-depends:
 
 The tool can still be built for the target when a module needs it there
 (\code{c-cmake} without \code{host@}, or \code{scbi \ddash{}target=...
-c-cmake}). In a cross build a \code{host@} dependency is:
+c-cmake}). A module may also need its own build for the host, for
+example a library whose build runs its code generator: in its
+\code{build-depends}, \code{if cross: host@<itself>} (in a native build
+this would be a recursive dependency, hence the guard):
+
+\begin{lstlisting}[language={yaml}]
+plugin: c-orb
+build-depends:
+  - if cross: host@c-orb
+\end{lstlisting}
+
+In a cross build a \code{host@} dependency is:
 
 \begin{itemize}
+	\item built for the host with its variant and version in the plan as
+	the run for the host sees it: the groups and \code{@on} lines of the
+	target discriminants (\code{cross}, \code{target-<name>}) do not apply
+	to it, the variant of this build is asked to the driver for the host
+	(\code{scbi show \ddash{}module-ref:variant});
 	\item built for the host with \code{\ddash{}deps}, by a run of the driver
 	without \code{\ddash{}target} (\code{scbi \ddash{}deps <module>}, with the
 	plug-ins, build directory, environment, plan, jobs and update options
@@ -2929,33 +2952,95 @@ The \code{depends} hook lists dependencies on other plug-ins or on external libr
 	os@-<name>
 \end{lstlisting}
 
-\code{os@-<name>} is looked up in a table giving the name of the package for the OS.
+\code{os@-<name>} is looked up in the OS packages table, which gives the packages it stands for on each distribution.
 
-A distribution is named by a 3-letter acronym (\code{deb}, \code{ubt}, \code{rhl} for example); the \code{\ddash{}stat} option lists the supported distributions.
+\subsubsection{Distributions}
+\label{os-distributions}
+\index{distribution}
 
-The tables are read from these files, in this order:
-
-\begin{enumerate}
-	\item \file{.pkgs-<distrib>[-<id>]} in \code{\$SCBI\_PLUGINS};
-	\item \file{.scbi-pkgs-<distrib>[-<id>]} in \code{\$SCBI\_BDIR} (the sandbox);
-	\item \file{.scbi-pkgs-<distrib>[-<id>]} in the current directory.
-\end{enumerate}
+A distribution is named by a short acronym (\code{deb}, \code{ubt}, \code{rhl}, \code{cos}, \code{fed}, \code{mgw}...), the value of \code{SCBI\_OS\_NAME}; the \code{\ddash{}stat} option lists the supported distributions. Each distribution belongs to a family, the way its packages are queried (\code{SCBI\_OS\_FAMILY}):
 
 \begin{description}
-	\item [\code{<distrib>}] The acronym of the distribution, possibly followed by its \emph{major} and \emph{minor} version, separated by a tilde \textasciitilde{}.
+	\item [\code{dpkg}] Debian and its derivatives (\code{dpkg-query}, \code{apt-cache});
+	\item [\code{rpm}] Red Hat and its derivatives (\code{dnf}, \code{rpm});
+	\item [\code{pacman}] MSYS2 on Windows.
+\end{description}
 
-For example on \code{Debian 10.6} the files are read in this order:
+On Linux the distribution is detected from \file{/etc/os-release}: its \code{ID} is looked up in the \code{id} lists of the table, else the words of its \code{ID\_LIKE} in order. So a derivative not in the table, e.g. AlmaLinux (\code{ID\_LIKE="rhel centos fedora"}), is handled as \code{rhl}; it can be given its own entry (see below). A distribution not found is \code{none}: its \code{os@-} dependencies are never checked. On Windows the distribution is \code{mgw} (MSYS2) or \code{win}.
+
+\subsubsection{The OS packages table}
+\label{os-packages-table}
+\index{os packages table}
+\index{.os-packages.yaml}
+
+The table is the YAML file \file{.os-packages.yaml} of the plug-ins directory:
+
+\begin{lstlisting}[language={yaml}]
+distributions:
+  deb:
+    family: dpkg
+    id: [debian]
+    description: Debian
+  rhl:
+    family: rpm
+    id: [rhel]
+  fed:
+    family: rpm
+    id: [fedora]
+
+packages:
+  os@-boost-dev:
+    dpkg: libboost-all-dev
+    rpm: boost-devel
+    rhl: boost
+  os@-curl4:
+    dpkg: libcurl3
+    deb~12: libcurl4
+  os@-gmic-dev:
+    dpkg: libgmic-dev
+    fed: gmic-devel
+\end{lstlisting}
+
+\begin{description}
+	\item [\code{distributions}] The distributions, by acronym, with their fields:
+	\begin{description}
+		\item [\code{family}] \code{dpkg}, \code{rpm} or \code{pacman} (mandatory);
+		\item [\code{id}] the os-release \code{ID} values detecting the distribution;
+		\item [\code{description}] a description;
+		\item [\code{repology}, \code{repology-version}] the repositories of the distribution in Repology, \code{\{major\}} and \code{\{minor\}} replaced by its version (the running one, else \code{repology-version}), used by \code{scbi package} (\seeref{package}).
+	\end{description}
+	\item [\code{packages}] The \code{os@-} aliases. The value of an alias maps a family, a distribution or a version of a distribution (\code{<distrib>\textasciitilde{}<major>} or \code{<distrib>\textasciitilde{}<major>.<minor>}) to the packages (separated by spaces, or a list). For a distribution the most specific key is used: its version with major and minor, its major version, the distribution, its family. An empty value, or no value at all, means that no package is needed on the distribution: the dependency is known and always satisfied. An alias not in the table is an unknown dependency (see the \code{auto} variant, \seeref{variant}).
+\end{description}
+
+In the example, \code{os@-boost-dev} is \code{libboost-all-dev} on Debian, \code{boost} on Red Hat and \code{boost-devel} on Fedora; \code{os@-curl4} is \code{libcurl4} on Debian 12 and \code{libcurl3} on other versions and on Ubuntu; \code{os@-gmic-dev} is no package on Red Hat.
+
+The table is read from these files, in this order, each one adding to or overriding the previous ones (per alias and key, per distribution and field):
 
 \begin{enumerate}
-	\item \code{.pkgs-deb}
-	\item \code{.pkgs-deb\textasciitilde{}10}
-	\item \code{.pkgs-deb\textasciitilde{}10.6}
+	\item \file{.os-packages.yaml} then \file{.os-packages-<id>.yaml} in \code{\$SCBI\_PLUGINS};
+	\item \file{.scbi-os-packages.yaml} then \file{.scbi-os-packages-<id>.yaml} in \code{\$SCBI\_BDIR} (the sandbox);
+	\item \file{.scbi-os-packages.yaml} then \file{.scbi-os-packages-<id>.yaml} in the current directory.
 \end{enumerate}
 
-So \code{.pkgs-deb\textasciitilde{}10} can add entries or override the ones of \code{.pkgs-deb}.
+\code{<id>} is any name, e.g. the project the file is for; the files with an \code{<id>} are read in alphabetical order. A file may add distributions, for example to give AlmaLinux its own packages:
 
-\item [\code{<id>}] An optional string, for the tables of a project. Such a file is read after the one without \code{<id>}, so it can override its entries.
-\end{description}
+\begin{lstlisting}[language={yaml}]
+distributions:
+  alm:
+    family: rpm
+    id: [almalinux]
+packages:
+  os@-boost-dev:
+    alm: boost-devel
+\end{lstlisting}
+
+An invalid file is an error. \code{scbi lint} checks a table file (unknown keys and fields, families, distributions, aliases not named \code{os@-<name>}; a warning for a value which is the one of its family) and \code{scbi format} writes it in its canonical form (the aliases sorted, in an alias the families then the distributions in the order of the table, each followed by its versions; comments kept):
+
+\cmd{scbi lint .os-packages.yaml}
+
+\cmd{scbi format \ddash{}replace .os-packages.yaml}
+
+The former tables \file{.pkgs-<distrib>} and \file{.scbi-pkgs-<distrib>} are no longer read.
 
 \subsection{Private Store}
 \index{Private Store}
@@ -3004,9 +3089,8 @@ The driver also computes the settings not given by the environment or the
 environment file: the directories (\seeref{build-env}), the number of
 days the logs are kept (\code{KEEP\_LOG\_DAYS}), the e-mail notification
 (\code{SCBI\_EMAIL\_NOTIFICATION}), the distribution (\code{SCBI\_OS\_NAME}:
-\code{deb}, \code{ubt}, \code{cos}, \code{fed}, \code{rhl}, \code{mingw},
-\code{win} or \code{none}), its installed packages and the \code{os@-}
-aliases (\seeref{os-deps}). The values of the ini files are expanded as by
+one of the OS packages table, \code{win} or \code{none}), its installed
+packages and the \code{os@-} aliases (\seeref{os-packages-table}). The values of the ini files are expanded as by
 a shell (variables, \code{\textasciitilde{}}, quotes, \code{\$(command)},
 globs), without running one. The resolved build plan is cached in
 \file{\$SCBI\_BDIR/.cache/plan-<signature>.json} (see \ddash{}clear-cache).
@@ -3431,7 +3515,7 @@ The following options are supported:
 
 	\item[\ddash{}module-ref:{[}version|variant|full{]} ] Displays the variant, the version or both of the modules, from the command line or the build plan.
 
-	\item[\ddash{}resolved] \index{resolved plug-in}Displays the plug-in of each module resolved for its module reference (the variant and version of the command line, else of the build plan) and the target: the plug-in the driver actually uses, without variants. Each hook is written once, as a plain hook: the one selected for the variant (variants including others, \code{common}, \code{cross}, inheritance and OS variants applied), or for a cumulative hook (\code{depends}, \code{env}, \code{config-options}...) the items of all the selected ones, in order. In the value and environment lists the \code{if} guards are evaluated (an item whose guard cannot be evaluated outside a build is kept with it); the command bodies, the functions and the variables are kept as written. The hooks doing nothing (the placeholders of the OS variants) are left out. The output is a valid YAML plug-in, preceded by a comment giving the module reference, the target and the plan. It is what the build id of the module compares (without its \code{env} hook, \seeref{options}). For example:
+	\item[\ddash{}resolved] \index{resolved plug-in}Displays the plug-in of each module resolved for its module reference (the variant and version of the command line, else of the build plan) and the target: the plug-in the driver actually uses, without variants. Each hook is written once, as a plain hook: the one selected for the variant (variants including others, \code{common}, \code{cross}, inheritance and OS variants applied), or for a cumulative hook (\code{depends}, \code{env}, \code{config-options}...) the items of all the selected ones, in order. In the value and environment lists the \code{if} guards are evaluated (an item whose guard cannot be evaluated outside a build is kept with it); the command bodies, the functions and the variables are kept as written; the command hooks inherited under a name (\code{name: base}, \seeref{inheritance}) are given as the functions they are (\code{base-post-install}). The hooks doing nothing (the placeholders of the OS variants) are left out. The output is a valid YAML plug-in, preceded by a comment giving the module reference, the target and the plan. It is what the build id of the module compares (without its \code{env} hook, \seeref{options}). For example:
 
 	\cmd{scbi show \ddash{}resolved c-darktable/all}
 
@@ -3646,7 +3730,9 @@ The \code{scbi lint} sub-command checks plug-ins for common errors:
 
 \cmd{scbi lint lcms2}
 
-A plug-in is given by name (\file{\$SCBI\_PLUGINS/<name>.yaml}) or by path.
+A plug-in is given by name (\file{\$SCBI\_PLUGINS/<name>.yaml}) or by path;
+a file of the OS packages table (\file{.os-packages.yaml}...) is checked
+as such (\seeref{os-packages-table}).
 All the problems found are reported:
 
 \begin{itemize}
@@ -3763,6 +3849,36 @@ The comments are kept: a comment line goes with the key or list item it
 precedes (and moves with it), an end of line comment with its line; the
 comments at the top of the file (separated from the first key by a blank
 line) and at the end stay there.
+
+A file of the OS packages table is formatted with its own canonical form
+(\seeref{os-packages-table}).
+
+\subsection{OS packages entry}
+\label{package}
+\index{package}
+\index{Repology}
+
+The \code{scbi package} sub-command drafts the entry of the OS packages table (\seeref{os-packages-table}) for a package of the running distribution (on Windows, the MSYS2 one, \code{mgw}):
+
+\cmd{scbi package libgmic-dev os@-gmic-dev}
+
+\begin{lstlisting}[language={yaml}]
+# Repology project gmic (check the packages before use)
+
+packages:
+  os@-gmic-dev:
+    dpkg: libgmic-dev
+    fed: gmic-devel
+    mingw: mingw-w64-ucrt-x86_64-gmic
+
+# not found: rhl cos rky
+\end{lstlisting}
+
+The package is looked up on the network in Repology (\url{https://repology.org}), which gathers the repositories of the distributions (the query tools of the distribution, \code{dpkg-query}, \code{dnf}..., are not needed): the project of the package gives the packages of each distribution of the table, in the repositories of its \code{repology} field. For each distribution the package with the same role (development files, Python module, other) and the closest name is chosen (the unversioned one, else the highest version), the others as good are given in a comment (\code{\# or: ...}). The entry is factored per family as in the table; a distribution without package is given an empty value when its family has one, and is listed as \code{not found}. When the alias is already in the table its current entry is shown in a comment.
+
+The alias is the second argument, else \code{os@-} and the name of the package without a leading \code{lib}. The option \code{\ddash{}project=<name>} gives the Repology project, for a package of a project of one distribution only (e.g. \code{libboost-all-dev} is in the Debian project \code{boost-defaults}, \code{\ddash{}project=boost} gives the packages of the others).
+
+The entry is a draft: check the packages chosen before adding it to a table.
 
 \subsection{Create Source Archive}
 \label{createsourcearchive}

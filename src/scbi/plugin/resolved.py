@@ -31,7 +31,7 @@ from scbi.hooks.context import HookContext
 from scbi.hooks.evaluate import GuardContext, set_plugin_vars
 from scbi.plugin import catalog, expr, yamlfmt, yamlwrite
 from scbi.plugin.lift import parse_hook_name
-from scbi.plugin.model import Commands, EnvOps, Guarded, HookKey, LocalAssign, PluginDef, Values
+from scbi.plugin.model import Commands, EnvOps, Function, Guarded, HookKey, LocalAssign, PluginDef, Values
 from scbi.plugin.resolve import get_hook, variant_hooks
 
 
@@ -83,6 +83,21 @@ def _no_op(hook: str, spec, body) -> bool:
     if spec is not None and spec.cumulative and isinstance(body, (Values, EnvOps)):
         return not (body.items if isinstance(body, Values) else body.ops)
     return hook.startswith(("pre-", "post-")) and isinstance(body, Commands) and body.is_nop()
+
+
+def _named_hooks(registry, pdef: PluginDef) -> dict[str, Function]:
+    """The command hooks a plug-in inherits under a name (``inherit``
+    with ``name: <n>``: ``<n>-post-install``...), called from its hooks as
+    functions, as they are run."""
+    result: dict[str, Function] = {}
+    for inh in pdef.inherits:
+        if not inh.name or inh.name == pdef.name:
+            continue
+        for fname in sorted(registry.functions):
+            body = registry.functions[fname]
+            if isinstance(body, Commands) and parse_hook_name(inh.name, fname) is not None:
+                result[fname] = Function((), body.script)
+    return result
 
 
 def _hook_names(registry, module: str) -> list[str]:
@@ -137,6 +152,7 @@ def resolve_module(driver, module: str, variant: str, kind: str, ref: str) -> Pl
     for d in (registry.layers(module) or []) if module in registry.definitions else []:
         pdef.variables.update(d.variables)
         pdef.functions.update(d.functions)
+        pdef.functions.update(_named_hooks(registry, d))
     for hook in _hook_names(registry, module):
         body = _hook_body(driver, module, variant, kind, ref, hook)
         if body is not None:

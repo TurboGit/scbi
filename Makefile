@@ -5,17 +5,9 @@
 #
 #     $ make
 #
-#  Check the plug-ins:
+#  Check the plug-ins and the OS packages table:
 #
 #     $ make lint
-#
-#  Synchronize the OS packages for supported platforms:
-#
-#     $ make sync-os-deps
-#
-#  Sorting OS packages for supported platforms:
-#
-#     $ make sort-pkgs
 #
 #  Run the regression testsuite:
 #
@@ -26,7 +18,7 @@
 #     $ make doc
 #
 
-.SILENT: test sort-pkgs sync-os-deps lint
+.SILENT: test lint
 
 .PHONY: unit test vscode vscode-smoke
 
@@ -40,7 +32,7 @@ LIB_DIR=$(HOME)/.local/lib/scbi
 BASH_TOOLS=scbi-lint scbi-format scbi-store scbi-source-archive scbi-show scbi-shell
 
 #  Get SHA-1 of last commit in core SCBI
-CORE_SHA1=$(shell git log -1 --format="%h" -- src/scbi pyproject.toml scripts.d/.pkgs-* \
+CORE_SHA1=$(shell git log -1 --format="%h" -- src/scbi pyproject.toml scripts.d/.os-packages*.yaml \
 	bash_completion.d/*)
 CORE_VER=$(shell git describe $(CORE_SHA1))
 
@@ -90,7 +82,7 @@ clean.install:
 PYTHON ?= python3
 
 lint:
-	PYTHONPATH=src $(PYTHON) -m scbi lint --error scripts.d/c-*.yaml
+	PYTHONPATH=src $(PYTHON) -m scbi lint --error scripts.d/c-*.yaml scripts.d/.os-packages.yaml
 	echo No problem detected
 
 #  Unit tests of the driver
@@ -123,39 +115,5 @@ vscode:
 vscode-smoke:
 	cd editors/vscode && npx tsc -p . && \
 	  $(if $(DISPLAY),,xvfb-run -a) node out/test/smoke/run.js
-
-#  All .pkgs files but debian one
-ALLPKGS := $(wildcard scripts.d/.pkgs-*)
-PKGS    := $(filter-out scripts.d/.pkgs-deb, $(ALLPKGS))
-
-#  Sort list of package entries in .pkgs-* files
-sort-pkgs:
-	for pkgs in $(ALLPKGS); do \
-		head -2 $$pkgs > tmp; \
-		tail +3 $$pkgs | LC_ALL=C sort >> tmp; \
-		mv tmp $$pkgs; \
-	done
-
-#  Sync deb pkgs from all other distribs
-to-deb:
-	for pkgs in $(PKGS); do \
-	   diff <( cat $$pkgs | grep -v '^#' | cut -d' ' -f1 | sort ) \
-	        <( cat scripts.d/.pkgs-deb | grep -v '^#' | cut -d' ' -f1 | sort ) \
-		| grep '^<' | cut -d' ' -f2 > tmp; \
-	   cat tmp >> scripts.d/.pkgs-deb; \
-	done
-
-#  Sync all distribs pkgs from deb one
-from-deb: to-deb
-	for pkgs in $(PKGS); do \
-	   diff <( cat scripts.d/.pkgs-deb | grep -v '^#' | cut -d' ' -f1 | sort ) \
-	        <( cat $$pkgs | grep -v '^#' | cut -d' ' -f1 | sort ) \
-		| grep '^<' | cut -d' ' -f2 > tmp; \
-	   cat tmp >> $$pkgs; \
-	done
-
-sync-os-deps: from-deb sort-pkgs
-
-.NOTPARALLEL: sync-os-deps
 
 force:

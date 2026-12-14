@@ -1,0 +1,121 @@
+[
+ {
+  "binnames": [
+   "libarchive",
+   "libarchive-devel",
+   "bsdtar",
+   "bsdcpio",
+   "bsdcat",
+   "bsdunzip"
+  ],
+  "repo": "fedora_45",
+  "srcname": "libarchive",
+  "subrepo": "release",
+  "version": "3.8.9"
+ },
+ {
+  "binname": "mingw-w64-ucrt-x86_64-libarchive",
+  "repo": "msys2_ucrt64",
+  "srcname": "mingw-w64-libarchive",
+  "version": "3.8.11"
+ },
+ {
+  "binnames": [
+   "libarchive-debugsource",
+   "libarchive-debuginfo",
+   "bsdcat",
+   "bsdcpio",
+   "bsdtar",
+   "libarchive-devel",
+   "libarchive"
+  ],
+  "repo": "almalinux_9",
+  "srcname": "libarchive",
+  "subrepo": "BaseOS",
+  "version": "3.5.3"
+ },
+ {
+  "binnames": [
+   "libarchive",
+   "libarchive-devel",
+   "bsdtar",
+   "bsdcpio",
+   "bsdcat",
+   "bsdunzip",
+   "libarchive-debuginfo",
+   "libarchive-debugsource"
+  ],
+  "repo": "centos_stream_10",
+  "srcname": "libarchive",
+  "subrepo": "BaseOS",
+  "version": "3.7.7"
+ },
+ {
+  "binnames": [
+   "libarchive-dev",
+   "libarchive13t64",
+   "libarchive-tools"
+  ],
+  "repo": "debian_13",
+  "srcname": "libarchive",
+  "subrepo": "trixie/main",
+  "version": "3.7.4"
+ },
+ {
+  "binnames": [
+   "mingw32-libarchive",
+   "mingw32-libarchive-static",
+   "mingw32-bsdtar",
+   "mingw32-bsdcat",
+   "mingw32-bsdcpio",
+   "mingw64-libarchive",
+   "mingw64-libarchive-static",
+   "mingw64-bsdtar",
+   "mingw64-bsdcat",
+   "mingw64-bsdcpio",
+   "mingw32-libarchive-debuginfo",
+   "mingw64-libarchive-debuginfo"
+  ],
+  "repo": "fedora_45",
+  "srcname": "mingw-libarchive",
+  "subrepo": "release",
+  "version": "3.5.1"
+ },
+ {
+  "binnames": [
+   "libarchive",
+   "libarchive-devel",
+   "bsdtar",
+   "bsdcpio",
+   "bsdcat",
+   "libarchive-debuginfo",
+   "libarchive-debugsource"
+  ],
+  "repo": "rocky_9",
+  "srcname": "libarchive",
+  "subrepo": "BaseOS",
+  "version": "3.5.3"
+ },
+ {
+  "binnames": [
+   "libarchive-dev",
+   "libarchive13t64",
+   "libarchive-tools"
+  ],
+  "repo": "ubuntu_24_04",
+  "srcname": "libarchive",
+  "subrepo": "noble-updates/main",
+  "version": "3.7.2"
+ },
+ {
+  "binnames": [
+   "libarchive-dev",
+   "libarchive13t64",
+   "libarchive-tools"
+  ],
+  "repo": "ubuntu_24_04",
+  "srcname": "libarchive",
+  "subrepo": "noble/main",
+  "version": "3.7.2"
+ }
+]

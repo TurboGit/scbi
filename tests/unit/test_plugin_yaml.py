@@ -355,6 +355,18 @@ for f in $2; do printf '%s\x1e' "$f"; $f /p x86_64-linux-gnu default 2>/dev/null
 """
 
 
+@pytest.mark.parametrize("item", ["if is-dir(/usr/include): -DA=1", "if not ok(\"true\"): -DA=1",
+                                  "if variant == x and is-file(a): -DA=1", "if status == 0: -DA=1"])
+def test_command_only_condition_rejected(tmp_path, item):
+    #  the guards of the lists are evaluated without the command language
+    p = tmp_path / "p.yaml"
+    p.write_text(yaml.safe_dump({"config-options": [{item.split(": ")[0]: [item.split(": ")[1]]}]}))
+    with pytest.raises(yamlfmt.FormatError, match="only available in the conditions of command hooks"):
+        yamlfmt.load(p)
+    p.write_text(yaml.safe_dump({"config-options": [{"if exists(/usr/include) and not empty($X)": ["-DA=1"]}]}))
+    yamlfmt.load(p)
+
+
 def test_unknown_builtin_rejected(tmp_path):
     p = tmp_path / "p.yaml"
     p.write_text("depends: [\"$(cat file)\"]\n")
