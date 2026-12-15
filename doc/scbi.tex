@@ -2020,7 +2020,7 @@ The line used is the one of the file of the \code{archive} hook for the version 
 The hook is not part of the build id: adding a line does not rebuild the module. The lines of the archives of a build are displayed by \code{scbi show \ddash{}archive-sha256} (\seeref{show}). \code{scbi lint} checks the lines, that a file has only one SHA-256 and that the files are archives of the \code{archive} hook (its \code{file} field, a variable matching any text).
 
 \begin{hook}{patches}{[common|<variant>]}{value}
-The patch files to apply (in \code{\$SCBI\_PATCH}). \code{REF} is the version of the module, to apply a patch to some versions only.
+The patch files (found in \code{\$SCBI\_PATCH}) to apply. \code{REF} is the version of the module, to apply a patch to some versions only.
 \hookio{\code{\$PREFIX \$TARGET \$VARIANT \$KIND \$REF}}{array
 	\begin{enumerate}
 		\item <patch-file-1>
@@ -2324,7 +2324,7 @@ isolate:
 \end{lstlisting}
 
 
-\subsubsection{Calling order}
+\subsection{Hooks calling order}
 \index{hook!calling order}
 
 The hooks giving information (\code{vcs}, \code{archive}, \code{version}, \code{patches}, \code{external-env}, \code{out-of-tree}, \code{prefix}, the dependencies, the environments, \code{config-options}, \code{run}...) are called by the driver when needed, in no specific order.
@@ -2815,9 +2815,7 @@ config-options:
 \label{build-kind}
 \index{helpers!get-build-type} \index{build kind}
 
-The most common build variant is \code{Release} vs \code{Debug}. Rather than defining variant hooks for it, use the function \code{get-build-type}:
-
-\cmd{get-build-type <config> <default>}
+The most common build variant is \code{Release} vs \code{Debug}. Rather than defining variant hooks for it, use the function \code{get-build-type}.
 
 (\code{\$(get-build-type <config> <default>)} in a value,
 \code{VAR = get-build-type <config> <default>} in a command hook,
@@ -3324,7 +3322,7 @@ With \ddash{}parallel the independent modules of a build are handled at the same
 	\item Each module is built by a process of the driver with the options of the run and its build plan. One module at a time is displayed as it runs: its output so far (the start of its build, its first steps), then its lines as they come. When it ends, the next one is the oldest module in a \code{build} or \code{tests} step, otherwise the oldest module in progress not waiting for a build slot. When it waits for a build slot, the module holding the slot is displayed in its place: the rest of its output is displayed later, after its first line repeated and marked \code{(continued)}, so that the module displayed is always the one progressing. The modules ending meanwhile are displayed after the displayed one, as one block each, so that the lines of two modules are never mixed. The modules in progress and their step in the status bar (\ddash{}progress), for example \code{[3/42] gmp:B|~~mpfr:B\ldots{}~~isl:C|}: the prefix common to all the names (\code{c-}) is dropped, a step is a letter (\code{S} setup, \code{C} config, \code{B} build, \code{I} install, \code{T} tests, \code{W} wrapup) followed by a spinner while it runs or by \ldots{} while it waits for a build slot (a braille spinner, an ASCII one when the terminal cannot show it). The names are shortened when the line is too long. The report logs and the step logs are the ones of a sequential build.
 
 	\item At the end, a summary tells how parallel the build was: the average number of modules running and the share of the time with 1, 2... modules running (a table, 12 counts per row, \code{-} for a count never reached), the time with a free place but no module ready (the modules waiting for their dependencies: a chain of dependencies cannot be built in parallel), and the time the \code{build} and \code{tests} steps waited for a build slot (with one slot, the builds themselves are done one after the other: only the other steps overlap). The timeline of the build (each module started, its steps, the build slot taken and given back, its end, with the time) is in \file{\$SCBI\_LOGS/<day>/<target>-parallel.log}. On the console the summary has no time-stamp (it is in the report log of \code{build}), e.g. for \ddash{}parallel=8:
-	\begin{lstlisting}
+	\begin{lstlisting}[basicstyle=\scriptsize]
 parallel build: 212 modules in 0:42:17, 8 at a time
   on average 6.1 modules running
   modules running    1    2    3    4    5    6    7    8
