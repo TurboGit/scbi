@@ -20,6 +20,7 @@
 \usepackage{enumitem}
 \usepackage{tabto}
 \usepackage{dirtree}
+\usepackage[most]{tcolorbox}
 \usepackage{hyperref}
 \usepackage{xcolor}
 
@@ -133,6 +134,52 @@
 \newcommand{\cmd}[1]{\tabto{1cm}\hspace{0.5cm}\texttt{\textbf{\$} #1}}
 
 \setitemize[0]{font=\bfseries, label=$\bullet$ }
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% HOOKS
+
+% A hook of the reference: a numbered subsubsection (in the table of
+% contents) and a card with its syntax, its kind, its description and
+% (\hookio) its parameters and return value.
+%
+%   \begin{hook}[<label>]{<name>}{<qualifiers>}{<kind>}
+%   <short description>
+%   \hookio[<body example>]{<parameters>}{<returns>}
+%   \end{hook}
+%
+% <label> defaults to hook:<name>; <kind> is command, value or env.
+
+\definecolor{hookbar}{RGB}{31,73,125}
+\definecolor{hookbg}{RGB}{241,245,250}
+
+\newcommand{\hooklabel}[2]{\if\relax\detokenize{#1}\relax
+	\label{hook:#2}\else\label{#1}\fi}
+
+\newenvironment{hook}[4][]{%
+	\subsubsection{\texorpdfstring{\texttt{#2}}{#2}}%
+	\hooklabel{#1}{#2}\index{hook!#2}%
+	\begin{tcolorbox}[enhanced,
+		colback=hookbg, colframe=hookbar, arc=1.5mm,
+		boxrule=0.6pt, left=2mm, right=2mm, top=1mm, bottom=1mm,
+		before skip=1ex, after skip=2ex,
+		fonttitle=\ttfamily\bfseries\large,
+		title={#2\ \mdseries\normalsize #3\hfill
+			\textnormal{\footnotesize\itshape #4 hook}},
+		segmentation style={dashed, hookbar!60, line width=0.4pt}]%
+	\setlength{\parskip}{0.8ex}%
+}{%
+	\end{tcolorbox}%
+}
+
+\newcommand{\hookio}[3][]{%
+	\tcblower
+	\begin{description}[style=sameline, font=\itshape\bfseries,
+		leftmargin=2.8cm, labelwidth=2.6cm, labelsep=0.2cm,
+		itemsep=0.5ex, topsep=0pt, partopsep=0pt]
+		\setlist[enumerate]{topsep=0.3ex, itemsep=0.2ex, leftmargin=1.8em}%
+		\item[Parameters] #2
+		\if\relax\detokenize{#1}\relax\else\item[Body] #1\fi
+		\item[Returns] #3
+	\end{description}}
 
 % let section start on a new page
 \let\stdsection\section
@@ -1854,30 +1901,25 @@ this reference a hook which can be given per variant is written
 cumulative hooks (\seeref{yaml-plugin}). The parameters are variables
 of the hook body; the result of a value hook is its list of values.
 
-\subsubsection{Description}
+\begin{hook}{vcs}{[<variant>]}{value}
+Describes the VCS of the module sources.
+\hookio{none}{array
+	\begin{enumerate}
+		\item proxy: the name of a proxy, or \emph{default} for the default one of the system (\seeref{proxy}).
+		\item options: a comma-separated list of options: \emph{none}, \emph{no-recursive}, \emph{lfs}, \emph{submodule:PATH:URL}. The latter changes the \code{URL} of a submodule when the repository is cloned or updated; several \emph{submodule} options can be given.
+		\item protocol: \emph{git}, \emph{svn}, \emph{hg}.
+		\item URL: the location of the repository, with its protocol.
+		\item DIR (optional): the directory of the module when the repository hosts several projects, mostly for non-standard Subversion layouts. If \code{URL} points to the tree containing the \code{trunk}, \code{branches} and \code{tags} directories, SCBI looks for the sources in:
+		\begin{itemize}
+			\item \code{<root>/trunk/\$DIR}
+			\item \code{<root>/[branches|tags]/<VER>/\$DIR}
+			\item \code{<root>/[branches|tags]/\$DIR/<VER>}
+		\end{itemize}
+	\end{enumerate}}
+\end{hook}
 
-\begin{description}[font=\large\texttt]
-
-	\item[vcs {[}<variant>{]}] \index{hook!vcs}Describes the VCS of the module sources.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} NONE
-		\item[return] \tabto{2cm} array
-		\begin{enumerate}
-			\item proxy: the name of a proxy, or \emph{default} for the default one of the system (\seeref{proxy}).
-			\item options: a comma-separated list of options: \emph{none}, \emph{no-recursive}, \emph{lfs}, \emph{submodule:PATH:URL}. The latter changes the \code{URL} of a submodule when the repository is cloned or updated; several \emph{submodule} options can be given.
-			\item protocol: \emph{git}, \emph{svn}, \emph{hg}.
-			\item URL: the location of the repository, with its protocol.
-			\item DIR (optional): the directory of the module when the repository hosts several projects, mostly for non-standard Subversion layouts. If \code{URL} points to the tree containing the \code{trunk}, \code{branches} and \code{tags} directories, SCBI looks for the sources in:
-			\begin{itemize}
-				\item \code{<root>/trunk/\$DIR}
-				\item \code{<root>/[branches|tags]/<VER>/\$DIR}
-				\item \code{<root>/[branches|tags]/\$DIR/<VER>}
-			\end{itemize}.
-		\end{enumerate}
-	\end{description}
-
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 vcs:
   proxy: default
   options: none
@@ -1885,41 +1927,40 @@ vcs:
   url: http://github.com/mm2/Little-CMS
 \end{lstlisting}
 
-	The fields can also be given as a list of values, in this order. The
-	\code{vcs} hook of a given variant can be selected by the environment:
+The fields can also be given as a list of values, in this order. The
+\code{vcs} hook of a given variant can be selected by the environment:
 
-	\begin{description}[style=standard]
-		\item[\code{SCBI\_<module>\_VCS\_VARIANT}] \hfill \\
-		When set, the \code{vcs} hook of the variant \code{\$\{SCBI\_<module>\_VCS\_VARIANT\}} of the module \code{<module>} is used before the other ones.
+\begin{description}[style=standard]
+	\item[\code{SCBI\_<module>\_VCS\_VARIANT}] \hfill \\
+	When set, the \code{vcs} hook of the variant \code{\$\{SCBI\_<module>\_VCS\_VARIANT\}} of the module \code{<module>} is used before the other ones.
 
-		\item[\code{SCBI\_VCS\_VARIANT}] The same for all the modules.
-	\end{description}
+	\item[\code{SCBI\_VCS\_VARIANT}] The same for all the modules.
+\end{description}
 
-	\index{rewrite!rewrite-vcs}
-	Finally, the function \code{rewrite-vcs} of the environment
-	file (\seeref{env-files}) receives the five values of the
-	\code{vcs} hook and prints them, possibly rewritten.
+\index{rewrite!rewrite-vcs}
+Finally, the function \code{rewrite-vcs} of the environment
+file (\seeref{env-files}) receives the five values of the
+\code{vcs} hook and prints them, possibly rewritten.
 
-	\item[archive {[}<variant>{]}] \label{hookarchive}\index{hook!archive}Describes the archive of the module sources: its name and location.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$VERSION}
-		\item[return] \tabto{2cm} array
-		\begin{enumerate}
+\begin{hook}[hookarchive]{archive}{[<variant>]}{value}
+Describes the archive of the module sources: its name and location.
+\hookio{\code{\$VERSION}}{array
+	\begin{enumerate}
 		\item proxy: the name of a proxy, or \emph{default} for the default one of the system (\seeref{proxy}).
 		\item options: the options given to the download tool (see protocol below), or \emph{none}.
 		\item protocol: \emph{scp}, \emph{cp}, \emph{wget}, \emph{curl}, \emph{ftp}, \emph{none}.
 		\item URL: where the archive can be downloaded.
 		\item file: the name of the archive, possibly with \$VERSION.
 		\item DIR (optional): the directory of the sources (possibly with \$VERSION) when the archive hosts several projects.
-		\end{enumerate}
-	\end{description}
+	\end{enumerate}}
+\end{hook}
 
-	The tar archives (uncompressed, gzip, Bzip2, XZ, and Zstandard from Python 3.14) and the zip archives are extracted by the driver itself, no tool is needed. The other formats need their tool: \code{tar} for the tar archives compressed otherwise (Zstandard before Python 3.14, with \code{unzstd}, lzip...), \code{7z} for the \file{.7z} archives.
+The tar archives (uncompressed, gzip, Bzip2, XZ, and Zstandard from Python 3.14) and the zip archives are extracted by the driver itself, no tool is needed. The other formats need their tool: \code{tar} for the tar archives compressed otherwise (Zstandard before Python 3.14, with \code{unzstd}, lzip...), \code{7z} for the \file{.7z} archives.
 
-	An archive is extracted once, into \file{archive-src} in the directory of the module, then used again while its version, its file and its DIR do not change. With \code{--update} the archive is checked again: it is extracted again only when its content changed (its SHA-256 is compared with the one of the archive extracted), whether it was downloaded again or not; a local archive (protocol or URL \emph{none}) replaced by another one is then extracted again. An extraction which did not complete (interrupted build) is always done again.
+An archive is extracted once, into \file{archive-src} in the directory of the module, then used again while its version, its file and its DIR do not change. With \code{--update} the archive is checked again: it is extracted again only when its content changed (its SHA-256 is compared with the one of the archive extracted), whether it was downloaded again or not; a local archive (protocol or URL \emph{none}) replaced by another one is then extracted again. An extraction which did not complete (interrupted build) is always done again.
 
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 archive:
   proxy: default
   options: --no-check-certificate
@@ -1928,42 +1969,40 @@ archive:
   file: cmake-$VERSION.tar.gz
 \end{lstlisting}
 
-	The archive is kept in \code{\$SCBI\_ARCHIVES} with its SHA-1
-	(\file{<file>.sha1}, downloaded from URL when the server has
-	one). With \ddash{}update, the archive is downloaded again when
-	missing or when the SHA-1 of the server differs from the local
-	one. Without \ddash{}update, a local archive matching its local
-	SHA-1 (or without one) is used as is, the server is not
-	accessed. The local archive and its SHA-1 are only replaced by a
-	successful download: when the download fails (archive removed
-	from the server, server down, HTTP error) the local archive, if
-	any, is used. The \emph{curl} protocol is run with
-	\code{\ddash{}fail}, an HTTP error page is never saved as the
-	archive.
+The archive is kept in \code{\$SCBI\_ARCHIVES} with its SHA-1
+(\file{<file>.sha1}, downloaded from URL when the server has
+one). With \ddash{}update, the archive is downloaded again when
+missing or when the SHA-1 of the server differs from the local
+one. Without \ddash{}update, a local archive matching its local
+SHA-1 (or without one) is used as is, the server is not
+accessed. The local archive and its SHA-1 are only replaced by a
+successful download: when the download fails (archive removed
+from the server, server down, HTTP error) the local archive, if
+any, is used. The \emph{curl} protocol is run with
+\code{\ddash{}fail}, an HTTP error page is never saved as the
+archive.
 
-	The \code{archive} hook of a given variant can be selected by the environment:
+The \code{archive} hook of a given variant can be selected by the environment:
 
-	\begin{description}[style=standard]
-		\item[\code{SCBI\_<module>\_ARCHIVE\_VARIANT}] \hfill \\
-		When set, the \code{archive} hook of the variant \code{\$\{SCBI\_<module>\_ARCHIVE\_VARIANT\}} of the module \code{<module>} is used before the other ones.
+\begin{description}[style=standard]
+	\item[\code{SCBI\_<module>\_ARCHIVE\_VARIANT}] \hfill \\
+	When set, the \code{archive} hook of the variant \code{\$\{SCBI\_<module>\_ARCHIVE\_VARIANT\}} of the module \code{<module>} is used before the other ones.
 
-		\item[\code{SCBI\_ARCHIVE\_VARIANT}] The same for all the modules.
-	\end{description}
+	\item[\code{SCBI\_ARCHIVE\_VARIANT}] The same for all the modules.
+\end{description}
 
-	\index{rewrite!rewrite-archive}
-	Finally, the function \code{rewrite-archive} of the
-	environment file (\seeref{env-files}) receives the six values of
-	the \code{archive} hook and prints them, possibly rewritten.
+\index{rewrite!rewrite-archive}
+Finally, the function \code{rewrite-archive} of the
+environment file (\seeref{env-files}) receives the six values of
+the \code{archive} hook and prints them, possibly rewritten.
 
-	\item[archive-sha256 {[}common|<variant>{]}] \index{hook!archive-sha256}\label{hookarchivesha}The SHA-256 of the archives of the module, one \code{<sha256>  <file>} line per archive, as printed by \code{sha256sum} (the \code{*} binary marker accepted, the digest in upper or lower case): an upstream \file{SHA256SUMS} file can be pasted as is.
+\begin{hook}[hookarchivesha]{archive-sha256}{[common|<variant>]}{value}
+The SHA-256 of the archives of the module, one \code{<sha256>  <file>} line per archive, as printed by \code{sha256sum} (the \code{*} binary marker accepted, the digest in upper or lower case): an upstream \file{SHA256SUMS} file can be pasted as is.
+\hookio{none}{array of \code{<sha256>  <file>}}
+\end{hook}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} none
-		\item[return] \tabto{2cm} array of \code{<sha256>  <file>}
-	\end{description}
-
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 archive:
   proxy: default
   options: none
@@ -1976,53 +2015,56 @@ archive-sha256:
   - fd4829912cddd12f84181c3451cc752be224643e87fac497b69edddadc49b4f2  gmp-6.2.1.tar.xz
 \end{lstlisting}
 
-	The line used is the one of the file of the \code{archive} hook for the version built (\code{gmp-6.3.0.tar.xz} for \code{c-gmp:\#6.3.0}), so variants using different archives need nothing special. Before the archive is extracted (downloaded, prefetched or in the archive store), its SHA-256 is compared with this one: when they differ, the build fails (\code{SHA-256 mismatch}), nothing is extracted and an archive that can be downloaded is renamed \file{<file>.bad} (downloaded again at the next run; a local archive, the only copy, is kept). An archive already extracted is checked again only when its file or its SHA-256 in the plug-in changes. Without a line for the file, the archive is used without check, as before.
+The line used is the one of the file of the \code{archive} hook for the version built (\code{gmp-6.3.0.tar.xz} for \code{c-gmp:\#6.3.0}), so variants using different archives need nothing special. Before the archive is extracted (downloaded, prefetched or in the archive store), its SHA-256 is compared with this one: when they differ, the build fails (\code{SHA-256 mismatch}), nothing is extracted and an archive that can be downloaded is renamed \file{<file>.bad} (downloaded again at the next run; a local archive, the only copy, is kept). An archive already extracted is checked again only when its file or its SHA-256 in the plug-in changes. Without a line for the file, the archive is used without check, as before.
 
-	The hook is not part of the build id: adding a line does not rebuild the module. The lines of the archives of a build are displayed by \code{scbi show \ddash{}archive-sha256} (\seeref{show}). \code{scbi lint} checks the lines, that a file has only one SHA-256 and that the files are archives of the \code{archive} hook (its \code{file} field, a variable matching any text).
+The hook is not part of the build id: adding a line does not rebuild the module. The lines of the archives of a build are displayed by \code{scbi show \ddash{}archive-sha256} (\seeref{show}). \code{scbi lint} checks the lines, that a file has only one SHA-256 and that the files are archives of the \code{archive} hook (its \code{file} field, a variable matching any text).
 
-	\item[patches {[}common|<variant>{]}] \index{hook!patches}The patch files to apply (in \code{\$SCBI\_PATCH}). \code{REF} is the version of the module, to apply a patch to some versions only.
+\begin{hook}{patches}{[common|<variant>]}{value}
+The patch files to apply (in \code{\$SCBI\_PATCH}). \code{REF} is the version of the module, to apply a patch to some versions only.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT \$KIND \$REF}}{array
+	\begin{enumerate}
+		\item <patch-file-1>
+		\item <patch-file-2>
+		\item if ref =\textasciitilde{} 7.8: <patch-for-7.8>
+		\item ...
+	\end{enumerate}}
+\end{hook}
 
-	The patches are applied by the driver itself, as \code{patch -p1} from the root of the sources (no \code{patch} tool needed): unified diffs (with the git headers: new and deleted files, renames, modes) or context diffs, the text around them ignored. As with GNU patch, a hunk is looked for at the nearest offsets then with a fuzz of 1 and 2 context lines; the hunks not applied are saved in \file{<file>.rej} and the file is kept as \file{<file>.orig} when the patch does not match exactly; the module then fails (\code{patch <file> does not apply}).
+The patches are applied by the driver itself, as \code{patch -p1} from the root of the sources (no \code{patch} tool needed): unified diffs (with the git headers: new and deleted files, renames, modes) or context diffs, the text around them ignored. As with GNU patch, a hunk is looked for at the nearest offsets then with a fuzz of 1 and 2 context lines; the hunks not applied are saved in \file{<file>.rej} and the file is kept as \file{<file>.orig} when the patch does not match exactly; the module then fails (\code{patch <file> does not apply}).
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT \$KIND \$REF}
-		\item[return] \tabto{2cm} array
-		\begin{enumerate}
-			\item <patch-file-1>
-			\item <patch-file-2>
-			\item if ref =\textasciitilde{} 7.8: <patch-for-7.8>
-			\item ...
-		\end{enumerate}
-	\end{description}
+\begin{hook}[source-tree]{source-tree}{[<variant>]}{value}
+The source
+tree of the build made of the sources of several modules, for a module
+whose sources are spread over several repositories.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{array of entries (\code{from}, \code{to}, \code{exclude})}
+\end{hook}
 
-	\item[source-tree {[}<variant>{]}] \index{hook!source-tree}\label{source-tree}The source
-	tree of the build made of the sources of several modules, for a module
-	whose sources are spread over several repositories. A list of entries,
-	applied in order at the setup step into the source tree of the build
-	(\file{<target>-<variant>/src}), each one with:
+A list of entries,
+applied in order at the setup step into the source tree of the build
+(\file{<target>-<variant>/src}), each one with:
 
-	\begin{description}[font=\texttt]
-		\item[from] A module whose sources are copied: it must be a
-		dependency of the module (\code{depends} or \code{build-depends},
-		for its variant and the target), an error otherwise. The name of
-		the plug-in itself, or no \code{from}, copies the sources of the
-		module (its patches are applied there); without \code{from} the
-		entry still works when the plug-in is inherited by another one.
-		\item[to] Where the sources go in the source tree (default \code{.}).
-		\item[exclude] Paths relative to the root of the sources of the
-		entry, not copied.
-	\end{description}
+\begin{description}[font=\texttt]
+	\item[from] A module whose sources are copied: it must be a
+	dependency of the module (\code{depends} or \code{build-depends},
+	for its variant and the target), an error otherwise. The name of
+	the plug-in itself, or no \code{from}, copies the sources of the
+	module (its patches are applied there); without \code{from} the
+	entry still works when the plug-in is inherited by another one.
+	\item[to] Where the sources go in the source tree (default \code{.}).
+	\item[exclude] Paths relative to the root of the sources of the
+	entry, not copied.
+\end{description}
 
-	Each entry makes its target an exact copy of its sources: a file
-	removed upstream is removed, a directory is replaced, the unchanged
-	files keep their time (no needless rebuild). The VCS directories are
-	not copied, nor the targets of the following entries placed inside it
-	(filled by them). Without this hook the source tree of the build is a
-	copy of the sources of the module. For example, a patched Ada tree:
-	GCC at the top, the sources of the module (Ada) in \file{gcc/ada} and
-	gcc-interface in \file{gcc/ada/gcc-interface}:
+Each entry makes its target an exact copy of its sources: a file
+removed upstream is removed, a directory is replaced, the unchanged
+files keep their time (no needless rebuild). The VCS directories are
+not copied, nor the targets of the following entries placed inside it
+(filled by them). Without this hook the source tree of the build is a
+copy of the sources of the module. For example, a patched Ada tree:
+GCC at the top, the sources of the module (Ada) in \file{gcc/ada} and
+gcc-interface in \file{gcc/ada/gcc-interface}:
 
-	\begin{lstlisting}[language={yaml}]
+\begin{lstlisting}[language={yaml}]
 source-tree:
   - from: p-gcc
   - to: gcc/ada
@@ -2032,179 +2074,155 @@ source-tree:
 depends:
   - p-gcc
   - p-gcc-interfaces
-	\end{lstlisting}
+\end{lstlisting}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} array of entries (\code{from}, \code{to}, \code{exclude})
-	\end{description}
+\begin{hook}{version}{[<variant>]}{command}
+A command hook printing the version of the installed module.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{version or \code{\$VERSION\_OK} or \code{\$VERSION\_ERROR}
+	\begin{enumerate}
+		\item the version of the installed module, or \$VERSION\_OK (installed, version unknown) or \$VERSION\_ERROR (not installed or not working).
+	\end{enumerate}}
+\end{hook}
 
-	\item[version {[}<variant>{]}] \index{hook!version}A command hook printing the version of the installed module.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} version or \code{\$VERSION\_OK} or \code{\$VERSION\_ERROR}
-		\begin{enumerate}
-			\item the version of the installed module, or \$VERSION\_OK (installed, version unknown) or \$VERSION\_ERROR (not installed or not working).
-		\end{enumerate}
-	\end{description}
+\begin{hook}{external-env}{[common|<variant>]}{value}
+Values added to the build identifier of the module: the module is rebuilt when they change. This is needed when the build depends on an external setting. The values have no meaning, they must only change with the setting: the value of the controlling variable is generally enough.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{value
+	\begin{enumerate}
+		\item \code{\$SOME\_VAR}
+	\end{enumerate}}
+\end{hook}
 
-	\item[external-env {[}common|<variant>{]}] \index{hook!external-env}Values added to the build identifier of the module: the module is rebuilt when they change. This is needed when the build depends on an external setting. The values have no meaning, they must only change with the setting: the value of the controlling variable is generally enough.
+\begin{hook}{build-depends}{[common|<variant>]}{value}
+The modules needed to build the module but not to use it: generally tools like \code{cmake}, \code{swig} or \code{gcc}. A dependency can be a full module reference (\seeref{modref}), with a variant and/or a version, but this is generally a bad idea: to keep the plug-in generic, give the module name only and set the variant and version in a build plan.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{array
+	\begin{enumerate}
+		\item <module1>
+		\item <module2>
+		\item ...
+	\end{enumerate}}
+\end{hook}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} value
-		\begin{enumerate}
-			\item \code{\$SOME\_VAR}
-		\end{enumerate}
-	\end{description}
-
-	\item[build-depends {[}common|<variant>{]}] \index{hook!build-depends}The modules needed to build the module but not to use it: generally tools like \code{cmake}, \code{swig} or \code{gcc}. A dependency can be a full module reference (\seeref{modref}), with a variant and/or a version, but this is generally a bad idea: to keep the plug-in generic, give the module name only and set the variant and version in a build plan.
-
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} array
-		\begin{enumerate}
-			\item <module1>
-			\item <module2>
-			\item ...
-		\end{enumerate}
-	\end{description}
-
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 build-depends: [gnat]
 \end{lstlisting}
 
-	\item[tests-depends {[}common|<variant>{]}] \index{hook!tests-depends}The modules needed to run the testsuite of the module: generally tools or frameworks like \code{cunit}, only needed by the tests.
+\begin{hook}{tests-depends}{[common|<variant>]}{value}
+The modules needed to run the testsuite of the module: generally tools or frameworks like \code{cunit}, only needed by the tests.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{array
+	\begin{enumerate}
+		\item <module1>
+		\item <module2>
+		\item ...
+	\end{enumerate}}
+\end{hook}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} array
-		\begin{enumerate}
-			\item <module1>
-			\item <module2>
-			\item ...
-		\end{enumerate}
-	\end{description}
-
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 tests-depends: [libcunit1]
 \end{lstlisting}
 
-	\item[depends {[}common|<variant>{]}] \index{hook!depends}The modules needed to build and to use the module: other SCBI modules or packages of the distribution (\seeref{os-deps}). As for \code{build-depends}, give the module name only and set the variant and version in a build plan.
+\begin{hook}{depends}{[common|<variant>]}{value}
+The modules needed to build and to use the module: other SCBI modules or packages of the distribution (\seeref{os-deps}). As for \code{build-depends}, give the module name only and set the variant and version in a build plan.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{array
+	\begin{enumerate}
+		\item <module1>
+		\item <module2>
+		\item ...
+	\end{enumerate}}
+\end{hook}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} array
-		\begin{enumerate}
-			\item <module1>
-			\item <module2>
-			\item ...
-		\end{enumerate}
-	\end{description}
-
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 depends:
   - xmlada
   - asis
 \end{lstlisting}
 
-	\item[env {[}common|<variant>{]}] \index{hook!env}The environment needed to use the module: it is set for the modules depending on it (and for its own steps). The actions are described in \seeref{set-env}.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\begin{enumerate}
-			\item \code{add-to-var} <name> <value>
-			\item ...
-		\end{enumerate}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}{env}{[common|<variant>]}{env}
+The environment needed to use the module: it is set for the modules depending on it (and for its own steps). The actions are described in \seeref{set-env}.
+\hookio[{	\begin{enumerate}
+		\item \code{add-to-var} <name> <value>
+		\item ...
+	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 env:
   - add-to-var PKG_CONFIG_PATH $PREFIX/lib/pkgconfig
   - add-to-var PATH $PREFIX/bin
 \end{lstlisting}
 
-	\item[build-env {[}common|<variant>{]}] \index{hook!build-env}The environment needed to build the module.
-	It is only set for the steps of the module, not for the modules depending on it.
+\begin{hook}{build-env}{[common|<variant>]}{env}
+The environment needed to build the module.
+It is only set for the steps of the module, not for the modules depending on it.
+\hookio[{	\begin{enumerate}
+		\item set-var <name> <value>
+		\item ...
+	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\begin{enumerate}
-			\item set-var <name> <value>
-			\item ...
-		\end{enumerate}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
-
-	Example:
+Example:
 \begin{lstlisting}[language={yaml}]
 build-env:
   - set-var PATH /some/path/bin
 \end{lstlisting}
 
-	\item[tests-env {[}common|<variant>{]}] \index{hook!tests-env}The environment needed to run the testsuite of the module (\ddash{}tests), in addition to the one of its \code{tests-depends}.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}{tests-env}{[common|<variant>]}{env}
+The environment needed to run the testsuite of the module (\ddash{}tests), in addition to the one of its \code{tests-depends}.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	\item[setup {[}<variant>{]}] \index{hook!setup}Puts the sources in place before the configuration. This is generally not needed, as SCBI sets up the sources from the \code{vcs} or \code{archive} hook; it is useful in complex cases, or when the sources depend on the running environment.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}{setup}{[<variant>]}{command}
+Puts the sources in place before the configuration. This is generally not needed, as SCBI sets up the sources from the \code{vcs} or \code{archive} hook; it is useful in complex cases, or when the sources depend on the running environment.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	\item[out-of-tree {[}<variant>{]}] \index{hook!out-of-tree}Whether the module is built out of its source tree (in \file{build}) or in it. Default is \code{true}. The build directory is kept between builds (incremental builds), unless the module is built from another reference than the last time (another version, branch or tag: the reference is recorded in the file \file{build-ref} of the sandbox): it is then removed before the configuration, as what an earlier configuration left there (a CMake cache...) is for other sources; new commits of the same branch keep it. \ddash{}safe always removes it (\seeref{options}).
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} \code{\textbf{true} | false}
-	\end{description}
+\begin{hook}{out-of-tree}{[<variant>]}{value}
+Whether the module is built out of its source tree (in \file{build}) or in it. Default is \code{true}. The build directory is kept between builds (incremental builds), unless the module is built from another reference than the last time (another version, branch or tag: the reference is recorded in the file \file{build-ref} of the sandbox): it is then removed before the configuration, as what an earlier configuration left there (a CMake cache...) is for other sources; new commits of the same branch keep it. \ddash{}safe always removes it (\seeref{options}).
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{\code{\textbf{true} | false}}
+\end{hook}
 
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 out-of-tree: false
 \end{lstlisting}
 
-	\item[only-explicit-build {[}<variant>{]}] \index{hook!only-explicit-build}When \code{true}, the module is only built when it is on the command line, not as a dependency; as a dependency its environment is still used. Default is \code{false}.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} \code{true | \textbf{false}}
-	\end{description}
+\begin{hook}{only-explicit-build}{[<variant>]}{value}
+When \code{true}, the module is only built when it is on the command line, not as a dependency; as a dependency its environment is still used. Default is \code{false}.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{\code{true | \textbf{false}}}
+\end{hook}
 
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 only-explicit-build: false
 \end{lstlisting}
 
-	\item[config {[}<variant>{]}] \index{hook!config}Configures the sources before the build, generally with GNU \code{configure} or \code{cmake}. The source tree is always \code{../src}.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\begin{enumerate}
-			\item ./configure \ddash{}prefix=\$PREFIX ../src
-		\end{enumerate}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
-	Example:
+\begin{hook}{config}{[<variant>]}{command}
+Configures the sources before the build, generally with GNU \code{configure} or \code{cmake}. The source tree is always \code{../src}.
+\hookio[{	\begin{enumerate}
+		\item ./configure \ddash{}prefix=\$PREFIX ../src
+	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
+
+Example:
 \begin{lstlisting}[language={yaml}]
 config:
   cmake $(config-options) ../src
 \end{lstlisting}
 
-	\item[config-options {[}common|<variant>{]}] \index{hook!config-options}The options of the configuration: the \code{config} hook gives them to \code{cmake} or \code{configure} with \code{\$(config-options)} (\seeref{get config options}).
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET [\$VARIANT]}
-		\item[return] \tabto{2cm} array
-		\begin{enumerate}
-			\item <option1>
-			\item <option2>
-			\item ...
-		\end{enumerate}
-	\end{description}
-	Example:
+\begin{hook}{config-options}{[common|<variant>]}{value}
+The options of the configuration: the \code{config} hook gives them to \code{cmake} or \code{configure} with \code{\$(config-options)} (\seeref{get config options}).
+\hookio{\code{\$PREFIX \$TARGET [\$VARIANT]}}{array
+	\begin{enumerate}
+		\item <option1>
+		\item <option2>
+		\item ...
+	\end{enumerate}}
+\end{hook}
+
+Example:
 \begin{lstlisting}[language={yaml}]
 config-options:
   common:
@@ -2215,111 +2233,96 @@ config-options:
     - -DCMAKE_BUILD_TYPE=RelWithDebInfo
 \end{lstlisting}
 
-	\item[build {[}<variant>{]}] \index{hook!build}Builds the module, generally with \code{make}.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\begin{enumerate}
-			\item make
-		\end{enumerate}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
-	Example:
+\begin{hook}{build}{[<variant>]}{command}
+Builds the module, generally with \code{make}.
+\hookio[{	\begin{enumerate}
+		\item make
+	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
+
+Example:
 \begin{lstlisting}[language={yaml}]
 build: make -j$SCBI_JOBS
 \end{lstlisting}
 
-	\item[build-<target> {[}<variant>{]}] \index{hook!build-<target>}The
-	command run instead of \code{build} when the option
-	\code{\ddash{}build-target=<target>} is given, e.g. a \code{build-runtime}
-	hook to rebuild only the runtime of a compiler. It is resolved as
-	\code{build} (variants, \code{cross:}); \code{build} is only replaced
-	when the module has a \code{build} hook, and it is an error if it has no
-	\code{build-<target>} hook. \code{<target>} is made of letters, digits,
-	\code{\_} and \code{-} (and is not \code{env} or \code{depends}).
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}[hook:build-target]{build-<target>}{[<variant>]}{command}
+The
+command run instead of \code{build} when the option
+\code{\ddash{}build-target=<target>} is given, e.g. a \code{build-runtime}
+hook to rebuild only the runtime of a compiler. It is resolved as
+\code{build} (variants, \code{cross:}); \code{build} is only replaced
+when the module has a \code{build} hook, and it is an error if it has no
+\code{build-<target>} hook. \code{<target>} is made of letters, digits,
+\code{\_} and \code{-} (and is not \code{env} or \code{depends}).
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 build-runtime: make -C gcc -j$SCBI_JOBS gnatlib
 \end{lstlisting}
 
-	\item[install {[}<variant>{]}] \index{hook!install}Installs the module in \code{\$PREFIX}, generally with \code{make install}.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\begin{enumerate}
-			\item make install
-		\end{enumerate}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}{install}{[<variant>]}{command}
+Installs the module in \code{\$PREFIX}, generally with \code{make install}.
+\hookio[{	\begin{enumerate}
+		\item make install
+	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	\item[wrapup {[}<variant>{]}] \index{hook!wrapup}Whatever is needed after the installation.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}{wrapup}{[<variant>]}{command}
+Whatever is needed after the installation.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	\item[prefix {[}<variant>{]}] \index{hook!prefix}The global install directory of the module: \code{NONE} skips the global installation (the module is only installed in its sandbox). Without this hook the module is installed in \code{\$SCBI\_PREFIX}.
-	\label{global-install}
+\begin{hook}{prefix}{[<variant>]}{value}
+The global install directory of the module: \code{NONE} skips the global installation (the module is only installed in its sandbox). Without this hook the module is installed in \code{\$SCBI\_PREFIX}.
+\label{global-install}
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{string
+	\begin{enumerate}
+		\item <install\_dir>
+		\\ or
+		\item NONE
+	\end{enumerate}}
+\end{hook}
 
-	\index{install conflict}Before the copy into the global install directory, the files of the previous installation of the module (its \file{manifest}) are removed from it, then a file of the module already there (with another size or time-stamp) is reported: \code{warning: install conflict with c-bar (1 file): lib/libz.so} when another module of the sandbox installs it (one of the two overwrites the other, and the removal of the previous installation of one removes the file of the other), a note when no module of the sandbox installs it (a file left or installed by hand). With \ddash{}check-deps:error a conflict with another module is an error and the copy is not done. It costs a \code{stat} per file installed; the manifests of the other modules are read only when a file is found. The conflict is seen when the module first installs the file: once it is installed, its removal before the next installation removes the file of the other module too. Installing another variant of the module is not a conflict.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} string
-		\begin{enumerate}
-			\item <install\_dir>
-			\\ or
-			\item NONE
-		\end{enumerate}
-	\end{description}
+\index{install conflict}Before the copy into the global install directory, the files of the previous installation of the module (its \file{manifest}) are removed from it, then a file of the module already there (with another size or time-stamp) is reported: \code{warning: install conflict with c-bar (1 file): lib/libz.so} when another module of the sandbox installs it (one of the two overwrites the other, and the removal of the previous installation of one removes the file of the other), a note when no module of the sandbox installs it (a file left or installed by hand). With \ddash{}check-deps:error a conflict with another module is an error and the copy is not done. It costs a \code{stat} per file installed; the manifests of the other modules are read only when a file is found. The conflict is seen when the module first installs the file: once it is installed, its removal before the next installation removes the file of the other module too. Installing another variant of the module is not a conflict.
 
-	\item[tests {[}<variant>{]}] \index{hook!tests}Runs the testsuite of the module (\ddash{}tests).
-	\label{tests-hook}
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT [\$OPTIONS]}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}{tests}{[<variant>]}{command}
+Runs the testsuite of the module (\ddash{}tests).
+\label{tests-hook}
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT [\$OPTIONS]}}{none}
+\end{hook}
 
-	\item[run {[}common|<variant>{]}] \index{hook!run}The command line run by \code{scbi shell \ddash{}run} without argument (\seeref{cmd!run}).
+\begin{hook}{run}{[common|<variant>]}{command}
+The command line run by \code{scbi shell \ddash{}run} without argument (\seeref{cmd!run}).
+\hookio[{	\begin{enumerate}
+		\item myprog
+		\item option1
+		\item option2...
+	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
+\end{hook}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\begin{enumerate}
-			\item myprog
-			\item option1
-			\item option2...
-		\end{enumerate}
-		\item[return] \tabto{2cm} NONE
-	\end{description}
+\begin{hook}[hook-license]{license}{}{value}
+The license of the module, as an SPDX license expression (\code{MIT}, \code{GPL-2.0-or-later}, \code{LGPL-2.1-only OR MPL-2.0}...). It is only information, given by \code{scbi show \ddash{}json} and \code{\ddash{}sbom} (\seeref{show}): it is not part of the build id, a change does not rebuild the module.
+\hookio{none}{the license expression}
+\end{hook}
 
-	\item[license] \index{hook!license}\label{hook-license}The license of the module, as an SPDX license expression (\code{MIT}, \code{GPL-2.0-or-later}, \code{LGPL-2.1-only OR MPL-2.0}...). It is only information, given by \code{scbi show \ddash{}json} and \code{\ddash{}sbom} (\seeref{show}): it is not part of the build id, a change does not rebuild the module.
-
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} none
-		\item[return] \tabto{2cm} the license expression
-	\end{description}
-
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 license: LGPL-2.1-or-later
 \end{lstlisting}
 
-	\item[isolate {[}common|<variant>{]}] \index{hook!isolate}\label{hook-isolate}With \ddash{}check-deps:isolate (\seeref{check-deps-isolate}): the paths outside the sandbox used by the commands of the steps of the module (a cache, a directory written by its installation...), bound read-write in its namespace (created when missing); \code{network}: the network is not cut, its use not reported (a licence server, a build which downloads what it needs); or \code{none}: the module is built without isolation. It is not part of the build id.
+\begin{hook}[hook-isolate]{isolate}{[common|<variant>]}{value}
+With \ddash{}check-deps:isolate (\seeref{check-deps-isolate}): the paths outside the sandbox used by the commands of the steps of the module (a cache, a directory written by its installation...), bound read-write in its namespace (created when missing); \code{network}: the network is not cut, its use not reported (a licence server, a build which downloads what it needs); or \code{none}: the module is built without isolation. It is not part of the build id.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{the paths, \code{network}, or \code{none}}
+\end{hook}
 
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} the paths, \code{network}, or \code{none}
-	\end{description}
-
-	Example:
-	\begin{lstlisting}[language={yaml}]
+Example:
+\begin{lstlisting}[language={yaml}]
 isolate:
   - $HOME/opt/gwiad
 \end{lstlisting}
 
-\end{description}
 
 \subsubsection{Calling order}
 \index{hook!calling order}
@@ -2381,53 +2384,46 @@ A meta-module is a module listing other modules to build. It groups related modu
 
 A module defining the \code{modules} hook (possibly with variants) is a meta-module. A meta-module defining the \code{aggregate} hook is an aggregate meta-module.
 
-\begin{description}[style=nextline]
-	\item[modules {[}common|<variant>{]}] \index{hook!modules}The modules of the meta-module.
-		\begin{description}[font=\textit,style=standard]
-			\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET [\$VARIANT]}
-			\item[return] \tabto{2cm} array
-				\begin{enumerate}
-					\item <module1>
-					\item <module2>
-		\end{enumerate}
-	\end{description}
+\begin{hook}[hook:meta-modules]{modules}{[common|<variant>]}{value}
+The modules of the meta-module.
+\hookio{\code{\$PREFIX \$TARGET [\$VARIANT]}}{array
+	\begin{enumerate}
+		\item <module1>
+		\item <module2>
+	\end{enumerate}}
+\end{hook}
 
-	\item[propagate-version {[}<variant>{]}] \index{hook!propagate-version}\label{propagate-version}Whether the version and/or the variant of the meta-module are propagated to its modules. Default is \code{version}.
-		\begin{description}[font=\textit,style=standard]
-			\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET [\$VARIANT]}
-			\item[return] \tabto{2cm} \code{\textbf{version} | variant | both | no}
-		\end{description}
+\begin{hook}[propagate-version]{propagate-version}{[<variant>]}{value}
+Whether the version and/or the variant of the meta-module are propagated to its modules. Default is \code{version}.
+\hookio{\code{\$PREFIX \$TARGET [\$VARIANT]}}{\code{\textbf{version} | variant | both | no}}
+\end{hook}
 
-	\item[aggregate {[}<variant>{]}] \index{hook!aggregate}\label{aggregate}With \code{direct} or \code{recursive} the meta-module is an aggregate meta-module: the installations of its modules are copied into the meta-module, and the environment of these modules points to it. This groups the artifacts of several modules in a single place. With \code{direct} only the modules of the \code{modules} hook are aggregated, with \code{recursive} their dependencies too. Default is \code{no}. Two modules copied into the meta-module installing the same file with different contents (the last copied wins) are reported: \code{warning: aggregate conflict, c-foo overwrites c-bar (1 file): bin/tool}, an error failing the meta-module with \ddash{}check-deps:error. A file installed identically by several modules (a license file, a Python \file{\_\_init\_\_.py}) is not reported.
-	\begin{description}[font=\textit,style=standard]
-	\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET [\$VARIANT]}
-	\item[return] \tabto{2cm} \code{direct | recursive | \textbf{no}}
-	\end{description}
+\begin{hook}[aggregate]{aggregate}{[<variant>]}{value}
+With \code{direct} or \code{recursive} the meta-module is an aggregate meta-module: the installations of its modules are copied into the meta-module, and the environment of these modules points to it. This groups the artifacts of several modules in a single place. With \code{direct} only the modules of the \code{modules} hook are aggregated, with \code{recursive} their dependencies too. Default is \code{no}.
+\hookio{\code{\$PREFIX \$TARGET [\$VARIANT]}}{\code{direct | recursive | \textbf{no}}}
+\end{hook}
 
-	\item[prefix {[}<variant>{]}] \index{hook!prefix}\label{prefix}The global install directory of an aggregate meta-module (not used by the other meta-modules): \code{NONE} skips the global installation. Without this hook the module is installed in \code{\$SCBI\_PREFIX}.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} \code{\$PREFIX \$TARGET \$VARIANT}
-		\item[return] \tabto{2cm} string
-		\begin{enumerate}
-			\item <install\_dir>
-			\\ or
-			\item NONE
-		\end{enumerate}
-    \end{description}
-\end{description}
+Two modules copied into the meta-module installing the same file with different contents (the last copied wins) are reported: \code{warning: aggregate conflict, c-foo overwrites c-bar (1 file): bin/tool}, an error failing the meta-module with \ddash{}check-deps:error. A file installed identically by several modules (a license file, a Python \file{\_\_init\_\_.py}) is not reported.
+
+\begin{hook}[prefix]{prefix}{[<variant>]}{value}
+The global install directory of an aggregate meta-module (not used by the other meta-modules): \code{NONE} skips the global installation. Without this hook the module is installed in \code{\$SCBI\_PREFIX}.
+\hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{string
+	\begin{enumerate}
+		\item <install\_dir>
+		\\ or
+		\item NONE
+	\end{enumerate}}
+\end{hook}
 
 A meta-module can also give the build plan used to build its modules:
 
-\begin{description}
-	\item[plan {[}<variant>{]}] \index{hook!plan}The name of the build plan.
-	\begin{description}[font=\textit,style=standard]
-		\item[parameter] \tabto{2cm} NONE
-		\item[return] \tabto{2cm} string
-		\begin{enumerate}
-			\item <plan-name>
-		\end{enumerate}
-	\end{description}
-\end{description}
+\begin{hook}[hook:plan]{plan}{[<variant>]}{value}
+The name of the build plan.
+\hookio{none}{string
+	\begin{enumerate}
+		\item <plan-name>
+	\end{enumerate}}
+\end{hook}
 
 Example:
 
