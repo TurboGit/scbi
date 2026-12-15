@@ -28,9 +28,20 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 - **Rebuilds**: the modules calling hooks inherited under a name are
   rebuilt once (see *Builds*). Extracted archives are extracted once more,
   without rebuild (see *Sources and updates*).
+- **Functions are not hooks**: the functions of a plug-in
+  (`functions:`) are no longer inherited with the plug-in; list the ones
+  to inherit with the new key `functions:` of `inherit`. A function named
+  `<module>-<name>` is no longer a custom hook of the module:
+  `custom-hooks` of `inherit` names hooks only (a function there is an
+  error), and `hook-output` calls hooks only, use `function-output` for a
+  function (see *Plug-ins* and *The command language*).
 
 ## Plug-ins (YAML)
 
+- **`inherit` with `functions: [...]`**: the functions of the parent to
+  inherit, by name (a function the parent does not have is an error);
+  without it no function is inherited. A hook inherited from a plug-in
+  still calls the functions of this plug-in.
 - **`elif` and `else`**: a guarded item of a list (`if <condition>:`) may
   be followed by `elif <condition>:` and `else:` branches, each one item
   or an indented list of items.
@@ -39,6 +50,11 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## The command language
 
+- **`function-output <module> <function> [<args>]`**: a new function,
+  the output of a function of the plug-in of another module (or one it
+  inherits by name), empty when it has none; e.g. a meta-module asking
+  each of its modules for a directory. `hook-output` is now for hooks
+  only.
 - **`move SRC... DEST`**: a new built-in replacing `mv`, safe as `copy`
   and `delete` (it only works in the sandbox, `$SCBI_BDIR` and the
   install prefix);
