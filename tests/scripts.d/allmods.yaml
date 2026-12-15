@@ -1,7 +1,7 @@
 plugin: allmods
 
 functions:
-  allmods-test-dir:
+  test-dir:
     params:
       - DIR
     run: echo $DIR/tests
@@ -34,5 +34,6 @@ wrapup: |-
       else:
           echo $M: depends-kind=$(if depends-kind($M) == build then build else default)
   echo modules of metaagg: $(hook-output metaagg modules)
-  echo test-dir: $(hook-output allmods test-dir EDF/x)
-  echo no hook: [$(hook-output test2 test-dir x)]
+  echo test-dir: $(function-output allmods test-dir EDF/x)
+  echo no function: [$(function-output test2 test-dir x)]
+  echo not a hook: [$(hook-output allmods test-dir x)]

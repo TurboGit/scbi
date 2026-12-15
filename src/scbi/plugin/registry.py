@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scbi.plugin import formats
-from scbi.plugin.catalog import ALL_HOOKS
+from scbi.plugin.catalog import ALL_HOOKS, is_hook
 from scbi.plugin.legacy import Call, PluginTrace, trace_plugin
 from scbi.plugin.model import Commands, EnvOps, Function, PluginDef, Values, WithVariant
 
@@ -193,9 +193,10 @@ class Registry:
     #  functions and variables of its hooks (plugin_functions); set by the
     #  builder when the module is handled
     agg_scope: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    #  the functions of a definition format copied under another name by
-    #  an inheritance (custom-hooks): callable by this name from any hook
-    copied: set[str] = field(default_factory=set)
+    #  hook function -> the plug-in defining its body (an inherited hook:
+    #  the plug-in it comes from), for definitions only: the hooks it
+    #  inherits see the functions of their plug-in (plugin_functions)
+    origin: dict[str, str] = field(default_factory=dict)
 
     # --------------------------------------------------------------- loading
 
@@ -259,14 +260,30 @@ class Registry:
                 hooks += "|" + "|".join(inh.custom_hooks)
             self.inherits.setdefault(pdef.name, []).append(inh.parent)
             self._inherit(inh.variants, hooks, inh.parent, inh.name or pdef.name)
+            self._check_inherit(pdef.name, inh)
         for variant in pdef.with_variants:
             self.functions.update(with_variants_functions(pdef.name, variant))
         if pdef.variants:
             self.variant_aliases.setdefault(pdef.name, {}).update(pdef.variants)
         for key, body in pdef.hooks.items():
-            self.functions[key.function_name(pdef.name)] = body
-        self.functions.update(pdef.functions)
+            name = key.function_name(pdef.name)
+            self.functions[name] = body
+            self.origin[name] = pdef.name
+        #  the functions (functions:) are not hooks: they stay in their
+        #  definition (plugin_functions), out of the hook namespace
         self.variables.update(pdef.variables)
+
+    def _check_inherit(self, plugin: str, inh) -> None:
+        """The functions an inheritance names are functions of the parent
+        (its own or the ones it inherits), its custom hooks are hooks."""
+        parent_fns = self.own_functions(inh.parent) or {}
+        for f in inh.functions:
+            if f not in parent_fns:
+                raise PluginError(f"{plugin}: inherit from {inh.parent}: no function {f}")
+        for h in inh.custom_hooks:
+            if not is_hook(h):
+                what = "a function, use functions:" if h in parent_fns else "not a hook"
+                raise PluginError(f"{plugin}: inherit from {inh.parent}: custom hook {h} is {what}")
 
     def _source(self, module: str, path: Path) -> None:
         trace = self.traces.get(module)
@@ -325,8 +342,8 @@ class Registry:
                 #  Only copy if new function does not exists
                 if new not in self.functions:
                     self.functions[new] = copy_function(self.functions[hook], new)
-                    if isinstance(self.functions[new], Function):
-                        self.copied.add(new)
+                    if hook in self.origin:
+                        self.origin[new] = self.origin[hook]
 
     # ------------------------------------------------------------- queries
 
@@ -397,13 +414,51 @@ class Registry:
             result.update(d.variables)
         return result
 
-    def plugin_functions(self, module: str) -> dict[str, Function]:
-        """The functions (``functions``) callable by name from the hooks of
-        ``module``, scoped as plugin_variables (the ones of the environment
-        file are the last scope, added by the caller)."""
+    def _visible_functions(self, plugin: str, path: frozenset[str] = frozenset()) -> dict[str, Function]:
+        """The functions of the plug-in ``plugin`` and the ones it inherits
+        by name (``functions`` of an inheritance, recursively), its own
+        first, then the first inheritance naming a function."""
+        pdef = self.definitions.get(plugin)
+        if pdef is None or plugin in path:
+            return {}
+        path = path | {plugin}
         result: dict[str, Function] = {}
-        for d in self.layers(module) or []:
-            result.update(d.functions)
+        for inh in reversed(pdef.inherits):
+            if inh.functions:
+                parent = self._visible_functions(inh.parent, path)
+                result.update({f: parent[f] for f in inh.functions if f in parent})
+        result.update(pdef.functions)
+        return result
+
+    def own_functions(self, module: str) -> dict[str, Function] | None:
+        """The functions of the plug-in of ``module`` (or of its alias) and
+        the ones it inherits by name; None when it has no plug-in
+        definition."""
+        if module not in self.definitions:
+            module = self.module_alias.get(module, "")
+            if module not in self.definitions:
+                return None
+        return self._visible_functions(module)
+
+    def plugin_functions(self, module: str, origins: tuple[str, ...] = ()) -> dict[str, Function]:
+        """The functions (``functions``) callable by name from the hooks of
+        ``module``, the lowest priority first: the ones of the meta-modules
+        aggregating it (the outermost first), of the plug-ins ``origins``
+        (an inherited hook sees the functions of its plug-in), then of its
+        plug-in (own_functions); the ones of the environment file are the
+        last scope, added by the caller."""
+        own = self.own_functions(module)
+        if own is None:
+            return {}
+        result: dict[str, Function] = {}
+        for meta in reversed(self.agg_scope.get(module, ())):
+            #  not loaded by a worker of a parallel build (its module only)
+            self.load_module(meta)
+            result.update(self.own_functions(meta) or {})
+        for plugin in origins:
+            if plugin != module:
+                result.update(self.own_functions(plugin) or {})
+        result.update(own)
         return result
 
     def variant_members(self, module: str, variant: str) -> tuple[str, ...]:

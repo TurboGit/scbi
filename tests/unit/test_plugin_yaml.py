@@ -9,7 +9,7 @@ from corpus import REPO_ROOT, plugin_files
 from scbi.plugin import yamlfmt
 from scbi.plugin.catalog import spec, step_names
 from scbi.plugin.expr import ExprError, evaluate, parse
-from scbi.plugin.lift import lift
+from scbi.plugin.lift import lift, parse_hook_name
 from scbi.plugin.model import Commands, EnvOp, EnvOps, Guarded, HookKey, Values
 from scbi.plugin.registry import Registry
 from scbi.plugin.resolve import get_hook, variant_hooks
@@ -333,7 +333,14 @@ def test_yaml_namespace_and_resolution(converted_dirs):
                         out.append(g)
             return out
 
-        assert set(yaml_reg.functions) == set(legacy.functions) - set(composite), p
+        #  the functions of the YAML plug-ins are not in the hook namespace,
+        #  nor the copies of the functions of a YAML parent made by a Bash
+        #  inherit-plugin --custom-hooks (the hooks of its parent only)
+        functions = {f for d in yaml_reg.definitions.values() for f in d.functions}
+        expected = {f for f in set(legacy.functions) - set(composite)
+                    if f in functions or any(parse_hook_name(m, f) for m in legacy.loaded)
+                    or f in yaml_reg.functions}
+        assert set(yaml_reg.functions) | functions == expected, p
         for v in variants_of(legacy.functions, p.name):
             for h in step_names():
                 for cross in (False, True):

@@ -1,5 +1,6 @@
 def test(t):
-    #  all-modules (with the status of the modules) and hook-output
+    #  all-modules (with the status of the modules), hook-output and
+    #  function-output
 
     t.runs('./scbi --deps allmods')
 
@@ -15,5 +16,7 @@ lib3: depends-kind=build
 allmods: depends-kind=default
 modules of metaagg: lib1 libenv
 test-dir: EDF/x/tests
-no hook: []
+no function: []
+allmods.yaml: wrapup: line 39: hook-output: test-dir is not a hook (a function: function-output)
+not a hook: []
 """)

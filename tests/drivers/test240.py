@@ -91,7 +91,7 @@ dependencies
 plug-in   : allmods (allmods.yaml)
 inherits  : -
 variants  : -
-functions : allmods-test-dir
+functions : test-dir
 plan      : allmods/default:NONE
 
 dependencies

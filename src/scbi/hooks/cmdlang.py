@@ -66,7 +66,7 @@ from scbi.hooks import builtins as _builtins
 from scbi.hooks import sandbox
 from scbi.hooks.context import HookContext
 from scbi.hooks.expand import ExpandError, _split_if, expand
-from scbi.plugin import expr
+from scbi.plugin import catalog, expr
 from scbi.plugin.model import BUILTINS
 from scbi.vercmp import check_versions
 from scbi.winexec import which, windows_command
@@ -76,7 +76,7 @@ FUNCTIONS = (
     "get-build-type", "config-options", "last-modified-directory", "is-enabled", "get-version",
     "output", "output-words", "first-line", "status", "basename", "dirname", "command-path",
     "all-variants", "uppercase", "lowercase", "replace", "calc", "format", "if", "all-modules",
-    "hook-output",
+    "hook-output", "function-output",
     #  in the module-final-step of an environment file
     "env-actions", "module-ref", "module-name", "target-dir",
 )
@@ -640,6 +640,10 @@ class Runner:
     #  value hook)
     hook_values: Callable[[str, str, list[str]], list[str] | None] = lambda module, hook, args: None
     refresh_functions: Callable[[], dict] | None = None
+    #  function-output MODULE FUNCTION: the functions of the plug-in of
+    #  another module (the ones it inherits by name included): name ->
+    #  (params, body)
+    module_functions: Callable[[str], dict[str, tuple[tuple[str, ...], tuple]]] = lambda module: {}
     #  functions given by the caller (module-final-step of an environment
     #  file: env-actions, module-ref...): name -> callable(args)
     extra: dict[str, Callable[[list[str]], str | list[str]]] = field(default_factory=dict)
@@ -1007,6 +1011,8 @@ class Runner:
             return list(self.modules_status)
         if name == "hook-output":
             return self.hook_output(args, state, step.line)
+        if name == "function-output":
+            return self.function_output(args, state, step.line)
         if name == "all-variants":
             #  the variants of a variant string (a.b -> [a, b]), none for default
             v = " ".join(args)
@@ -1027,6 +1033,9 @@ class Runner:
         if len(args) < 2:
             self.error(state, line, "hook-output: module and hook expected")
             return ""
+        if not catalog.is_hook(args[1]):
+            self.error(state, line, f"hook-output: {args[1]} is not a hook (a function: function-output)")
+            return ""
         values = self.hook_values(args[0], args[1], args[2:])
         if values is not None:
             return values
@@ -1037,18 +1046,42 @@ class Runner:
             self.functions = self.refresh_functions()
         if fct not in self.functions:
             return ""
-        params, body = self.functions[fct]
+        return self._output(self.functions[fct], args[2:], state)
+
+    def function_output(self, args: list[str], state: State, line: int) -> str:
+        """``function-output MODULE FUNCTION ARGS...``: the output of a
+        function of the plug-in of another module (or of a plug-in it
+        inherits it from), empty when it has none; the functions it calls
+        are the ones of this plug-in."""
+        if len(args) < 2:
+            self.error(state, line, "function-output: module and function expected")
+            return ""
+        table = self.module_functions(args[0])
+        if args[1] not in table:
+            return ""
+        saved, self.functions = self.functions, table
+        try:
+            return self._output(table[args[1]], args[2:], state)
+        finally:
+            self.functions = saved
+
+    def _output(self, function: tuple[tuple[str, ...], tuple], args: list[str], state: State) -> str:
+        """The output of ``function`` (params, body), its parameters set to
+        ``args`` (restored after), trailing newlines removed."""
+        params, body = function
         chunks: list[str] = []
         saved = {p: state.vars.get(p) for p in params}
-        for p, v in zip(params, args[2:] + [""] * len(params)):
+        for p, v in zip(params, args + [""] * len(params)):
             state.vars[p] = v
         sink = State(state.vars, state.env, state.cwd, chunks.append, state.err, state.status)
-        self.run(body, sink)
-        for p, v in saved.items():
-            if v is None:
-                state.vars.pop(p, None)
-            else:
-                state.vars[p] = v
+        try:
+            self.run(body, sink)
+        finally:
+            for p, v in saved.items():
+                if v is None:
+                    state.vars.pop(p, None)
+                else:
+                    state.vars[p] = v
         return "".join(chunks).rstrip("\n")
 
     # --------------------------------------------------------- commands

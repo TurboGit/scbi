@@ -1031,16 +1031,19 @@ install: |-
 	(\seeref{yaml-variants}), \code{\{all: [ai, hdr, jxl]\}}.
 	\item[inherit] List of inherited plug-ins (\seeref{inheritance}), each
 	one a mapping with the keys \code{from}, \code{hooks},
-	\code{custom-hooks}, \code{variants} and \code{name}.
+	\code{custom-hooks}, \code{functions}, \code{variants} and
+	\code{name}.
 	\item[with-variants] Variants with no build step, which only depend on
 	other modules or OS packages (e.g. a \code{native} variant using the OS
 	libraries, \seeref{native variant}):
 	\code{\{native: \{packages: [...], env: [...]\}\}}.
 	\item[functions] Functions callable from the command hooks of the
-	plug-in, of the plug-ins inheriting it and of the modules aggregated
-	by the meta-module (\seeref{yaml-scope}), or used as custom hooks with
-	\code{inherit}, written in the command language:
-	\code{\{name: \{params: [A, B], run: <commands>\}\}}.
+	plug-in, of the plug-ins inheriting them by name (\code{functions} of
+	\code{inherit}) and of the modules aggregated by the meta-module
+	(\seeref{yaml-scope}), written in the command language:
+	\code{\{name: \{params: [A, B], run: <commands>\}\}}. A function is
+	not a hook, whatever its name: \code{hook-output} does not call it,
+	\code{function-output} does (\seeref{yaml-functions}).
 \end{description}
 
 All scalars are strings: \code{yes}, \code{no}, \code{true} or
@@ -1054,8 +1057,11 @@ The plug-ins of a build are all loaded, but a hook of a module sees only
 the variables (\code{vars}) and the functions (\code{functions}) of
 some of them. A name is looked for:
 \begin{enumerate}
-	\item in the plug-in of the module, then in the plug-ins it inherits
-	(\seeref{inheritance});
+	\item in the plug-in of the module, then in the plug-ins it inherits:
+	their variables, and the functions the inheritance names
+	(\code{functions}, \seeref{inheritance}). A hook inherited from a
+	plug-in also sees the functions of this plug-in (after the ones of the
+	module's plug-in): it can call the functions it was written with;
 	\item when the module is aggregated in a meta-module (\code{aggregate}
 	hook, \seeref{aggregate}), in this meta-module (and the plug-ins it
 	inherits). With \code{direct} these are the modules of its
@@ -1294,10 +1300,26 @@ spaces, e.g. \code{cmake \$(config-options) ../src}.
 	is-aggregated(\$M):}.
 	\item[hook-output <module> <hook> {[<args>]}] \index{hook-output}
 	\emph{(commands)} The output of a hook of another module (its variant
-	is the one of the build plan), called with the arguments: for example a
-	custom hook, the function \code{<module>-<hook>} of its plug-in. Empty
-	when the module has no such hook. For a value hook (\code{modules},
-	\code{depends}...) the list of its values.
+	is the one of the build plan), called with the arguments. Empty when the
+	module has no such hook; \code{<hook>} not being a hook (a function,
+	see \code{function-output}) is an error. For a value hook
+	(\code{modules}, \code{depends}...) the list of its values.
+	\item[function-output <module> <function> {[<args>]}]
+	\index{function-output} \emph{(commands)} The output of a function
+	(\code{functions:}) of another module, its parameters set to the
+	arguments: a function of its plug-in or one its plug-in inherits by
+	name (not one of a meta-module aggregating it or of the environment
+	file). Empty when the module has no such function. The functions it
+	calls are the ones of this module. For example, a meta-module asking
+	each of its modules for a directory:
+
+\begin{lstlisting}[language={yaml}]
+wrapup: |-
+  for M in $(all-modules):
+      DIR = function-output $M test-dir $PREFIX
+      if not empty($DIR):
+          log 1 $M: $DIR
+\end{lstlisting}
 \end{description}
 
 \item Files and the system:
@@ -2884,6 +2906,7 @@ inherit:
   - from: <name>
     hooks: [<hook1>, <hook2>]
     custom-hooks: [<hook1>, <hook2>]
+    functions: [<function1>, <function2>]
     variants: yes
     name: <name>
 \end{lstlisting}
@@ -2892,13 +2915,37 @@ inherit:
 	\item[from] The plug-in to inherit from.
 	\item[variants] \code{yes} (the default): the variant hooks are inherited with the plain ones. \code{no}: only the plain hooks are inherited, not the variant hooks.
 	\item[hooks] The hooks to inherit; all of them when not given.
-	\item[custom-hooks] The functions of the plug-in to inherit.
+	\item[custom-hooks] More hooks to inherit, added to the ones of
+	\code{hooks}. Each one must be a hook: a function is inherited with
+	\code{functions}, naming it in \code{custom-hooks} is an error.
+	\item[functions] The functions (\code{functions:}) of the plug-in to
+	inherit, callable by their name from the hooks of the plug-in and
+	given to the plug-ins inheriting it by name in turn. Without
+	\code{functions} no function is inherited. A function the plug-in
+	inherited from does not define (or inherit by name) is an error.
 	\item[name] The name under which the inherited hooks are known (the hook \code{post-install} of a plug-in inherited with \code{name: base} is called \code{base-post-install}). This makes it possible to inherit the same hook from several plug-ins and call them in turn.
 \end{description}
 
 The hooks of the plug-in itself take precedence over the inherited ones:
 a plug-in can, for example, only redefine the \code{vcs} or \code{archive}
-hook of another one.
+hook of another one. An inherited hook can still call the functions of the
+plug-in it comes from, inherited or not (\seeref{yaml-scope}); the
+functions of the plug-in itself take precedence, so a plug-in can redefine
+a function used by an inherited hook.
+
+\begin{lstlisting}[language={yaml}]
+# base.yaml
+functions:
+  test-dir:
+    params: [PREFIX]
+    run: echo $PREFIX/tests
+install: make install DESTDIR=$(output test-dir $PREFIX)
+
+# app.yaml: the install hook of base, the function test-dir callable
+inherit:
+  - from: base
+    functions: [test-dir]
+\end{lstlisting}
 
 \subsection{Variants without build (with-variants)}
 \label{native variant}
@@ -3492,8 +3539,8 @@ failing step stops the script as it stops the hook. The variables of the user's 
 \code{LANG}, \code{DISPLAY}, \code{CDPATH}) and of the driver
 (\code{SCBI\_*}, \code{DO\_*}) are not exported by the script: the ones of
 the shell running it are used. The script can be edited and run with
-\code{bash step.sh}. \code{all-modules} and \code{hook-output} are not
-available in a replay; \code{log} writes its message indented, without
+\code{bash step.sh}. \code{all-modules}, \code{hook-output} and
+\code{function-output} are not available in a replay; \code{log} writes its message indented, without
 time-stamp (as \code{scbi replay}). A command with an unquoted variable
 set by the hook (or a \code{\$(...)} known only when it runs) in its
 arguments is run by the helper \code{\_scbi\_glob}, which expands

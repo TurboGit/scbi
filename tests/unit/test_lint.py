@@ -319,3 +319,26 @@ build: |
                             (WARNING, "build", f"line 20: ln {msg.format('link-dir')}"),
                             (WARNING, "build", f"line 21: ln {msg.format('link-dir')}"),
                             (WARNING, "build", f"line 23: ln {msg.format('link-dir')}")]
+
+
+def test_inherit_functions(tmp_path):
+    #  the functions of an inheritance are functions of the parent (its own
+    #  or inherited by name), its custom hooks are hooks
+    (tmp_path / "a.yaml").write_text("plugin: a\nfunctions:\n  f: {run: echo f}\n")
+    (tmp_path / "b.yaml").write_text("plugin: b\ninherit:\n  - from: a\n    functions: [f]\n")
+
+    def find(name):
+        path = tmp_path / f"{name}.yaml"
+        return path if path.is_file() else None
+
+    def found(text):
+        return [(i.level, i.where, i.message) for i in lint_text("p", text, find=find)]
+
+    assert found("inherit:\n  - from: b\n    functions: [f]\n") == []
+    assert found("inherit:\n  - from: a\n    functions: [g]\n") == [
+        (ERROR, "inherit", "inherit from a: no function g")]
+    assert found("inherit:\n  - from: a\n    custom-hooks: [f, install]\n") == [
+        (ERROR, "inherit", "inherit from a: custom hook f is a function, use functions:")]
+    #  the parent not found: only the custom hooks are checked
+    assert found("inherit:\n  - from: z\n    custom-hooks: [f]\n    functions: [g]\n") == [
+        (ERROR, "inherit", "inherit from z: custom hook f is not a hook")]

@@ -499,18 +499,32 @@ def lift(trace: PluginTrace, names: set[str] | None = None) -> LiftResult:
         res.issues.append(Issue("top-level", "code at the top level of the plug-in (not only definitions)"))
 
     defined_before: dict[str, str] = {}
+    #  the copies of the functions of a parent (inherit-plugin
+    #  --custom-hooks of a function): the calls renamed to the function
+    renames: dict[str, str] = {}
 
     for call in trace.calls:
         defined_before.update(call.functions)
         if call.name == "inherit-plugin":
             o = parse_inherit_args(plugin, call.args)
+            custom = [h for h in re.split(r"[|,]", o.custom_hooks) if h]
+            #  a custom hook which is not a hook is a function of the
+            #  parent (<parent>-<name>), inherited by its name unless the
+            #  plug-in defines its copy
+            functions = []
+            for h in custom:
+                copy = f"{o.name or plugin}-{h}"
+                if not catalog.is_hook(h) and copy not in trace.functions:
+                    functions.append(f"{o.parent}-{h}")
+                    renames[copy] = f"{o.parent}-{h}"
             pdef.inherits.append(
                 Inherit(
                     o.parent,
                     tuple(h for h in re.split(r"[|,]", o.hooks) if h),
-                    tuple(h for h in re.split(r"[|,]", o.custom_hooks) if h),
+                    tuple(h for h in custom if catalog.is_hook(h)),
                     not o.no_variant,
                     o.name,
+                    tuple(functions),
                 )
             )
         elif call.name == "with-variant":
@@ -567,10 +581,28 @@ def lift(trace: PluginTrace, names: set[str] | None = None) -> LiftResult:
         except _Unliftable as e:
             res.issues.append(Issue(name, str(e)))
 
+    if renames:
+        _rename_calls(pdef, renames)
     if composite:
         res.composite = composite
         _variants_from_composite(trace, pdef, composite, res, names)
     return res
+
+
+def _rename_calls(pdef: PluginDef, renames: dict[str, str]) -> None:
+    """The command hooks and functions of ``pdef`` calling the functions
+    ``renames`` (old name -> new name) by their new name."""
+    pattern = re.compile(r"(?<![\w@.-])(" + "|".join(re.escape(n) for n in sorted(renames, key=len, reverse=True))
+                         + r")(?![\w.-])")
+
+    def rename(script: str) -> str:
+        return pattern.sub(lambda m: renames[m.group(1)], script)
+
+    for key, body in list(pdef.hooks.items()):
+        if isinstance(body, Commands):
+            pdef.hooks[key] = Commands(rename(body.script), body.line)
+    for name, f in list(pdef.functions.items()):
+        pdef.functions[name] = Function(f.params, rename(f.script), f.line)
 
 
 def _lift_cmd(lines: list[str], params: dict[int, str]) -> str:

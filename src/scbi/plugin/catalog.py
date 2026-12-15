@@ -129,7 +129,8 @@ DESCRIPTIONS = {
     "isolate": "--check-deps:isolate: the paths outside the sandbox used by the build, bound read-write in"
                " its namespace; network: the network kept; or none: not isolated.",
     "plugin": "The name of the plug-in (optional): it must match the file name.",
-    "inherit": "Plug-ins whose hooks are inherited: from, hooks, custom-hooks, variants, name.",
+    "inherit": "Plug-ins whose hooks and functions are inherited: from, hooks, custom-hooks, functions, variants,"
+               " name.",
     "with-variants": "Variants using OS packages, with no build step: {<variant>: {packages: [...], env: [...]}}.",
     "vars": "Variables of the plug-in, {NAME: value} or {NAME: [values]} (a list), expanded in all its hooks.",
     "functions": "Functions callable from the command hooks: {name: {params: [A, B], run: <commands>}}.",

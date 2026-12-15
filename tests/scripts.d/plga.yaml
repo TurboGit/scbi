@@ -1,0 +1,13 @@
+plugin: plga
+
+functions:
+  rtn:
+    params:
+      - PREFIX
+    run: echo $PREFIX/plga
+  helper:
+    run: echo helper of plga
+
+config: |-
+  #  calls a function of plga: also when the hook is inherited
+  echo @@@ $(output helper)

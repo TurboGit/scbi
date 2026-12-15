@@ -130,6 +130,7 @@ def schema() -> dict:
             "items": {"type": "object", "required": ["from"], "additionalProperties": False,
                       "properties": {"from": {"type": "string"}, "hooks": _STRING_LIST,
                                      "custom-hooks": _STRING_LIST,
+                                     "functions": _STRING_LIST,
                                      "variants": {"type": ["boolean", "string"]},
                                      "name": {"type": "string"}}},
         },

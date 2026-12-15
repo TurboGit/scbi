@@ -1,11 +1,11 @@
 plugin: inh-specific
 
 functions:
-  inh-specific-generic:
+  generic:
     run: echo @@@ GENERIC-inh-specific
-  inh-specific-shared:
+  shared:
     run: echo @@@ SHARED-inh-specific
-  inh-specific-whatever:
+  whatever:
     run: echo @@@ WHATEVER-inh-specific
 
 config: echo @@@ CONFIG-inh-specific

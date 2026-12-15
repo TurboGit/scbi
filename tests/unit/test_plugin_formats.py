@@ -66,3 +66,42 @@ def test_another_format(tmp_path, monkeypatch):
     (tmp_path / "k.json").write_text(json.dumps({"hooks": {"build:common": "make"}}))
     with pytest.raises(formats.PluginFormatError, match="'common' is only allowed"):
         Registry(tmp_path).load_module("k")
+
+
+def test_inherit_functions(tmp_path):
+    """Functions are not hooks: only the ones an inheritance names
+    (functions:) are inherited, the functions and custom hooks it names
+    are checked; an inherited hook sees the functions of its plug-in."""
+    from scbi.plugin import yamlfmt
+    from scbi.plugin.registry import PluginError
+
+    (tmp_path / "a.yaml").write_text(
+        "plugin: a\nfunctions:\n  f: {run: echo f}\n  g: {run: echo g}\n  a-x: {run: echo x}\n"
+        "config: f\n")
+    (tmp_path / "b.yaml").write_text("plugin: b\ninherit:\n  - from: a\n    functions: [f]\n")
+    (tmp_path / "c.yaml").write_text("plugin: c\ninherit:\n  - from: b\n    functions: [f]\n")
+    (tmp_path / "d.yaml").write_text("plugin: d\ninherit: [a]\n")
+    reg = Registry(tmp_path)
+    for m in "abcd":
+        assert reg.load_module(m)
+    #  a function is never a hook, even named <plugin>-<name>
+    assert "a-x" not in reg.functions and "f" not in reg.functions
+    assert sorted(reg.plugin_functions("a")) == ["a-x", "f", "g"]
+    assert sorted(reg.plugin_functions("b")) == ["f"]
+    assert sorted(reg.plugin_functions("c")) == ["f"]
+    assert sorted(reg.plugin_functions("d")) == []
+    #  the config hook of d comes from a: it sees the functions of a
+    assert reg.origin["d-config"] == "a"
+    assert sorted(reg.plugin_functions("d", ("a",))) == ["a-x", "f", "g"]
+    for text, message in (("functions: [nosuch]", "e: inherit from a: no function nosuch"),
+                          ("custom-hooks: [f]", "e: inherit from a: custom hook f is a function, use functions:"),
+                          ("custom-hooks: [x]", "e: inherit from a: custom hook x is not a hook")):
+        (tmp_path / "e.yaml").write_text(f"plugin: e\ninherit:\n  - from: a\n    {text}\n")
+        with pytest.raises(PluginError, match=message):
+            Registry(tmp_path).load_module("e")
+    #  the format: functions after custom-hooks
+    text = "plugin: b\n\ninherit:\n  - from: a\n    custom-hooks:\n      - install\n    functions:\n      - f\n"
+    (tmp_path / "b.yaml").write_text(text)
+    pdef = yamlfmt.load(tmp_path / "b.yaml")
+    assert pdef.inherits[0].functions == ("f",)
+    assert yamlfmt.dump(pdef) == text

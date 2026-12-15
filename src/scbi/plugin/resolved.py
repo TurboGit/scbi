@@ -106,8 +106,10 @@ def _hook_names(registry, module: str) -> list[str]:
     return sorted(names, key=lambda h: (catalog.format_rank(h), h))
 
 
-def _hook_body(driver, module: str, variant: str, kind: str, ref: str, hook: str):
-    """The resolved body of a hook of the module (None: no hook)."""
+def _hook_body(driver, module: str, variant: str, kind: str, ref: str, hook: str,
+               origins: set[str] | None = None):
+    """The resolved body of a hook of the module (None: no hook); the
+    plug-ins its bodies come from are added to ``origins``."""
     registry = driver.registry
     runner = driver.runner()
     cross = runner.cross
@@ -120,6 +122,8 @@ def _hook_body(driver, module: str, variant: str, kind: str, ref: str, hook: str
     bodies = [registry.functions[f] for f in fcts]
     if not bodies:
         return None
+    if origins is not None:
+        origins.update(registry.origin[f] for f in fcts if f in registry.origin)
     body = bodies[0] if len(bodies) == 1 else _merge(bodies)
     if isinstance(body, (Values, EnvOps)):
         target = driver.get("SCBI_TARGET")
@@ -147,16 +151,22 @@ def resolve_module(driver, module: str, variant: str, kind: str, ref: str) -> Pl
         raise ResolveError(f"{module}: plug-in not found")
     variant = variant or "default"
     pdef = PluginDef(name=module)
-    #  the variables and functions of its hooks: the ones of the plug-ins it
-    #  inherits and of the meta-modules aggregating it in this build too
-    for d in (registry.layers(module) or []) if module in registry.definitions else []:
-        pdef.variables.update(d.variables)
-        pdef.functions.update(d.functions)
-        pdef.functions.update(_named_hooks(registry, d))
+    origins: set[str] = set()
+    hooks: dict[HookKey, object] = {}
     for hook in _hook_names(registry, module):
-        body = _hook_body(driver, module, variant, kind, ref, hook)
+        body = _hook_body(driver, module, variant, kind, ref, hook, origins)
         if body is not None:
-            pdef.hooks[HookKey(hook)] = body
+            hooks[HookKey(hook)] = body
+    #  the variables and functions of its hooks: the ones of the plug-ins it
+    #  inherits (the functions it inherits by name, and the ones of the
+    #  plug-ins its inherited hooks come from) and of the meta-modules
+    #  aggregating it in this build too
+    if module in registry.definitions:
+        for d in registry.layers(module) or []:
+            pdef.variables.update(d.variables)
+            pdef.functions.update(_named_hooks(registry, d))
+        pdef.functions.update(registry.plugin_functions(module, tuple(sorted(origins))))
+    pdef.hooks.update(hooks)
     return pdef
 
 

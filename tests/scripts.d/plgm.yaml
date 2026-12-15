@@ -1,0 +1,18 @@
+plugin: plgm
+
+functions:
+  call:
+    run: |-
+      log 2 iterate modules
+      for M in $(all-modules):
+          DIR = function-output $M rtn subdir
+          log 2 then $M - $DIR
+
+modules:
+  - plga
+  - plgb
+  - plgc
+
+wrapup: |-
+  log 1 wrapup...
+  call

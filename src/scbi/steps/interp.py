@@ -37,16 +37,32 @@ def _owner(registry, name: str):
     return None, None
 
 
-def scoped_functions(driver, module: str) -> dict[str, object]:
+def scoped_functions(driver, module: str, origins: tuple[str, ...] = ()) -> dict[str, object]:
     """The definitions (Function, Commands) callable by name from the
-    hooks of ``module`` (Hook.scoped_functions)."""
+    hooks of ``module`` (Hook.scoped_functions); ``origins``: the plug-ins
+    whose functions an inherited hook sees."""
     reg = driver.registry
     table: dict[str, object] = dict(driver.envfile.functions)
     for name, obj in reg.functions.items():
-        if isinstance(obj, Commands) or (isinstance(obj, Function) and name in reg.copied):
+        if isinstance(obj, Commands):
             table[name] = obj
-    table.update(reg.plugin_functions(module))
+    table.update(reg.plugin_functions(module, origins))
     return table
+
+
+def function_table(driver, table: dict[str, object]) -> dict[str, tuple[tuple[str, ...], tuple]]:
+    """The definitions of ``table`` (scoped_functions) as the
+    interpreter calls them: name -> (parameters, body)."""
+    reg = driver.registry
+    funcs = {}
+    for name, obj in table.items():
+        if isinstance(obj, Function):
+            funcs[name] = (obj.params, obj.ast)
+        elif isinstance(obj, Commands):
+            _, key = _owner(reg, name)
+            params = catalog.spec(key.hook).params if key else catalog.STD_PARAMS
+            funcs[name] = (params, obj.ast)
+    return funcs
 
 
 class Hook:
@@ -66,6 +82,8 @@ class Hook:
         self.sv = sv if sv is not None else self.d.sv
         #  after run: the line of the failing step which stopped the hook
         self.stop_line: int | None = None
+        #  an inherited hook: the plug-in it comes from (Registry.origin)
+        self.origin = ""
         reg = self.d.registry
         if function:
             #  a function callable by name from the hooks of the module
@@ -79,6 +97,7 @@ class Hook:
             self.params = dict(zip(obj.params, args))
             return
         self.body = reg.functions[fct]
+        self.origin = reg.origin.get(fct, "")
         owner, key = _owner(reg, fct)
         self.hook = key.hook if key else fct[len(module) + 1:]
         self.plugin = owner or module
@@ -116,24 +135,26 @@ class Hook:
         """The definitions (Function, Commands) callable by name from the
         hook, the lowest priority first: the functions of the environment
         file, the command hooks of the loaded plug-ins (e.g. inherited
-        with --name) and the functions copied by an inheritance, then the
-        functions of the meta-modules aggregating the module and of its
+        with --name), then the functions of the meta-modules aggregating
+        the module, of the plug-in an inherited hook comes from and of its
         plug-in (Registry.plugin_functions)."""
-        return scoped_functions(self.d, self.module)
+        return scoped_functions(self.d, self.module, (self.origin,) if self.origin else ())
 
     def functions(self) -> dict[str, tuple[tuple[str, ...], tuple]]:
         """The functions callable by name (scoped_functions): name ->
         (parameters, body)."""
+        return function_table(self.d, self.scoped_functions())
+
+    def module_functions(self, module: str) -> dict[str, tuple[tuple[str, ...], tuple]]:
+        """``function-output MODULE ...``: the functions of the plug-in of
+        ``module`` and the ones it inherits by name (Registry.own_functions;
+        not those of the meta-modules or of the environment file), as
+        functions() gives them; empty when the module has no plug-in."""
+        name = (self.d.plan.module_ref(module) + [""])[0] or module
         reg = self.d.registry
-        funcs = {}
-        for name, obj in self.scoped_functions().items():
-            if isinstance(obj, Function):
-                funcs[name] = (obj.params, obj.ast)
-            elif isinstance(obj, Commands):
-                _, key = _owner(reg, name)
-                params = catalog.spec(key.hook).params if key else catalog.STD_PARAMS
-                funcs[name] = (params, obj.ast)
-        return funcs
+        if not reg.load_module(name):
+            return {}
+        return function_table(self.d, dict(reg.own_functions(name) or {}))
 
     def all_modules(self) -> dict[str, dict[str, str]]:
         """``all-modules``: the modules of the build of the module, in
@@ -230,7 +251,7 @@ class Hook:
         runner = Runner(ctx, self.where(), config_options=self.config_options,
                         functions=self.functions(), trace=trace, all_modules=self.all_modules,
                         hook_function=self.hook_function, hook_values=self.hook_values,
-                        refresh_functions=self.functions,
+                        refresh_functions=self.functions, module_functions=self.module_functions,
                         log=log if log is not None else self.log_message,
                         fatal=lambda m: self.d.log.elog_raw(self.module, m))
         state = State(variables, self.environment(), self.cwd, out,

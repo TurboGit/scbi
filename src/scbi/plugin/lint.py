@@ -146,10 +146,14 @@ ALL_PARAMS = _all_params()
 
 
 class Linter:
-    def __init__(self, name: str, data: dict, where: str, known: frozenset[str] = frozenset()):
+    def __init__(self, name: str, data: dict, where: str, known: frozenset[str] = frozenset(),
+                 find=None):
         self.name = name
         self.data = data
         self.where = where
+        #  find(name): the YAML file of a plug-in, or None (the parents of
+        #  an inheritance checked when given)
+        self.find = find
         self.issues: list[Issue] = []
         self.plugin_vars: set[str] = set()
         self.function_refs: set[str] = set()
@@ -189,6 +193,8 @@ class Linter:
             if key in data and key != "plugin":
                 pdef = self.load({key: data[key]})
                 header[key] = pdef
+        if header.get("inherit") is not None:
+            self.check_inherit(header["inherit"])
         fpdef = header.get("functions")
         #  the variables read by the functions of the plug-in
         self.function_refs: set[str] = set()
@@ -234,6 +240,22 @@ class Linter:
                 known = set(f.params) | set(ALL_PARAMS)
                 self.check_shell(f"function {fname}", f.script, known, other_params=False)
         return self.issues
+
+    def check_inherit(self, pdef) -> None:
+        """The custom hooks of an inheritance are hooks, its functions are
+        functions of the parent (its own, or the ones it inherits by name),
+        when the parent is found."""
+        for inh in pdef.inherits:
+            parent = _parent_functions(inh.parent, self.find) if self.find is not None else None
+            for h in inh.custom_hooks:
+                if not catalog.is_hook(h):
+                    what = "a function, use functions:" if parent is not None and h in parent else "not a hook"
+                    self.error("inherit", f"inherit from {inh.parent}: custom hook {h} is {what}")
+            if parent is None:
+                continue
+            for f in inh.functions:
+                if f not in parent:
+                    self.error("inherit", f"inherit from {inh.parent}: no function {f}")
 
     def check_cli_prefixes(self) -> None:
         """purge@ and force@ are for the command line only, not in a
@@ -659,6 +681,20 @@ def env_vars(name: str, data: dict, keys) -> set[str]:
 _DEP_HOOKS = ("depends", "build-depends", "tests-depends", "modules")
 
 
+def _parent_functions(name: str, find) -> set[str] | None:
+    """The functions of the YAML plug-in ``name``: its own and the ones
+    it inherits by name; None when it is not found or not read."""
+    path = find(name)
+    if path is None:
+        return None
+    try:
+        data = yaml.load(Path(path).read_text(encoding="utf-8", errors="replace"), Loader=yamlfmt._Loader)
+        pdef = yamlfmt.from_data(name, {k: data[k] for k in ("inherit", "functions") if k in data}, name)
+    except (OSError, yaml.YAMLError, yamlfmt.FormatError, TypeError):
+        return None
+    return set(pdef.functions) | {f for inh in pdef.inherits for f in inh.functions}
+
+
 def _related(name: str, data: dict) -> tuple[list[str], list[str]]:
     """The dependencies (modules of the dependency hooks, all qualifiers,
     guarded items included; os@- packages and computed names left out,
@@ -779,9 +815,11 @@ def _locals(items) -> list[LocalAssign]:
     return out
 
 
-def lint_text(name: str, text: str, where: str = "", known: frozenset[str] = frozenset()) -> list[Issue]:
+def lint_text(name: str, text: str, where: str = "", known: frozenset[str] = frozenset(),
+              find=None) -> list[Issue]:
     """The issues of the YAML plug-in ``name`` (its text); ``known``: the
-    variables of the environment (settings of the environment file...)."""
+    variables of the environment (settings of the environment file...);
+    ``find(name)``: the YAML file of a plug-in, or None (Linter)."""
     from scbi.plugin.lintpos import locate
 
     try:
@@ -792,4 +830,4 @@ def lint_text(name: str, text: str, where: str = "", known: frozenset[str] = fro
         return [Issue(ERROR, "yaml", " ".join(str(e).split()), line, column)]
     if not isinstance(data, dict):
         return [Issue(ERROR, "yaml", "a mapping is expected", 1, 1)]
-    return locate(text, Linter(name, data, where or name, known).run())
+    return locate(text, Linter(name, data, where or name, known, find).run())

@@ -658,7 +658,7 @@ class _Translator:
             return q(" ".join(opts)) if quoted else " ".join(q(o) for o in opts)
         if name not in FUNCTIONS and name not in BUILTINS:
             raise ScriptError(f"unknown function $({name} ...)")
-        if name in ("all-modules", "hook-output"):
+        if name in ("all-modules", "hook-output", "function-output"):
             raise ScriptError(f"{name} is not available in a replay")
         if name == "timestamp":
             #  the time when the replay runs (not when it is written)
@@ -877,7 +877,7 @@ class _Translator:
                 self.lists.discard(name)
             elif first == "if":
                 lines += self.assign_if(name, rest, ind)
-            elif not self.uses_dynamic(rest) and first not in ("all-modules", "hook-output", "timestamp"):
+            elif not self.uses_dynamic(rest) and first not in ("all-modules", "hook-output", "function-output", "timestamp"):
                 value = self.static_function(first, s.text.strip())
                 if isinstance(value, list):
                     lines.append(f"{name}=(" + " ".join(q(v) for v in value) + ")")

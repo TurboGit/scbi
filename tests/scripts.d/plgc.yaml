@@ -1,0 +1,6 @@
+plugin: plgc
+
+inherit:
+  - from: plga
+    functions:
+      - rtn

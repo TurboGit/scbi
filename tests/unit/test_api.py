@@ -59,7 +59,7 @@ def test_plugin(root):
         assert info.file == root / "scripts.d" / "allmods.yaml"
         assert info.inherits == ()
         assert "depends" in info.hooks and "wrapup" in info.hooks
-        assert info.functions == ("allmods-test-dir", "ctest-dir")
+        assert info.functions == ("ctest-dir", "test-dir")
         with pytest.raises(Error, match="nosuch: no plug-in"):
             s.plugin("nosuch")
 
@@ -121,11 +121,11 @@ def test_functions(root):
         #  the plug-in's own function, then the default of the environment file
         assert s.call_function("allmods", "ctest-dir", ["B"]) == (0, "B/tests\n")
         assert s.call_function("lib1", "ctest-dir", ["B"]) == (0, "B\n")
-        assert s.call_function("allmods", "allmods-test-dir", ["X"]) == (0, "X/tests\n")
+        assert s.call_function("allmods", "test-dir", ["X"]) == (0, "X/tests\n")
         assert s.has_function("lib1", "ctest-dir")
-        assert not s.has_function("lib1", "allmods-test-dir")
-        with pytest.raises(Error, match="lib1: no function allmods-test-dir"):
-            s.call_function("lib1", "allmods-test-dir")
+        assert not s.has_function("lib1", "test-dir")
+        with pytest.raises(Error, match="lib1: no function test-dir"):
+            s.call_function("lib1", "test-dir")
 
 
 def test_no_env_function(root):

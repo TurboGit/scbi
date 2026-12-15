@@ -1,0 +1,9 @@
+plugin: plgb
+
+functions:
+  rtn:
+    params:
+      - PREFIX
+    run: echo $PREFIX/$(output name)
+  name:
+    run: echo plgb

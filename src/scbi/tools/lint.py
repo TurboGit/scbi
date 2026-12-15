@@ -103,7 +103,7 @@ def main(driver, args: list[str]) -> int:
             data = None
         if isinstance(data, dict):
             known |= dependency_vars(plugin, data, lambda n: resolve(driver, n)[0])
-        for issue in lint_text(plugin, text, str(path), known):
+        for issue in lint_text(plugin, text, str(path), known, lambda n: resolve(driver, n)[0]):
             if issue.level == ERROR:
                 status = 1
             elif not warnings:

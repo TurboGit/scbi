@@ -194,6 +194,9 @@ class Inherit:
     custom_hooks: tuple[str, ...] = ()
     variants: bool = True  # False: only the plain hooks are inherited (variants: no)
     name: str | None = None
+    #  the functions (functions:) of the parent callable from the hooks of
+    #  the plug-in; none when empty
+    functions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

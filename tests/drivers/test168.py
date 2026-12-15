@@ -1,6 +1,6 @@
 def test(t):
-    #  Test inherit of custom hooks (--custom-hooks): the config hooks call
-    #  the inherited ones
+    #  Test inherit of functions (functions:): the config hooks call the
+    #  inherited ones
 
     t.runs('./scbi inh-app-hooks')
 
@@ -28,7 +28,7 @@ xxxx/xx/xx xx:xx:xx : End Building inh-app-hooks [default] (n/a)
 @@@ INSTALL-inh-specific
 """)
 
-    #  --hooks=config --custom-hooks=shared: install not inherited
+    #  hooks: [config], functions: [shared]: install not inherited
 
     t.runs('./scbi inh-app-hooks2')
 

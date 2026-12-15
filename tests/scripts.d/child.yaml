@@ -2,6 +2,8 @@ plugin: child
 
 inherit:
   - from: parent
+    functions:
+      - notused
 
 config-options:
   - p:$(get-version)
