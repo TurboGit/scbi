@@ -217,6 +217,10 @@ class Linter:
 
         self.check_cli_prefixes()
 
+        for hook in _DEP_HOOKS:
+            if hook in data:
+                self.check_duplicates(hook)
+
         if "source-tree" in data:
             self.check_source_tree()
 
@@ -240,6 +244,56 @@ class Linter:
                 known = set(f.params) | set(ALL_PARAMS)
                 self.check_shell(f"function {fname}", f.script, known, other_params=False)
         return self.issues
+
+    def check_duplicates(self, hook: str) -> None:
+        """A module listed twice in a dependency hook: in one body, in
+        common and in another qualifier (they are used together), or in
+        all the variants (it belongs to common). Guarded items and
+        computed names are not checked."""
+        try:
+            pdef = yamlfmt.from_data(self.name, {hook: self.data[hook]}, self.name)
+        except yamlfmt.FormatError:
+            return
+        has_native = any(k.qualifier == "native" for k in pdef.hooks) or \
+            "native" in (self.data.get("with-variants") or {})
+        for cross in (False, True):
+            #  qualifier -> {module: the words naming it}
+            bodies: dict[str, dict[str, list[str]]] = {}
+            for key, body in pdef.hooks.items():
+                if key.cross != cross or not isinstance(body, Values):
+                    continue
+                q = key.qualifier or yamlfmt.PLAIN_KEY
+                where = _qualified(hook, self.data[hook], q, cross)
+                found: dict[str, list[str]] = {}
+                for item in body.items:
+                    if not isinstance(item, str):
+                        continue
+                    for w in item.split():
+                        if "$" not in w:
+                            found.setdefault(re.split(r"[/:]", w, maxsplit=1)[0], []).append(w)
+                for m, words in found.items():
+                    if len(words) > 1:
+                        specs = "" if len(set(words)) == 1 else f" ({', '.join(dict.fromkeys(words))})"
+                        self.warning(where, f"{m} is listed twice{specs}")
+                bodies[q] = found
+            common = bodies.get("common", {})
+            for q, found in bodies.items():
+                if q in ("common", "native"):
+                    continue
+                where = _qualified(hook, self.data[hook], q, cross)
+                for m in found:
+                    if m in common:
+                        self.warning(where, f"{m} is also in common")
+            variants = [q for q in bodies if q not in ("common", "native")]
+            if len(variants) < 2 or (yamlfmt.PLAIN_KEY in variants and not has_native):
+                continue
+            first = bodies[variants[0]]
+            for m, words in first.items():
+                if m in common or not all(bodies[q].get(m) == words for q in variants[1:]):
+                    continue
+                todo = "move it to common" if "common" in bodies else "add a common hook with it"
+                where = f"{hook}.cross" if cross else hook
+                self.warning(where, f"{m} is in all the variants ({', '.join(variants)}): {todo}")
 
     def check_inherit(self, pdef) -> None:
         """The custom hooks of an inheritance are hooks, its functions are
@@ -679,6 +733,19 @@ def env_vars(name: str, data: dict, keys) -> set[str]:
 
 
 _DEP_HOOKS = ("depends", "build-depends", "tests-depends", "modules")
+
+
+def _qualified(hook: str, value, qualifier: str, cross: bool) -> str:
+    """The ``where`` of a qualifier of a hook whose value is ``value``
+    (``depends.gui``, ``depends.cross.gui``), as written: a plain body not
+    in a qualifier map is the hook (or its ``cross``) alone."""
+    parts = [hook]
+    if cross:
+        parts.append("cross")
+        value = value.get(yamlfmt.CROSS_KEY) if isinstance(value, dict) else None
+    if qualifier != yamlfmt.PLAIN_KEY or (isinstance(value, dict) and yamlfmt._is_qualifier_map(hook, value)):
+        parts.append(qualifier)
+    return ".".join(parts)
 
 
 def _parent_functions(name: str, find) -> set[str] | None:

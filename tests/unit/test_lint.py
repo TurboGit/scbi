@@ -342,3 +342,33 @@ def test_inherit_functions(tmp_path):
     #  the parent not found: only the custom hooks are checked
     assert found("inherit:\n  - from: z\n    custom-hooks: [f]\n    functions: [g]\n") == [
         (ERROR, "inherit", "inherit from z: custom hook f is not a hook")]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("depends: [lib1, lib2, lib1]\n", [(WARNING, "depends", "lib1 is listed twice")]),
+    ("modules: [a, 'a/gui']\n", [(WARNING, "modules", "a is listed twice (a, a/gui)")]),
+    ("build-depends: [lib1, host@lib1]\n", []),
+    ("tests-depends: [lib1, $(echo lib1)]\n", []),
+    ("depends:\n  - lib1\n  - if variant == gui: lib1\n", []),
+    #  common is used with the other qualifiers, not with native
+    ("depends:\n  common: [lib1]\n  gui: [lib1, gtk]\n  native: [lib1]\n",
+     [(WARNING, "depends.gui", "lib1 is also in common")]),
+    #  in all the variants
+    ("depends:\n  default: [lib1, a]\n  gui: [lib1, b]\n",
+     [(WARNING, "depends", "lib1 is in all the variants (default, gui): add a common hook with it")]),
+    ("depends:\n  common: [z]\n  default: [lib1, a]\n  gui: [lib1, b]\n",
+     [(WARNING, "depends", "lib1 is in all the variants (default, gui): move it to common")]),
+    ("depends:\n  default: ['lib1:1.0']\n  gui: ['lib1:2.0']\n", []),
+    #  _ is also the hook of native when it has none: not moved
+    ("depends:\n  _: [lib1]\n  gui: [lib1]\n", []),
+    ("depends:\n  _: [lib1]\n  gui: [lib1]\n  native: [os@-lib1]\n",
+     [(WARNING, "depends", "lib1 is in all the variants (_, gui): add a common hook with it")]),
+    #  the cross hooks on their own
+    ("depends:\n  gui: [w]\n  cross:\n    gui: [w, w]\n    _: [x, x]\n",
+     [(WARNING, "depends.cross.gui", "w is listed twice"), (WARNING, "depends.cross._", "x is listed twice")]),
+    ("depends:\n  gui: [a]\n  cross: [w, w]\n", [(WARNING, "depends.cross", "w is listed twice")]),
+])
+def test_duplicates(text, expected):
+    found = [i for i in issues(text)
+             if any(s in i[2] for s in ("twice", "also in common", "all the variants"))]
+    assert found == expected

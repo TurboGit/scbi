@@ -142,6 +142,11 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   `is-link()`, `ok()`, `status`...) are errors in the guards of the value
   and environment lists, where they cannot be evaluated. `scbi lint` and
   `scbi format` also handle the OS packages tables.
+- **`scbi lint`** warns about the duplicates in the dependency hooks
+  (`modules`, `depends`, `build-depends`, `tests-depends`): a module
+  listed twice in a list, listed in `common` and again in a variant, or
+  listed in all the variants (to move to `common`, or to put in a new
+  `common` hook).
 - **`scbi show --depends`** lists every direct dependency, also the ones
   reached deeper first through another dependency.
 - **`--standalone`**: `bin/scbi` of the archive runs

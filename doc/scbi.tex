@@ -3846,6 +3846,20 @@ All the problems found are reported:
 	dependency (\code{depends}, \code{build-depends}), two entries with the
 	same target (errors); an entry replaced by a later one, no entry for
 	the sources of a module having some (warnings);
+	\item in \code{inherit}: a custom hook which is not a hook, a function
+	the parent (found in the plug-ins directory) does not define or
+	inherit by name (errors, \seeref{inheritance});
+	\item in the dependency hooks (\code{modules}, \code{depends},
+	\code{build-depends}, \code{tests-depends}; the unguarded items with a
+	literal name, the \code{cross} hooks on their own), warnings for: a
+	module listed twice in a body (\code{host@lib1} and \code{lib1} are two
+	modules; \code{lib1} and \code{lib1:2.0} are the same), a module of
+	\code{common} also in another qualifier but \code{native} (they are
+	used together), and a module listed the same way in all the variants
+	(\code{default} or \code{\_} and each variant, not \code{native}): to
+	move to \code{common}, or to put in a new \code{common} hook (not
+	reported when \code{\_} is one of them and the plug-in has no
+	\code{native} hook: \code{native}, without \code{common}, uses it);
 	\item warnings: empty hooks, \code{out-of-tree} in a meta-module
 	(\code{modules} and no sources: it is not built), and variables used by a hook (shell code,
 	values, environment actions; not the text of the \code{write-raw}
