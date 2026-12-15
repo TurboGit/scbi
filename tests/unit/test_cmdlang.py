@@ -1244,3 +1244,15 @@ def test_sandbox_host_path_windows(monkeypatch):
     assert sandbox.host_path("rel/x") == "rel/x" and sandbox.host_path("D:/x") == "D:/x"
     assert sandbox.host_path("//server/share") == "//server/share"
     assert "\\" not in sandbox.real("/usr")
+
+
+def test_command_line():
+    """Windows: the arguments a program of MSYS2 would expand (wildcards)
+    or read (single quotes) in double quotes, the others as subprocess
+    gives them (backslashes doubled before a quote only)."""
+    from scbi.winexec import command_line
+
+    assert command_line(["printf", "%s", "a b"]) == ["printf", "%s", "a b"]
+    assert command_line(["printf", "d/*", "a b"]) == 'printf "d/*" "a b"'
+    assert command_line(["echo", "it's", 'a"b']) == 'echo "it\'s" a\\"b'
+    assert command_line(["x", 'q"*', "e\\*\\"]) == 'x "q\\"*" "e\\*\\\\"'

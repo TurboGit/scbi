@@ -153,6 +153,39 @@ def posix_sep(path: str) -> str:
     return path.replace("\\", "/") if sys.platform == "win32" else path
 
 
+#  The characters a program of MSYS2 started by a Windows process reads in
+#  its command line (wildcards, single quotes) unless in double quotes
+_MSYS_SPECIAL = frozenset("*?['")
+
+
+def _quoted(arg: str) -> str:
+    """``arg`` in double quotes, as subprocess.list2cmdline quotes an
+    argument with a space (backslashes before a quote doubled)."""
+    out, backslashes = ['"'], 0
+    for c in arg:
+        if c == "\\":
+            backslashes += 1
+            continue
+        if c == '"':
+            out.append("\\" * (2 * backslashes + 1) + '"')
+        else:
+            out.append("\\" * backslashes + c)
+        backslashes = 0
+    out.append("\\" * (2 * backslashes) + '"')
+    return "".join(out)
+
+
+def command_line(args: list[str]) -> str | list[str]:
+    """The command line of ``args`` for CreateProcess: a program of MSYS2
+    started by a Windows process expands the wildcards of its command line
+    itself and reads single quotes (printf %s 'd/*' printed the files of
+    d): an argument with such a character is given in double quotes, the
+    word of the hook as is. ``args`` unchanged without any."""
+    if not any(_MSYS_SPECIAL.intersection(a) for a in args):
+        return args
+    return " ".join(_quoted(a) if _MSYS_SPECIAL.intersection(a) else subprocess.list2cmdline([a]) for a in args)
+
+
 _installed = False
 
 
@@ -163,7 +196,8 @@ def install() -> None:
     interpreter (windows_argv): CreateProcess searches System32 before
     ``PATH`` (``bash.exe`` is the WSL launcher there, ``tar.exe``,
     ``find.exe``...) and runs no ``#!`` script (``hg`` of MSYS2,
-    ``./configure``). Nothing elsewhere."""
+    ``./configure``). The arguments with wildcards or single quotes are
+    given in double quotes (command_line). Nothing elsewhere."""
     global _installed
     if sys.platform != "win32" or _installed:
         return
@@ -179,6 +213,10 @@ def install() -> None:
                 else os.environ.get("PATH")
             cwd = kw.get("cwd")
             args = windows_argv([os.fspath(x) for x in args], path, os.fspath(cwd) if cwd else os.getcwd())
+        if isinstance(args, (list, tuple)) and not kw.get("shell"):
+            #  every program (also run with executable=, as the external
+            #  commands of the hooks)
+            args = command_line([os.fspath(x) for x in args])
         init(self, args, *a, **kw)
 
     subprocess.Popen.__init__ = __init__  # type: ignore[method-assign]
