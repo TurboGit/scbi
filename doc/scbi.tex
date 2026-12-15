@@ -135,11 +135,49 @@
 
 \setitemize[0]{font=\bfseries, label=$\bullet$ }
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% HOOKS
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% REFERENCE CARDS
 
-% A hook of the reference: a numbered subsubsection (in the table of
-% contents) and a card with its syntax, its kind, its description and
-% (\hookio) its parameters and return value.
+% An entry of a reference (hook, environment action, environment file
+% key): a numbered subsubsection (in the table of contents) and a card
+% with its syntax, its kind and its description; \cardfields gives the
+% lower part of the card (a list of \item[<field>] <text>).
+%
+%   \begin{refcard}[<labels, index>]{<name>}{<rest of the syntax>}{<kind>}
+%   <short description>
+%   \cardfields{\item[Arguments] ...}
+%   \end{refcard}
+
+\definecolor{hookbar}{RGB}{31,73,125}
+\definecolor{hookbg}{RGB}{241,245,250}
+
+\newenvironment{refcard}[4][]{%
+	\subsubsection{\texorpdfstring{\texttt{#2}}{#2}}%
+	#1%
+	\begin{tcolorbox}[enhanced,
+		colback=hookbg, colframe=hookbar, arc=1.5mm,
+		boxrule=0.6pt, left=2mm, right=2mm, top=1mm, bottom=1mm,
+		before skip=1ex, after skip=2ex,
+		fonttitle=\ttfamily\bfseries\large,
+		title={#2\ \mdseries\normalsize #3\hfill
+			\mbox{\textnormal{\footnotesize\itshape #4}}},
+		segmentation style={dashed, hookbar!60, line width=0.4pt}]%
+	\setlength{\parskip}{0.8ex}%
+}{%
+	\end{tcolorbox}%
+}
+
+\newcommand{\cardfields}[1]{%
+	\tcblower
+	\begin{description}[style=sameline, font=\itshape\bfseries,
+		leftmargin=2.8cm, labelwidth=2.6cm, labelsep=0.2cm,
+		itemsep=0.5ex, topsep=0pt, partopsep=0pt]
+		\setlist[enumerate]{topsep=0.3ex, itemsep=0.2ex, leftmargin=1.8em}%
+		\setlist[description]{style=sameline, font=\ttfamily\bfseries,
+			leftmargin=1.5em, topsep=0.3ex, itemsep=0.2ex}%
+		#1
+	\end{description}}
+
+% A hook:
 %
 %   \begin{hook}[<label>]{<name>}{<qualifiers>}{<kind>}
 %   <short description>
@@ -148,38 +186,20 @@
 %
 % <label> defaults to hook:<name>; <kind> is command, value or env.
 
-\definecolor{hookbar}{RGB}{31,73,125}
-\definecolor{hookbg}{RGB}{241,245,250}
-
 \newcommand{\hooklabel}[2]{\if\relax\detokenize{#1}\relax
 	\label{hook:#2}\else\label{#1}\fi}
 
 \newenvironment{hook}[4][]{%
-	\subsubsection{\texorpdfstring{\texttt{#2}}{#2}}%
-	\hooklabel{#1}{#2}\index{hook!#2}%
-	\begin{tcolorbox}[enhanced,
-		colback=hookbg, colframe=hookbar, arc=1.5mm,
-		boxrule=0.6pt, left=2mm, right=2mm, top=1mm, bottom=1mm,
-		before skip=1ex, after skip=2ex,
-		fonttitle=\ttfamily\bfseries\large,
-		title={#2\ \mdseries\normalsize #3\hfill
-			\textnormal{\footnotesize\itshape #4 hook}},
-		segmentation style={dashed, hookbar!60, line width=0.4pt}]%
-	\setlength{\parskip}{0.8ex}%
+	\begin{refcard}[\hooklabel{#1}{#2}\index{hook!#2}]{#2}{#3}{#4 hook}%
 }{%
-	\end{tcolorbox}%
+	\end{refcard}%
 }
 
 \newcommand{\hookio}[3][]{%
-	\tcblower
-	\begin{description}[style=sameline, font=\itshape\bfseries,
-		leftmargin=2.8cm, labelwidth=2.6cm, labelsep=0.2cm,
-		itemsep=0.5ex, topsep=0pt, partopsep=0pt]
-		\setlist[enumerate]{topsep=0.3ex, itemsep=0.2ex, leftmargin=1.8em}%
+	\cardfields{%
 		\item[Parameters] #2
 		\if\relax\detokenize{#1}\relax\else\item[Body] #1\fi
-		\item[Returns] #3
-	\end{description}}
+		\item[Returns] #3}}
 
 % let section start on a new page
 \let\stdsection\section
@@ -2521,46 +2541,16 @@ functions:
 \index{variable!prepend}
 \index{variable!append}
 \index{variable!delete}
-\index{helpers!define-var}
-\index{helpers!add-to-var}
-\index{helpers!prepend-to-var}
-\index{helpers!append-to-var}
-\index{helpers!set-var}
-\index{helpers!unset-var}
-\index{helpers!remove-from-var}
 
 The \code{env}, \code{build-env} and \code{tests-env} hooks are lists of
-actions, applied in order. The actions on variables give a fine control on
-how a value is set and avoid duplicate values in lists such as \code{PATH};
-each of them goes through the function \code{define-var} of the
-environment file when it is defined (\seeref{define-var-override}).
-
-\begin{description}[style=nextline]
-	\item[define-var <ACTION> <VARIABLE> <VALUE>] Sets the variable according to the action (a one-letter alias can be used):
-	\begin{description}
-		\item[PREPEND | P] Puts \code{<VALUE>} at the start of the list \code{<VARIABLE>} (removing it from its previous place): it is found before the current values.
-		\item[APPEND | A] Puts \code{<VALUE>} at the end of the list \code{<VARIABLE>} (removing it from its previous place): it is found after the current values.
-		\item[ADD] Adds \code{<VALUE>} to the list \code{<VARIABLE>} if it is not already there, at any place.
-		\item[REMOVE | R] Removes \code{<VALUE>} from \code{<VARIABLE>}: the single value of the variable, or one of the values of a list such as \code{PATH} or \code{LD\_LIBRARY\_PATH}.
-		\item[SET | S] Sets \code{<VARIABLE>} to \code{<VALUE>}, removing all the previous values.
-		\item[UNSET | U] Unsets \code{<VARIABLE>}.
-	\end{description}
-
-	\item[prepend-to-var <VARIABLE> <VALUE>] Short for \code{define-var PREPEND <VARIABLE> <VALUE>}.
-	\item[append-to-var <VARIABLE> <VALUE>] Short for \code{define-var APPEND <VARIABLE> <VALUE>}.
-	\item[add-to-var <VARIABLE> <VALUE>] Short for \code{define-var ADD <VARIABLE> <VALUE>}.
-	\item[remove-from-var <VARIABLE> <VALUE>] Short for \code{define-var REMOVE <VARIABLE> <VALUE>}.
-	\item[set-var <VARIABLE> <VALUE>] Short for \code{define-var SET <VARIABLE> <VALUE>}.
-	\item[unset-var <VARIABLE>] Short for \code{define-var UNSET <VARIABLE>}.
-\end{description}
-
-The other actions are (to set a variable for the following actions of the hook, write \code{NAME = <value>}, \seeref{yaml-expansion}):
-
-\begin{description}[style=nextline]
-	\item[export <VARIABLE> <VALUE>] Sets and exports the variable, without going through the \code{define-var} of the environment file.
-	\item[make-dir <DIR>...] \index{make-dir}Creates the directories (and their parents). As the built-in command \code{make-dir} (\seeref{yaml-command-language}), only in the sandbox (\code{\$SCBI\_BDIR}) or the install prefix: a directory elsewhere is an error of the plug-in, nothing is created. This action was named \code{mkdir}.
-	\item[import <COMMAND>] Runs the command (without shell) and applies the variable assignments, \code{export} and \code{unset} statements it prints, as \code{eval \$(opam env)} would.
-\end{description}
+actions, applied in order. The actions on variables (\code{define-var}
+and its short forms) give a fine control on how a value is set and avoid
+duplicate values in lists such as \code{PATH}; each of them goes through
+the function \code{define-var} of the environment file when it is
+defined (\seeref{define-var-override}). The other actions are
+\code{export}, \code{make-dir} and \code{import}. To set a variable for
+the following actions of the hook, write \code{NAME = <value>}
+(\seeref{yaml-expansion}).
 
 Example:
 
@@ -2571,6 +2561,57 @@ env:
   - add-to-var CMAKE_PREFIX_PATH /some/path
   - prepend-to-var PATH /priority/dir/bin
 \end{lstlisting}
+
+\begin{refcard}[\label{env-action:define-var}\index{helpers!define-var}]{define-var}{<ACTION> <VARIABLE> <VALUE>}{variable action}
+Sets the variable according to the action (a one-letter alias can be used).
+\cardfields{%
+	\item[Arguments] \code{<ACTION>}: one of
+	\begin{description}
+		\item[PREPEND | P] Puts \code{<VALUE>} at the start of the list \code{<VARIABLE>} (removing it from its previous place): it is found before the current values.
+		\item[APPEND | A] Puts \code{<VALUE>} at the end of the list \code{<VARIABLE>} (removing it from its previous place): it is found after the current values.
+		\item[ADD] Adds \code{<VALUE>} to the list \code{<VARIABLE>} if it is not already there, at any place.
+		\item[REMOVE | R] Removes \code{<VALUE>} from \code{<VARIABLE>}: the single value of the variable, or one of the values of a list such as \code{PATH} or \code{LD\_LIBRARY\_PATH}.
+		\item[SET | S] Sets \code{<VARIABLE>} to \code{<VALUE>}, removing all the previous values.
+		\item[UNSET | U] Unsets \code{<VARIABLE>}.
+	\end{description}
+	\code{<VARIABLE>}, \code{<VALUE>}: the variable and the value.}
+\end{refcard}
+
+\begin{refcard}[\label{env-action:prepend-to-var}\index{helpers!prepend-to-var}]{prepend-to-var}{<VARIABLE> <VALUE>}{variable action}
+Short for \code{define-var PREPEND <VARIABLE> <VALUE>}.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:append-to-var}\index{helpers!append-to-var}]{append-to-var}{<VARIABLE> <VALUE>}{variable action}
+Short for \code{define-var APPEND <VARIABLE> <VALUE>}.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:add-to-var}\index{helpers!add-to-var}]{add-to-var}{<VARIABLE> <VALUE>}{variable action}
+Short for \code{define-var ADD <VARIABLE> <VALUE>}.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:remove-from-var}\index{helpers!remove-from-var}]{remove-from-var}{<VARIABLE> <VALUE>}{variable action}
+Short for \code{define-var REMOVE <VARIABLE> <VALUE>}.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:set-var}\index{helpers!set-var}]{set-var}{<VARIABLE> <VALUE>}{variable action}
+Short for \code{define-var SET <VARIABLE> <VALUE>}.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:unset-var}\index{helpers!unset-var}]{unset-var}{<VARIABLE>}{variable action}
+Short for \code{define-var UNSET <VARIABLE>}.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:export}\index{helpers!export}]{export}{<VARIABLE> <VALUE>}{env action}
+Sets and exports the variable, without going through the \code{define-var} of the environment file.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:make-dir}\index{make-dir}]{make-dir}{<DIR>...}{env action}
+Creates the directories (and their parents). As the built-in command \code{make-dir} (\seeref{yaml-command-language}), only in the sandbox (\code{\$SCBI\_BDIR}) or the install prefix: a directory elsewhere is an error of the plug-in, nothing is created. This action was named \code{mkdir}.
+\end{refcard}
+
+\begin{refcard}[\label{env-action:import}\index{helpers!import}]{import}{<COMMAND>}{env action}
+Runs the command (without shell) and applies the variable assignments, \code{export} and \code{unset} statements it prints, as \code{eval \$(opam env)} would.
+\end{refcard}
 
 \subsubsection{Overriding define-var}
 \label{define-var-override}
@@ -3200,66 +3241,8 @@ of the previous versions of SCBI (Bash) are converted as described in
 \seeref{bash-convert}; a Bash or Python environment file found without
 its YAML version is an error.
 
-The file is read once when the driver starts. All its keys are optional:
-
-\begin{description}
-	\item[inherit] A list of environment file names: \code{shared} for
-	\file{.env-shared.yaml} (or \file{.scbi-env-shared.yaml}) in the same
-	directory. They are read first, in order (recursively); the settings and
-	functions of this file override theirs.
-	\item[vars] The settings, a mapping of variable names to values, e.g.
-	\code{SCBI\_PLAN: \$\{SCBI\_PLAN:-default\}} or
-	\code{SCBI\_c\_gmp\_BUILD\_TYPE: Debug}. They are expanded in order
-	(\seeref{yaml-expansion}), with the driver variables, the previous
-	settings and \code{SCBI\_ENV\_DIR} (the directory of the file); the
-	functions of values can be used, e.g. \code{\$(output python3 -V)}.
-	They become driver variables, given to the hooks.
-	\item[passthrough] A list of variables of the user's environment given
-	to the hooks (\seeref{hookenv}).
-	\item[binary-stores] The binary stores, in order (\seeref{binary-store}):
-	a list of URLs or of \code{\{url: <url>, mode: rw|ro, async: yes|no\}}
-	(\code{async}: the writes done in the background, by default for all
-	the schemes but \code{file}, \seeref{binary-store-async}), the URLs
-	expanded as the \code{vars}; each store is read and written by
-	default (\code{mode: rw}). They are used only with \ddash{}binary-store
-	(the environment file can be shared: each user, each run chooses);
-	an empty list is no store.
-	\item[binary-store-transports] The transports of the binary stores, by
-	URL scheme: the functions \code{get}, \code{put}, \code{list},
-	\code{delete} and, for a built-in scheme, \code{options}
-	(\seeref{binary-store-transports}). An inherited file gives the
-	schemes this file does not define.
-	\item[functions] Functions in the command language
-	(\seeref{yaml-command-language}), as in the plug-ins (\code{params},
-	\code{run}). They can be called from the command hooks of all the
-	plug-ins, unless the plug-in of the module or a meta-module aggregating
-	it defines a function of the same name (\seeref{yaml-scope}). Some of
-	them are hooks of the driver:
-	\begin{description}
-		\item[define-var] (\code{ACTION}, \code{NAME}, \code{VALUE}) run for
-		each environment action of the plug-ins instead of the default
-		(\seeref{define-var-override}).
-		\item[rewrite-vcs, rewrite-archive] Get the fields of a \code{vcs} or
-		\code{archive} hook as parameters (proxy, options, protocol, url,
-		[file,] dir) and print the fields to use, one per line; with no
-		output the fields are kept.
-		\item[proxy] (\code{NAME}) sets the environment of the VCS or
-		download commands for the proxy \code{NAME} of a \code{vcs} or
-		\code{archive} hook (\seeref{proxy}).
-		\item[module-final-step] Run after each module
-		(\seeref{module-final-step}).
-		\item[binary-store-get, binary-store-put, binary-store-list, binary-store-delete] The
-		transport of the binary stores whose URL scheme is neither built in
-		nor in \code{binary-store-transports}
-		(\seeref{binary-store-transports}).
-		\item[binary-store-sign, binary-store-verify] (\code{FILE}, \code{SIG})
-		sign the metadata of an entry written to a binary store, and verify
-		the one of an entry found (\seeref{binary-store}).
-		\item[binary-key] (\code{MODULE}, \code{VARIANT}, \code{TARGET})
-		prints a value added to the binary key of the module.
-	\end{description}
-	The other functions can be called by these ones.
-\end{description}
+The file is read once when the driver starts. All its keys are optional.
+For example:
 
 \begin{lstlisting}[language={yaml}]
 inherit: [shared]
@@ -3280,6 +3263,129 @@ functions:
       for A V X in $(env-actions):
           echo $MODULE: $A $V $X
 \end{lstlisting}
+
+\begin{refcard}[\label{env-file:inherit}\index{environment!inherit}]{inherit}{}{env file key}
+The environment files read first, in order (recursively); the settings and
+functions of this file override theirs.
+\cardfields{%
+	\item[Value] A list of environment file names: \code{shared} for
+	\file{.env-shared.yaml} (or \file{.scbi-env-shared.yaml}) in the same
+	directory.}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:vars}\index{environment!vars}]{vars}{}{env file key}
+The settings. They are expanded in order (\seeref{yaml-expansion}), with
+the driver variables, the previous settings and \code{SCBI\_ENV\_DIR}
+(the directory of the file); the functions of values can be used, e.g.
+\code{\$(output python3 -V)}. They become driver variables, given to the
+hooks.
+\cardfields{%
+	\item[Value] A mapping of variable names to values, e.g.
+	\code{SCBI\_PLAN: \$\{SCBI\_PLAN:-default\}} or
+	\code{SCBI\_c\_gmp\_BUILD\_TYPE: Debug}.}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:passthrough}\index{environment!passthrough}]{passthrough}{}{env file key}
+The variables of the user's environment given to the hooks
+(\seeref{hookenv}).
+\cardfields{%
+	\item[Value] A list of variable names.}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:binary-stores}\index{environment!binary-stores}]{binary-stores}{}{env file key}
+The binary stores, in order (\seeref{binary-store}). They are used only
+with \ddash{}binary-store (the environment file can be shared: each
+user, each run chooses).
+\cardfields{%
+	\item[Value] A list of URLs or of
+	\code{\{url: <url>, mode: rw|ro, async: yes|no\}}
+	(\code{async}: the writes done in the background, by default for all
+	the schemes but \code{file}, \seeref{binary-store-async}), the URLs
+	expanded as the \code{vars}; each store is read and written by
+	default (\code{mode: rw}). An empty list is no store.}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:binary-store-transports}\index{environment!binary-store-transports}]{binary-store-transports}{}{env file key}
+The transports of the binary stores, by URL scheme
+(\seeref{binary-store-transports}). An inherited file gives the schemes
+this file does not define.
+\cardfields{%
+	\item[Value] A mapping of URL schemes to the functions \code{get},
+	\code{put}, \code{list}, \code{delete} and, for a built-in scheme,
+	\code{options}.}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:functions}\index{environment!functions}]{functions}{}{env file key}
+Functions in the command language (\seeref{yaml-command-language}), as in
+the plug-ins. They can be called from the command hooks of all the
+plug-ins, unless the plug-in of the module or a meta-module aggregating
+it defines a function of the same name (\seeref{yaml-scope}). Some of
+them are hooks of the driver (below); the other functions can be called
+by these ones.
+\cardfields{%
+	\item[Value] A mapping of function names to their definition
+	(\code{params}, \code{run}).}
+\end{refcard}
+
+The functions of the environment file which are hooks of the driver are:
+
+\begin{refcard}[\label{env-file:define-var}\index{environment!define-var}]{define-var}{}{env file function}
+Run for each environment action of the plug-ins instead of the default
+(\seeref{define-var-override}).
+\cardfields{%
+	\item[Parameters] \code{ACTION}, \code{NAME}, \code{VALUE}}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:rewrite}\index{rewrite!rewrite-vcs}\index{rewrite!rewrite-archive}]{rewrite-vcs, rewrite-archive}{}{env file function}
+Rewrite the fields of a \code{vcs} or \code{archive} hook.
+\cardfields{%
+	\item[Parameters] The fields of the hook: proxy, options, protocol,
+	url, [file,] dir.
+	\item[Output] The fields to use, one per line; with no output the
+	fields are kept.}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:proxy}\index{environment!proxy}]{proxy}{}{env file function}
+Sets the environment of the VCS or download commands for the proxy
+\code{NAME} of a \code{vcs} or \code{archive} hook (\seeref{proxy}).
+\cardfields{%
+	\item[Parameters] \code{NAME}}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:module-final-step}\index{environment!module-final-step}]{module-final-step}{}{env file function}
+Run after each module (\seeref{module-final-step}).
+\cardfields{%
+	\item[Parameters] none (the variables of the final step,
+	\seeref{module-final-step})}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:binary-store-op}\index{environment!binary-store-<op>}]{binary-store-<op>}{}{env file function}
+The functions \code{binary-store-get}, \code{binary-store-put},
+\code{binary-store-list} and \code{binary-store-delete}: the transport of
+the binary stores whose URL scheme is neither built in nor in
+\code{binary-store-transports} (\seeref{binary-store-transports}).
+\end{refcard}
+
+\begin{refcard}[\label{env-file:binary-store-sign}\index{environment!binary-store-sign}]{binary-store-sign}{}{env file function}
+Signs the metadata of an entry written to a binary store
+(\seeref{binary-store}).
+\cardfields{%
+	\item[Parameters] \code{FILE}, \code{SIG}}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:binary-store-verify}\index{environment!binary-store-verify}]{binary-store-verify}{}{env file function}
+Verifies the metadata of an entry found in a binary store, signed by
+\code{binary-store-sign} (\seeref{binary-store}).
+\cardfields{%
+	\item[Parameters] \code{FILE}, \code{SIG}}
+\end{refcard}
+
+\begin{refcard}[\label{env-file:binary-key}\index{environment!binary-key}]{binary-key}{}{env file function}
+Adds a value to the binary key of the module.
+\cardfields{%
+	\item[Parameters] \code{MODULE}, \code{VARIANT}, \code{TARGET}
+	\item[Output] The value added to the binary key of the module.}
+\end{refcard}
 
 \subsection{Hook environment}
 \label{hookenv}
