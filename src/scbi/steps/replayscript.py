@@ -91,6 +91,15 @@ _LOG_HELPER = r"""_scbi_log()
 }
 """
 
+#  Windows: realpath -m of a path in the form of MSYS2 (cygpath -u: /d/x
+#  for D:/x and D:\x; a relative path is kept), by its path as for PATH
+_REALPATH_HELPER = """\
+_scbi_realpath()
+{
+    realpath -m -- "$(/usr/bin/cygpath -u -- "$1")"
+}
+"""
+
 #  delete: rm -fr only in the sandbox ($SCBI_BDIR), as the built-in (a
 #  refusal stops the hook: exit)
 _DELETE_HELPER = """\
@@ -1100,7 +1109,15 @@ class _Translator:
         text = helper.replace("@SANDBOX@", q(get("SCBI_BDIR"))).replace("@PREFIX@", q(get("SCBI_PREFIX")))
         text = text.replace("@PLUGINS@", q(get("SCBI_PLUGINS")))
         sources = sandbox.source_root({"SCBI_BDIR": get("SCBI_BDIR")}, r.module)
+        if sys.platform == "win32" and sources:
+            #  a root used as is (a real path): in the form of MSYS2
+            text = text.replace("@SOURCES@", f'"$(_scbi_realpath {q(sources)})"')
         text = text.replace("@SOURCES@", q(sources))
+        if sys.platform == "win32":
+            #  the paths of the driver (D:/x, D:\\x) and the ones given
+            #  to the built-ins in the form of MSYS2 (/d/x) before realpath
+            #  -m, which keeps D:/x: the comparisons are on one form
+            text = text.replace("realpath -m -- ", "_scbi_realpath ")
         return text.rstrip("\n").split("\n")
 
     def script(self) -> str:
@@ -1146,6 +1163,8 @@ class _Translator:
             helpers += self._sandboxed(_SYNC_HELPER, r)
         if "edit-file" in self.helpers:
             helpers += self._sandboxed(_EDIT_FILE_HELPER, r)
+        if any("_scbi_realpath " in h for h in helpers):
+            helpers = _REALPATH_HELPER.rstrip("\n").split("\n") + helpers
         if self.inline:
             parts = [f"cd {q(r.cwd)} || exit 1"]
             if env:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import glob as _glob
 import os
+import sys
 
 _IFS_WS = " \t\n"
 
@@ -35,10 +36,18 @@ def glob_in(pattern: str, root_dir=None) -> list[str]:
     a relative pattern is matched in ``root_dir`` (None: the current
     directory) and the matches are relative to it."""
     if root_dir is None or os.path.isabs(pattern):
-        return _glob.glob(pattern)
+        return _slashes(_glob.glob(pattern))
     root = os.fspath(root_dir)
     prefix = len(os.path.join(root, ""))
-    return [m[prefix:] for m in _glob.glob(os.path.join(_glob.escape(root), pattern))]
+    return _slashes([m[prefix:] for m in _glob.glob(os.path.join(_glob.escape(root), pattern))])
+
+
+def _slashes(paths: list[str]) -> list[str]:
+    """Windows (a Windows Python): the matches with / separators, as the
+    bash of MSYS2 gives them (d/e for d/*, not d\\e)."""
+    if sys.platform != "win32":
+        return paths
+    return [p.replace("\\", "/") for p in paths]
 
 
 def shell_words(text: str) -> list[str]:

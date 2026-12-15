@@ -192,9 +192,10 @@ run by the interpreter of their `#!` line, and `PATH` stays in the Windows
 form. Without the privilege for symbolic links, the links the driver makes
 are junctions, else copies. `get-os-inc-dir`, `get-os-lib` and
 `get-os-bin` also search the MinGW prefix (`$MINGW_PREFIX`). The CI runs
-the testsuite on Windows for both Pythons. Not supported on Windows for
-now: the parallel builds (`--parallel`, the build is sequential) and
-`scbi replay --script` (a Bash script; PowerShell scripts are planned).
+the testsuite on Windows for both Pythons. `scbi replay --script`
+writes the same Bash script as on Linux, run with the bash of MSYS2. Not
+supported on Windows for now: the parallel builds (`--parallel`, the
+build is sequential).
 
 ## OS packages
 

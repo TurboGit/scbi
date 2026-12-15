@@ -90,3 +90,16 @@ def test_sort_lines_as_sort(unique):
     if unique:
         out = subprocess.run(["uniq"], input=out, capture_output=True, text=True, env=env).stdout
     assert sort_lines(SORT_LINES, env, unique=unique) == out.splitlines()
+
+
+
+def test_glob_in_slashes_on_windows(monkeypatch):
+    """Windows: the matches with / separators, as bash of MSYS2 gives them
+    (glob of a Windows Python joins with \\)."""
+    from scbi import bashcompat
+
+    monkeypatch.setattr(bashcompat._glob, "glob", lambda pattern: ["D:\\x\\d\\e"])
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert bashcompat.glob_in("D:/x/d/*") == ["D:/x/d/e"]
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert bashcompat.glob_in("D:/x/d/*") == ["D:\\x\\d\\e"]
