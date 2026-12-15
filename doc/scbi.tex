@@ -1648,255 +1648,14 @@ to the current value of the variable (\code{GOPTS += -x} for
 variables are local to the hook call; \code{export NAME = ...} also puts
 the variable in the environment of the following commands.
 
-\textbf{Built-in commands.} \index{YAML plug-in!built-in commands}
-They run in the driver; any other command is an external program or a
-function of the plug-in.
+\textbf{Built-in commands.} Some commands are built in the driver
+(\code{cd}, \code{echo}, \code{copy}, \code{edit-file}...); any other
+command is an external program or a function of the plug-in. They are
+described in \seeref{builtins}.
 
-\begin{description}
-	\item[cd {[<dir>]}] \index{cd}Changes the current directory of the hook
-	(\code{\$HOME} without argument); fails when the directory does not
-	exist. \code{\$PWD} is the current directory.
-	\item[echo {[-n]} <words>] \index{echo}Writes the words separated by a
-	space, followed by a newline unless \code{-n} is given. It gives the
-	output of a hook returning a value (\code{version}...).
-	\item[return {[N]}, exit {[N]}] \index{return}\index{exit}End the
-	hook (or the plug-in function) with the status \code{N} modulo 256
-	(\code{return -1} is 255), or with the status of the previous step.
-	\item[true, :, false] Succeed (\code{true}, \code{:}) or fail
-	(\code{false}), doing nothing.
-	\item[export NAME{[=value]}...] \index{export}Puts the variables in
-	the environment of the following commands, setting them first when a
-	value is given.
-	\item[unset NAME...] \index{unset}Removes the variables from the hook
-	and from its environment.
-	\item[check-versions <v1> <op> <v2>] \index{check-versions}Succeeds
-	when the comparison of the two versions is true; \code{<op>} is one of
-	\code{=}, \code{==}, \code{!=}, \code{<}, \code{<=}, \code{>},
-	\code{>=}.
-	\item[copy <source>... <destination>] \index{copy}Copies files and
-	directories, directories always recursively (symbolic links are
-	copied as links), as \code{cp -r}: into \code{<destination>} when it
-	is an existing directory (it must be one for several sources), else to
-	\code{<destination>}. Existing files are replaced, existing
-	directories merged. It has no option; the system \code{cp} is still
-	available for other options (\code{cp -a}...).
-
-	The sources and the destination are restricted to the sandbox (see
-	below), so that no data of the computer is copied into a build; a
-	source may also be in the plug-ins directory (\code{\$SCBI\_PLUGINS},
-	read only: never a destination), to copy a file shipped with the
-	plug-ins. A source is checked at its real location (symbolic links
-	resolved, a link to a file outside the allowed directories is an
-	error); the symbolic links inside a copied directory are copied as
-	links, not followed.
-	\item[sync-tree {[}\ddash{}delete{]} {[}\ddash{}exclude=<pattern>{]}... <source>... <destination>] \index{sync-tree}Synchronizes directories as \code{rsync -a} does, without the tool: a \code{<source>} ending with \code{/} (or \code{/.}) has its contents synchronized into \code{<destination>}, else the directory itself is (\code{<destination>/<name>}). Only the files changed (size or time) are copied, through a temporary file renamed (the hard links of the old file are not changed); the permissions and times are kept, the symbolic links copied as links. With \ddash{}delete (one source only) the files of the destination not in the source are deleted, except the excluded ones; \ddash{}exclude=\code{<pattern>} (several allowed) skips the matching files and directories as rsync does (a pattern without \code{/} matches a name at any depth, a leading \code{/} anchors it at the root of the source, a trailing \code{/} matches directories only, \code{*} does not match a \code{/}, \code{**} does). For example:
-	\begin{lstlisting}[language={yaml}]
-install: |-
-  cd ..
-  sync-tree --delete --exclude=.git src/. install
-\end{lstlisting}
-
-	The sources and the destination (their real locations) must be in the sandbox, as for \code{copy} (the sources also in the sources of the module, but not in the plug-ins directory), and \ddash{}delete is refused on the sandbox or the install prefix itself.
-	\item[edit-file <script> <file> {[}<destination>{]}] \index{edit-file}Edits \code{<file>} in place (as \code{sed -i}), or writes it edited to \code{<destination>} (as \code{sed <script> <file> > <destination>}), without the tool. The script has the syntax and the semantics of GNU sed for a subset of its commands, separated by \code{;} or new lines, each with an optional address (a line number, \code{\$} the last line, \code{/<regex>/} the lines matching it):
-	\begin{description}[font=\texttt,style=standard]
-		\item[s/<regex>/<replacement>/<flags>] substitution, with any delimiter (\code{s,a,b,}); the flags \code{g} (all the matches), \code{<n>} (the n-th match, \code{<n>g} the n-th and the next ones) and \code{I} (case insensitive); in the replacement \code{\&} is the match, \code{\textbackslash{}1}\ldots{}\code{\textbackslash{}9} the groups, \code{\textbackslash{}n} a new line;
-		\item[d] deletes the line;
-		\item[a <text>, i <text>, c <text>] appends the text after the line, inserts it before, or replaces the line with it (also \code{a\textbackslash{}<text>}; \code{\textbackslash{}n} is a new line).
-	\end{description}
-	The regular expressions are basic ones (BRE) with the GNU extensions: \code{\textbackslash{}( \textbackslash{}) \textbackslash{}\{ \textbackslash{}\} \textbackslash{}+ \textbackslash{}? \textbackslash{}|} are special, \code{( ) \{ \} + ? |} literal, \code{[[:space:]]}\ldots{} classes. For example:
-	\begin{lstlisting}[language={yaml}]
-pre-config: |-
-  edit-file 's/set(VERSION_BUILD 3)/set(VERSION_BUILD 4)/' ../src/CMakeLists.txt
-  edit-file "s,__VERSION__,$VERSION,g" $SCBI_PLUGINS/support/setup.in setup
-\end{lstlisting}
-
-	The file and the destination (their real locations) must be in the sandbox; the file may also be in the sources of the module or the plug-ins directory when it is not edited in place. A file edited in place is written as a new file (its hard links are not changed) and only when it changes. \code{sed} itself is always the system tool.
-	\item[make-dir <dir>...] \index{make-dir}Creates the directories with
-	their parents, as \code{mkdir -p}; an existing directory is not an
-	error. The directories (their real locations) must be in the sandbox,
-	or be the install prefix itself. It has no option; the system
-	\code{mkdir} is still available, e.g. for a directory outside the
-	sandbox.
-	\item[link-dir <target> <link>] \index{link-dir}Makes \code{<link>} a
-	symbolic link to the directory \code{<target>}, as \code{ln -sfn}: a
-	relative \code{<target>} is relative to the directory of
-	\code{<link>} and kept as written. The real location of
-	\code{<target>} must be an existing directory in the sandbox (or the
-	install prefix itself) or in the sources of the module (read only,
-	see below), the location of \code{<link>} (its directory
-	with \code{..} and symbolic links resolved, then its name) in the
-	sandbox. An existing link is replaced; an existing file or directory
-	is an error (nothing is removed). On Windows, when a symbolic link
-	cannot be created (no privilege nor developer mode), the link is a
-	directory junction (seen as a directory by the MinGW tools), else a
-	copy of the directory, its symbolic links followed. It has no option;
-	the system \code{ln} is still available. For example:
-	\begin{lstlisting}[language={yaml}]
-config: |-
-  delete-tree build
-  link-dir bootstrap build
-\end{lstlisting}
-	\item[link-dir <target>... <dir>] With more than two arguments, or a
-	last argument \code{.}, \code{..} or ending with \code{/}, makes in
-	the directory \code{<dir>} a symbolic link to each target, named as
-	the target (its last component), as \code{ln -sfn <target>...
-	<dir>}. The targets may be files or directories; a relative target
-	is relative to \code{<dir>} and kept as written (a glob pattern is
-	expanded from the current directory, as for \code{ln}). The real
-	location of \code{<dir>} must be an existing directory in the
-	sandbox (or the install prefix itself), the real location of each
-	target in the sandbox or in the sources of the module. An existing
-	link is replaced; an existing file or directory, or a missing target,
-	is an error for that target only (the others are linked). On Windows,
-	when a symbolic link cannot be created, a file is copied (a directory
-	is linked as above). For example, to link every file and directory
-	of the installed \file{share} into the current directory:
-	\begin{lstlisting}[language={yaml}]
-post-install: |-
-  link-dir $PREFIX/share/* .
-\end{lstlisting}
-	\item[move <src> <dest>] \index{move}Renames \code{<src>} as
-	\code{<dest>}, as \code{mv}; with more than two arguments, or when
-	\code{<dest>} is an existing directory, moves each source into it
-	(\code{move <src>... <dir>}). A symbolic link is moved, not its
-	target; an existing file is replaced. Across file systems the source
-	is copied then deleted. The location of each source and of the
-	destination (its directory with \code{..} and symbolic links
-	resolved, then its name) must be in the sandbox; all are checked
-	first: nothing is moved on an error. It has no option; the system
-	\code{mv} is still available. For example:
-	\begin{lstlisting}[language={yaml}]
-install: |-
-  make-dir ../install
-  move ./pixel-saver@deadalnix.me ../install
-\end{lstlisting}
-	\item[format-line <format> <file>...] \index{format-line}Prints the
-	lines of the files with their words laid out by \code{<format>}, a
-	text with \code{\%s} specifications as those of \code{printf}: each
-	word of a line (words are separated by blanks) is formatted by the
-	next specification (\code{\%s}, \code{\%-25s} left-aligned on 25
-	columns, \code{\%10s} right-aligned, \code{\%.3s} at most 3
-	characters), the text between the specifications kept (\code{\%\%}
-	gives \code{\%}). The words after the last specification are
-	appended, separated by a space; when a line has fewer words than
-	specifications, the line stops after its last word. Trailing blanks
-	are removed and a blank line gives an empty line. Other conversions
-	(\code{\%d}...) are an error, as a file which cannot be read (nothing
-	is printed). The files are relative to the current directory; it has
-	no option. Used with a redirection, for example to gather the
-	\code{source-ref} files of several modules in one aligned file:
-	\begin{lstlisting}[language={yaml}]
-wrapup: |-
-  format-line "%-25s %-11s %-20s %-9s" source-ref >> $SCBI_BDIR/all-refs
-\end{lstlisting}
-	gives for the line \code{c-aws-lib git master sha-1 db3b4969}:
-	\begin{lstlisting}
-c-aws-lib                 git         master               sha-1     db3b4969
-\end{lstlisting}
-	\item[delete <path>...] \index{delete}Deletes files and symbolic links,
-	as \code{rm -f}. A directory is an error (use \code{delete-tree}), so
-	that a path which turns out to be a directory (an empty variable in
-	\code{\$DIR/\$NAME}...) is not deleted. The directories matched by a
-	glob pattern are skipped: \code{delete dir/*} deletes the files of
-	\code{dir}, not its sub-directories.
-	\item[delete-tree <path>...] \index{delete-tree}Deletes files and
-	directories, directories recursively, as \code{rm -fr}.
-	\item[store-set-key <key> <value>] \index{store-set-key}Records the key in the private store, replacing its value (as \code{scbi store <key> <value>}). The key is one word; nothing is recorded and the command fails if the store cannot be written.
-
-	\textbf{Safe behavior.} \code{copy}, \code{sync-tree}, \code{edit-file}, \code{make-dir}, \code{link-dir}, \code{move}, \code{delete} and
-	\code{delete-tree} only work in the sandbox: under \code{\$SCBI\_BDIR}
-	or under the install prefix when it is elsewhere
-	(\code{\$SCBI\_PREFIX}, \ddash{}prefix; for \code{copy}, \code{sync-tree} and \code{make-dir}, and the target of \code{link-dir}, also these directories themselves). For \code{delete},
-	\code{delete-tree}, \code{move} and the link of \code{link-dir} the location of each path (its directory with
-	\code{..} and symbolic links resolved, then its name) must be in the
-	sandbox, for \code{copy} the real location of each source (also
-	allowed in \code{\$SCBI\_PLUGINS}) and of the destination. The
-	sources of the module, \file{\$SCBI\_BDIR/<module>/src} at its real
-	location, are read only for these commands: the sources of
-	\code{copy} and \code{sync-tree}, the file of \code{edit-file} with
-	a destination and the target of \code{link-dir} may be there. A
-	developer's checkout (\code{<module>:dev}), which is outside
-	\code{\$SCBI\_BDIR}, can then be read, never written: for example
-	\code{link-dir ../../src/.git ../src/.git} links the \file{.git}
-	directory of the checkout into the copy of the sources. All the
-	paths are checked first. A refused path (outside the allowed
-	directories, no \code{\$SCBI\_BDIR}, a directory given to
-	\code{delete}) is an error of the plug-in: nothing is deleted or
-	copied, the hook stops at once (also from a plug-in function or a
-	\code{\$(...)}) and the step fails, with the message on the console.
-	The other errors (a missing source, a file which cannot be
-	written...) make the command fail as \code{cp} and \code{rm} do,
-	and the hook goes on. The system
-	\code{cp} and \code{rm} are not restricted (the linter reports the
-	ones the built-ins can replace, \seeref{linter}). A symbolic link is
-	deleted, not its target; a missing path is not an error. They have no
-	option.
-	\item[log <level> <message>] \index{log}Displays a message for the
-	user, as a message of the driver: with the time-stamp and indented by
-	two spaces per level (\code{<level>}, an integer >= 1), on the console
-	(not with \ddash{}quiet), in the report log of the module and in the
-	logs of the step. It tells what a long hook is doing, for example in a
-	wrapup:
-
-\begin{lstlisting}[language=yaml]
-wrapup: |-
-  log 1 working on step 1
-  ...
-  log 2 working on step 2.1
-\end{lstlisting}
-
-	gives
-
-\begin{lstlisting}
-2026/11/19 14:25:55 : wrapup starting
-2026/11/19 14:25:59 :   working on step 1
-2026/11/19 14:25:59 :     working on step 2.1
-2026/11/19 14:33:39 : wrapup completed
-\end{lstlisting}
-
-	The message is the other words, joined by a space. In the
-	\code{module-final-step} function of an environment file it is a
-	message for the module. Without the driver (\code{scbi replay}) the
-	message is written indented, without time-stamp.
-	\item[apply-var <action> <variable> {[<value>]}] Applies an environment
-	action, in the function \code{define-var} of an environment file only
-	(\seeref{define-var-override}).
-	\item[<function> <args>] A function of the plug-in (\code{functions:}),
-	of a meta-module aggregating the module or of the environment file
-	(\seeref{yaml-scope}), its parameters set to the arguments.
-\end{description}
-
-\textbf{Blocks.} \index{YAML plug-in!blocks of commands}
-A block line ends with \code{:}; its body is the following lines indented
-more than it.
-
-\begin{description}
-	\item[if <condition>:] Runs its body when the condition
-	(\seeref{yaml-conditions}) is true. It can be followed by any number of
-	\code{elif <condition>:} and by an \code{else:} : the first branch whose
-	condition is true is run.
-	\item[for NAME in <words>:] Runs its body once for each word, with
-	\code{NAME} set to the word. The words are expanded as the ones of a
-	command (a list variable gives its elements, glob patterns the matching
-	files).
-	\item[for NAME1 NAME2... in <words>:] With several names the words are
-	taken by groups: the body is run with \code{NAME1} set to the first word
-	of each group, \code{NAME2} to the second... (empty for the missing words
-	of the last group). For example \code{for A V X in \$(env-actions):}
-	(\seeref{module-final-step}).
-	\item[write FILE:] Writes the body, expanded, to the file (created or
-	truncated); \code{\textbackslash\$}, \code{\textbackslash`} and
-	\code{\textbackslash\textbackslash} give the character, as in a
-	here-document.
-	\item[append FILE:] As \code{write}, appending to the file.
-	\item[write-raw FILE:, append-raw FILE:] As \code{write} and
-	\code{append}, the body not expanded.
-\end{description}
-
-A file written by a block or a redirection (\code{>}, \code{>>}...) is
-first made a file of its own when it has several hard links (the source
-tree of the build is hard-linked to the sources of the modules): the
-sources of the modules are never changed by the hooks.
+\textbf{Blocks.} A block line ends with \code{:}; its body is the
+following lines indented more than it: \code{if}, \code{for},
+\code{write}, \code{append}... (\seeref{builtins}).
 
 \textbf{Status.} A step ending with a non-zero status stops the body (in a
 block of \code{if} or \code{for} too: the whole hook or plug-in function
@@ -1911,6 +1670,372 @@ plug-in file and the line of the failing step, e.g.
 \code{build failed with error 2 (c-foo.yaml, line 12)} (a failing step in
 a plug-in function gives the line of the call). An error message gives the
 plug-in file, the hook and the line.
+
+\subsection{Built-in commands}
+\label{builtins}
+\index{YAML plug-in!built-in commands}
+
+The built-in commands of the command language (\seeref{yaml-command-language})
+run in the driver; any other command is an external program or a function
+of the plug-in. The blocks are the lines ending with \code{:}, their body
+being the following lines indented more than them.
+
+\begin{refcard}[\label{builtin:cd}\index{cd}]{cd}{[<dir>]}{built-in}
+Changes the current directory of the hook (\code{\$HOME} without
+argument); fails when the directory does not exist. \code{\$PWD} is the
+current directory.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:echo}\index{echo}]{echo}{[-n] <words>}{built-in}
+Writes the words separated by a space, followed by a newline unless
+\code{-n} is given. It gives the output of a hook returning a value
+(\code{version}...).
+\end{refcard}
+
+\begin{refcard}[\label{builtin:return}\index{return}\index{exit}]{return, exit}{[N]}{built-in}
+End the hook (or the plug-in function) with the status \code{N} modulo
+256 (\code{return -1} is 255), or with the status of the previous step.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:true}\index{true}\index{false}]{true, :, false}{}{built-in}
+Succeed (\code{true}, \code{:}) or fail (\code{false}), doing nothing.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:export}\index{export}]{export}{NAME[=value]...}{built-in}
+Puts the variables in the environment of the following commands, setting
+them first when a value is given.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:unset}\index{unset}]{unset}{NAME...}{built-in}
+Removes the variables from the hook and from its environment.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:check-versions}\index{check-versions}]{check-versions}{<v1> <op> <v2>}{built-in}
+Succeeds when the comparison of the two versions is true.
+\cardfields{%
+	\item[Arguments] \code{<op>} is one of \code{=}, \code{==}, \code{!=},
+	\code{<}, \code{<=}, \code{>}, \code{>=}.}
+\end{refcard}
+
+\begin{refcard}[\label{builtin:copy}\index{copy}]{copy}{<source>... <destination>}{built-in}
+Copies files and directories, directories always recursively (symbolic
+links are copied as links), as \code{cp -r}: into \code{<destination>}
+when it is an existing directory (it must be one for several sources),
+else to \code{<destination>}. Existing files are replaced, existing
+directories merged. It has no option; the system \code{cp} is still
+available for other options (\code{cp -a}...).
+\end{refcard}
+
+The sources and the destination are restricted to the sandbox
+(\seeref{builtin-safe}), so that no data of the computer is copied into a
+build; a source may also be in the plug-ins directory
+(\code{\$SCBI\_PLUGINS}, read only: never a destination), to copy a file
+shipped with the plug-ins. A source is checked at its real location
+(symbolic links resolved, a link to a file outside the allowed
+directories is an error); the symbolic links inside a copied directory
+are copied as links, not followed.
+
+\begin{refcard}[\label{builtin:sync-tree}\index{sync-tree}]{sync-tree}{[<options>] <source>... <destination>}{built-in}
+Synchronizes directories as \code{rsync -a} does, without the tool: a
+\code{<source>} ending with \code{/} (or \code{/.}) has its contents
+synchronized into \code{<destination>}, else the directory itself is
+(\code{<destination>/<name>}).
+\cardfields{%
+	\item[\ddash{}delete] (one source only) the files of the destination
+	not in the source are deleted, except the excluded ones.
+	\item[\ddash{}exclude] \code{=<pattern>} (several allowed) skips the
+	matching files and directories as rsync does (a pattern without
+	\code{/} matches a name at any depth, a leading \code{/} anchors it at
+	the root of the source, a trailing \code{/} matches directories only,
+	\code{*} does not match a \code{/}, \code{**} does).}
+\end{refcard}
+
+Only the files changed (size or time) are copied, through a temporary
+file renamed (the hard links of the old file are not changed); the
+permissions and times are kept, the symbolic links copied as links. For
+example:
+
+\begin{lstlisting}[language={yaml}]
+install: |-
+  cd ..
+  sync-tree --delete --exclude=.git src/. install
+\end{lstlisting}
+
+The sources and the destination (their real locations) must be in the
+sandbox, as for \code{copy} (the sources also in the sources of the
+module, but not in the plug-ins directory), and \ddash{}delete is refused
+on the sandbox or the install prefix itself.
+
+\begin{refcard}[\label{builtin:edit-file}\index{edit-file}]{edit-file}{<script> <file> [<destination>]}{built-in}
+Edits \code{<file>} in place (as \code{sed -i}), or writes it edited to
+\code{<destination>} (as \code{sed <script> <file> > <destination>}),
+without the tool.
+\cardfields{%
+	\item[Script] The syntax and the semantics of GNU sed for a subset of
+	its commands, separated by \code{;} or new lines, each with an
+	optional address (a line number, \code{\$} the last line,
+	\code{/<regex>/} the lines matching it):
+	\begin{description}
+		\item[s/<regex>/<replacement>/<flags>] substitution, with any delimiter (\code{s,a,b,}); the flags \code{g} (all the matches), \code{<n>} (the n-th match, \code{<n>g} the n-th and the next ones) and \code{I} (case insensitive); in the replacement \code{\&} is the match, \code{\textbackslash{}1}\ldots{}\code{\textbackslash{}9} the groups, \code{\textbackslash{}n} a new line;
+		\item[d] deletes the line;
+		\item[a <text>, i <text>, c <text>] appends the text after the line, inserts it before, or replaces the line with it (also \code{a\textbackslash{}<text>}; \code{\textbackslash{}n} is a new line).
+	\end{description}}
+\end{refcard}
+
+The regular expressions are basic ones (BRE) with the GNU extensions:
+\code{\textbackslash{}( \textbackslash{}) \textbackslash{}\{ \textbackslash{}\} \textbackslash{}+ \textbackslash{}? \textbackslash{}|}
+are special, \code{( ) \{ \} + ? |} literal, \code{[[:space:]]}\ldots{}
+classes. For example:
+
+\begin{lstlisting}[language={yaml}]
+pre-config: |-
+  edit-file 's/set(VERSION_BUILD 3)/set(VERSION_BUILD 4)/' ../src/CMakeLists.txt
+  edit-file "s,__VERSION__,$VERSION,g" $SCBI_PLUGINS/support/setup.in setup
+\end{lstlisting}
+
+The file and the destination (their real locations) must be in the
+sandbox; the file may also be in the sources of the module or the
+plug-ins directory when it is not edited in place. A file edited in
+place is written as a new file (its hard links are not changed) and only
+when it changes. \code{sed} itself is always the system tool.
+
+\begin{refcard}[\label{builtin:make-dir}\index{make-dir}]{make-dir}{<dir>...}{built-in}
+Creates the directories with their parents, as \code{mkdir -p}; an
+existing directory is not an error. The directories (their real
+locations) must be in the sandbox, or be the install prefix itself. It
+has no option; the system \code{mkdir} is still available, e.g. for a
+directory outside the sandbox.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:link-dir}\index{link-dir}]{link-dir}{<target> <link>}{built-in}
+Makes \code{<link>} a symbolic link to the directory \code{<target>}, as
+\code{ln -sfn}: a relative \code{<target>} is relative to the directory
+of \code{<link>} and kept as written. An existing link is replaced; an
+existing file or directory is an error (nothing is removed). It has no
+option; the system \code{ln} is still available.
+\end{refcard}
+
+The real location of \code{<target>} must be an existing directory in
+the sandbox (or the install prefix itself) or in the sources of the
+module (read only, \seeref{builtin-safe}), the location of \code{<link>}
+(its directory with \code{..} and symbolic links resolved, then its name)
+in the sandbox. On Windows, when a symbolic link cannot be created (no
+privilege nor developer mode), the link is a directory junction (seen as
+a directory by the MinGW tools), else a copy of the directory, its
+symbolic links followed. For example:
+
+\begin{lstlisting}[language={yaml}]
+config: |-
+  delete-tree build
+  link-dir bootstrap build
+\end{lstlisting}
+
+\begin{refcard}[\label{builtin:link-dir-multi}]{link-dir}{<target>... <dir>}{built-in}
+With more than two arguments, or a last argument \code{.}, \code{..} or
+ending with \code{/}, makes in the directory \code{<dir>} a symbolic link
+to each target, named as the target (its last component), as
+\code{ln -sfn <target>... <dir>}. The targets may be files or
+directories; a relative target is relative to \code{<dir>} and kept as
+written (a glob pattern is expanded from the current directory, as for
+\code{ln}).
+\end{refcard}
+
+The real location of \code{<dir>} must be an existing directory in the
+sandbox (or the install prefix itself), the real location of each target
+in the sandbox or in the sources of the module. An existing link is
+replaced; an existing file or directory, or a missing target, is an error
+for that target only (the others are linked). On Windows, when a
+symbolic link cannot be created, a file is copied (a directory is linked
+as above). For example, to link every file and directory of the
+installed \file{share} into the current directory:
+
+\begin{lstlisting}[language={yaml}]
+post-install: |-
+  link-dir $PREFIX/share/* .
+\end{lstlisting}
+
+\begin{refcard}[\label{builtin:move}\index{move}]{move}{<src> <dest>}{built-in}
+Renames \code{<src>} as \code{<dest>}, as \code{mv}; with more than two
+arguments, or when \code{<dest>} is an existing directory, moves each
+source into it (\code{move <src>... <dir>}). A symbolic link is moved,
+not its target; an existing file is replaced. It has no option; the
+system \code{mv} is still available.
+\end{refcard}
+
+Across file systems the source is copied then deleted. The location of
+each source and of the destination (its directory with \code{..} and
+symbolic links resolved, then its name) must be in the sandbox; all are
+checked first: nothing is moved on an error. For example:
+
+\begin{lstlisting}[language={yaml}]
+install: |-
+  make-dir ../install
+  move ./pixel-saver@deadalnix.me ../install
+\end{lstlisting}
+
+\begin{refcard}[\label{builtin:format-line}\index{format-line}]{format-line}{<format> <file>...}{built-in}
+Prints the lines of the files with their words laid out by
+\code{<format>}. The files are relative to the current directory; it has
+no option.
+\cardfields{%
+	\item[Format] A text with \code{\%s} specifications as those of
+	\code{printf}: each word of a line (words are separated by blanks) is
+	formatted by the next specification (\code{\%s}, \code{\%-25s}
+	left-aligned on 25 columns, \code{\%10s} right-aligned, \code{\%.3s}
+	at most 3 characters), the text between the specifications kept
+	(\code{\%\%} gives \code{\%}).}
+\end{refcard}
+
+The words after the last specification are appended, separated by a
+space; when a line has fewer words than specifications, the line stops
+after its last word. Trailing blanks are removed and a blank line gives
+an empty line. Other conversions (\code{\%d}...) are an error, as a file
+which cannot be read (nothing is printed). Used with a redirection, for
+example to gather the \code{source-ref} files of several modules in one
+aligned file:
+
+\begin{lstlisting}[language={yaml}]
+wrapup: |-
+  format-line "%-25s %-11s %-20s %-9s" source-ref >> $SCBI_BDIR/all-refs
+\end{lstlisting}
+
+gives for the line \code{c-aws-lib git master sha-1 db3b4969}:
+
+\begin{lstlisting}
+c-aws-lib                 git         master               sha-1     db3b4969
+\end{lstlisting}
+
+\begin{refcard}[\label{builtin:delete}\index{delete}]{delete}{<path>...}{built-in}
+Deletes files and symbolic links, as \code{rm -f}. A directory is an
+error (use \code{delete-tree}), so that a path which turns out to be a
+directory (an empty variable in \code{\$DIR/\$NAME}...) is not deleted.
+The directories matched by a glob pattern are skipped:
+\code{delete dir/*} deletes the files of \code{dir}, not its
+sub-directories.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:delete-tree}\index{delete-tree}]{delete-tree}{<path>...}{built-in}
+Deletes files and directories, directories recursively, as
+\code{rm -fr}.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:store-set-key}\index{store-set-key}]{store-set-key}{<key> <value>}{built-in}
+Records the key in the private store, replacing its value (as
+\code{scbi store <key> <value>}). The key is one word; nothing is
+recorded and the command fails if the store cannot be written.
+\end{refcard}
+
+\subsubsection{Safe behavior}
+\label{builtin-safe}
+
+\code{copy}, \code{sync-tree}, \code{edit-file}, \code{make-dir}, \code{link-dir}, \code{move}, \code{delete} and
+\code{delete-tree} only work in the sandbox: under \code{\$SCBI\_BDIR}
+or under the install prefix when it is elsewhere
+(\code{\$SCBI\_PREFIX}, \ddash{}prefix; for \code{copy}, \code{sync-tree} and \code{make-dir}, and the target of \code{link-dir}, also these directories themselves). For \code{delete},
+\code{delete-tree}, \code{move} and the link of \code{link-dir} the location of each path (its directory with
+\code{..} and symbolic links resolved, then its name) must be in the
+sandbox, for \code{copy} the real location of each source (also
+allowed in \code{\$SCBI\_PLUGINS}) and of the destination. The
+sources of the module, \file{\$SCBI\_BDIR/<module>/src} at its real
+location, are read only for these commands: the sources of
+\code{copy} and \code{sync-tree}, the file of \code{edit-file} with
+a destination and the target of \code{link-dir} may be there. A
+developer's checkout (\code{<module>:dev}), which is outside
+\code{\$SCBI\_BDIR}, can then be read, never written: for example
+\code{link-dir ../../src/.git ../src/.git} links the \file{.git}
+directory of the checkout into the copy of the sources. All the
+paths are checked first. A refused path (outside the allowed
+directories, no \code{\$SCBI\_BDIR}, a directory given to
+\code{delete}) is an error of the plug-in: nothing is deleted or
+copied, the hook stops at once (also from a plug-in function or a
+\code{\$(...)}) and the step fails, with the message on the console.
+The other errors (a missing source, a file which cannot be
+written...) make the command fail as \code{cp} and \code{rm} do,
+and the hook goes on. The system
+\code{cp} and \code{rm} are not restricted (the linter reports the
+ones the built-ins can replace, \seeref{linter}). A symbolic link is
+deleted, not its target; a missing path is not an error. They have no
+option.
+
+\begin{refcard}[\label{builtin:log}\index{log}]{log}{<level> <message>}{built-in}
+Displays a message for the user, as a message of the driver: with the
+time-stamp and indented by two spaces per level (\code{<level>}, an
+integer >= 1), on the console (not with \ddash{}quiet), in the report
+log of the module and in the logs of the step. The message is the other
+words, joined by a space.
+\end{refcard}
+
+It tells what a long hook is doing, for example in a wrapup:
+
+\begin{lstlisting}[language=yaml]
+wrapup: |-
+  log 1 working on step 1
+  ...
+  log 2 working on step 2.1
+\end{lstlisting}
+
+gives
+
+\begin{lstlisting}
+2026/11/19 14:25:55 : wrapup starting
+2026/11/19 14:25:59 :   working on step 1
+2026/11/19 14:25:59 :     working on step 2.1
+2026/11/19 14:33:39 : wrapup completed
+\end{lstlisting}
+
+In the \code{module-final-step} function of an environment file it is a
+message for the module. Without the driver (\code{scbi replay}) the
+message is written indented, without time-stamp.
+
+\begin{refcard}[\label{builtin:apply-var}\index{apply-var}]{apply-var}{<action> <variable> [<value>]}{built-in}
+Applies an environment action, in the function \code{define-var} of an
+environment file only (\seeref{define-var-override}).
+\end{refcard}
+
+\begin{refcard}[\label{builtin:function}]{<function>}{<args>}{function call}
+A function of the plug-in (\code{functions:}), of a meta-module
+aggregating the module or of the environment file (\seeref{yaml-scope}),
+its parameters set to the arguments.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:if}\index{YAML plug-in!blocks of commands}\index{if}]{if}{<condition>:}{block}
+Runs its body when the condition (\seeref{yaml-conditions}) is true. It
+can be followed by any number of \code{elif <condition>:} and by an
+\code{else:}: the first branch whose condition is true is run.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:for}\index{for}]{for}{NAME in <words>:}{block}
+Runs its body once for each word, with \code{NAME} set to the word. The
+words are expanded as the ones of a command (a list variable gives its
+elements, glob patterns the matching files).
+\end{refcard}
+
+\begin{refcard}[\label{builtin:for-multi}]{for}{NAME1 NAME2... in <words>:}{block}
+With several names the words are taken by groups: the body is run with
+\code{NAME1} set to the first word of each group, \code{NAME2} to the
+second... (empty for the missing words of the last group). For example
+\code{for A V X in \$(env-actions):} (\seeref{module-final-step}).
+\end{refcard}
+
+\begin{refcard}[\label{builtin:write}\index{write}]{write}{FILE:}{block}
+Writes the body, expanded, to the file (created or truncated);
+\code{\textbackslash\$}, \code{\textbackslash`} and
+\code{\textbackslash\textbackslash} give the character, as in a
+here-document.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:append}\index{append}]{append}{FILE:}{block}
+As \code{write}, appending to the file.
+\end{refcard}
+
+\begin{refcard}[\label{builtin:write-raw}\index{write-raw}\index{append-raw}]{write-raw, append-raw}{FILE:}{block}
+As \code{write} and \code{append}, the body not expanded.
+\end{refcard}
+
+A file written by a block or a redirection (\code{>}, \code{>>}...) is
+first made a file of its own when it has several hard links (the source
+tree of the build is hard-linked to the sources of the modules): the
+sources of the modules are never changed by the hooks.
 
 \subsection{Hooks}
 \label{hooks}
@@ -2606,7 +2731,7 @@ Sets and exports the variable, without going through the \code{define-var} of th
 \end{refcard}
 
 \begin{refcard}[\label{env-action:make-dir}\index{make-dir}]{make-dir}{<DIR>...}{env action}
-Creates the directories (and their parents). As the built-in command \code{make-dir} (\seeref{yaml-command-language}), only in the sandbox (\code{\$SCBI\_BDIR}) or the install prefix: a directory elsewhere is an error of the plug-in, nothing is created. This action was named \code{mkdir}.
+Creates the directories (and their parents). As the built-in command \code{make-dir} (\seeref{builtin:make-dir}), only in the sandbox (\code{\$SCBI\_BDIR}) or the install prefix: a directory elsewhere is an error of the plug-in, nothing is created. This action was named \code{mkdir}.
 \end{refcard}
 
 \begin{refcard}[\label{env-action:import}\index{helpers!import}]{import}{<COMMAND>}{env action}
