@@ -6,6 +6,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -37,19 +39,39 @@ def interpreted(r: replay.Replay) -> tuple[int, str]:
 
 #  Windows: bash of MSYS2 (from PATH), with the variables Windows needs
 _BASH = (shutil.which("bash") or "bash") if sys.platform == "win32" else "/bin/bash"
-_BASH_ENV = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "PATH") if k in os.environ} \
-    if sys.platform == "win32" else {}
+#  (links readable by readlink: ln -s of MSYS2 copies without the privilege
+#  of the Windows symbolic links, winsymlinks:sys needs none)
+_BASH_ENV = {**{k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "PATH") if k in os.environ},
+             "MSYS": "winsymlinks:sys"} if sys.platform == "win32" else {}
 
 
 def scripted(r: replay.Replay, inline: bool = False) -> tuple[int, str]:
     #  standard output and status (the error messages differ)
-    if sys.platform == "win32":
-        #  the helpers of the script (sandbox checks) use realpath -m of
-        #  GNU and the Linux paths (MSYS2: /tmp/x for D:/x)
-        pytest.skip("Windows: scbi replay --script not supported for now")
-    proc = subprocess.run([_BASH, "-c", script(r, inline=inline)], capture_output=True, text=True, cwd="/",
-                          env=_BASH_ENV)
+    #  from a file, as a user runs it (bash step.sh); on Windows the
+    #  command line of bash -c is parsed again by the MSYS2 runtime
+    fd, path = tempfile.mkstemp(suffix=".sh")
+    try:
+        with os.fdopen(fd, "w", newline="\n") as f:
+            f.write(script(r, inline=inline))
+        proc = subprocess.run([_BASH, Path(path).as_posix()], capture_output=True, text=True, cwd="/",
+                              env=_BASH_ENV)
+    finally:
+        os.unlink(path)
+    #  shown with a failure (pytest captures it)
+    sys.stderr.write(proc.stderr)
     return proc.returncode, proc.stdout
+
+
+def masked(out: str, path) -> str:
+    """``out`` with ``path`` replaced by @, in all its forms: on Windows
+    D:\\x and D:/x, and the one of MSYS2 (pwd: /d/x, /tmp/x)."""
+    forms = {str(path), Path(path).as_posix()}
+    if sys.platform == "win32":
+        forms.add(subprocess.run([shutil.which("cygpath") or "cygpath", "-u", str(path)],
+                                 capture_output=True, text=True).stdout.strip())
+    for form in sorted(forms - {""}, key=len, reverse=True):
+        out = out.replace(form, "@")
+    return out
 
 
 BODIES = [
@@ -146,7 +168,7 @@ def test_script_same_as_interpreter(tmp_path, body, inline):
     rb.params["PREFIX"] = str(b / "inst")
     sa, outa = interpreted(ra)
     sb, outb = scripted(rb, inline)
-    assert (sb, outb.replace(str(b), "@")) == (sa, outa.replace(str(a), "@"))
+    assert (sb, masked(outb, b)) == (sa, masked(outa, a))
 
 
 @pytest.mark.parametrize("refused", ["copy f.h $P/g.h", "copy /etc/hostname h"])
@@ -232,15 +254,37 @@ def test_read_from_the_module_sources(tmp_path, inline):
     assert results[0] == results[1] == (1, "../../src/.git\na=1\na=1\na=2\n")
 
 
-def test_script_refused_on_windows(monkeypatch, capsys):
-    """scbi replay --script: a Bash script, not supported on Windows for
-    now (PowerShell scripts planned)."""
+def test_script_on_windows(tmp_path, monkeypatch, capsys):
+    """scbi replay --script on Windows: the same Bash script, run by the
+    bash of MSYS2 (the PATH of the hook converted by cygpath)."""
     import types
 
     from scbi.tools import replay as replay_tool
 
+    path = tmp_path / "build.cmd"
+    replay.write(str(path), make(tmp_path, "echo $V"))
     driver = types.SimpleNamespace(get=lambda name: "", argv0="scbi")
     monkeypatch.setattr(sys, "platform", "win32")
-    for opt in ("--script", "--script:inline"):
-        assert replay_tool.main(driver, [opt, "build.cmd"]) == 1
-        assert "not supported on Windows for now" in capsys.readouterr().err
+    assert replay_tool.main(driver, ["--script", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("#!/bin/bash\n")
+    assert 'PATH=$(/usr/bin/cygpath -u -p "$PATH")' in out.split("\n")
+    assert replay_tool.main(driver, ["--script:inline", str(path)]) == 0
+    assert 'PATH=$(/usr/bin/cygpath -u -p "$PATH")' in capsys.readouterr().out
+
+
+def test_sandbox_paths_on_windows(tmp_path, monkeypatch):
+    """Windows: the paths of the sandbox checks in the form of MSYS2
+    (cygpath -u) before realpath -m, which keeps D:/x."""
+    r = make(tmp_path, "copy f g", driver={"SCBI_BDIR": "D:/b", "SCBI_PREFIX": "D:\\p"})
+    monkeypatch.setattr(sys, "platform", "win32")
+    lines = script(r).split("\n")
+    assert lines.count("_scbi_realpath()") == 1
+    assert '    realpath -m -- "$(/usr/bin/cygpath -u -- "$1")"' in lines
+    assert not [ln for ln in lines if "realpath -m" in ln and "cygpath" not in ln]
+    #  the sources of the module: a root used as is
+    (tmp_path / "m" / "src").mkdir(parents=True)
+    r = make(tmp_path, "link-dir ../src/x x", driver={"SCBI_BDIR": str(tmp_path)})
+    assert "sources=\"$(_scbi_realpath " in script(r)
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert "_scbi_realpath" not in script(r)

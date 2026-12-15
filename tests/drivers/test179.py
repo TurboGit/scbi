@@ -43,10 +43,11 @@ incl.h <pwd>/.root/builds/test2/x86_64-linux-gnu-default/install/include )
 
     t.runs('ls $TVDIR/install/bin $TVDIR/install/include')
 
-    t.clean_diff(t.text("""\
+    installed = t.text("""\
 $TVDIR/install/bin:
 main
 
 $TVDIR/install/include:
 incl.h
-"""))
+""")
+    t.clean_diff(installed, windows=installed.replace("bin:\nmain\n", "bin:\nmain.exe\n"))
