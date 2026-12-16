@@ -51,6 +51,12 @@
 #               ^^^ keyword.other.use.scbi-plan
 #                   ^^^^^^^^^ entity.name.module.scbi-plan
 
+  @replace c-gmp use p-gmp
+# ^^^^^^^^ keyword.other.directive.scbi-plan
+#          ^^^^^ entity.name.module.scbi-plan
+#                ^^^ keyword.other.use.scbi-plan
+#                    ^^^^^ entity.name.module.scbi-plan
+
   @bogus x
 # ^^^^^^ invalid.illegal.directive.scbi-plan
 

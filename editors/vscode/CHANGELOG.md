@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+- Build plans: the `@replace <module> use <plug-in>` directive is
+  completed and highlighted.
+
+## 0.4.0
+
+- Plug-ins: with the Red Hat YAML extension, a block scalar (`|-`) is
+  closed again: the hooks after it were highlighted as part of it.
+- Plug-ins: the command language follows the driver: the new built-ins
+  (`move`, `make-dir`, `link-dir`, `sync-tree`, `edit-file`,
+  `format-line`, `store-set-key`) and functions (`calc`, `format`,
+  `timestamp`, `module-dir`, `function-output`) are highlighted, the
+  environment action `mkdir` is now `make-dir`, and the removed actions
+  (`target-env`, `no-target-env`, `system-compiler`) are no longer
+  highlighted.
+
 ## 0.3.0
 
 - Plug-ins: the command language is highlighted in the YAML values
