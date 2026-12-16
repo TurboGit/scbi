@@ -279,6 +279,8 @@ def load_state(driver, path: str) -> None:
     driver.plan.modver.update(data["modver"])
     driver.plan.plan_hist.update(data.get("hist", {}))
     driver.plan.module_alias.update(data.get("alias", {}))
+    driver.plan.module_replace.update(data.get("replace", {}))
+    driver.plan.replace_off = bool(data.get("replace_off"))
 
 
 # -------------------------------------------------------------- the graph
@@ -541,7 +543,9 @@ class Scheduler:
             self.timeline = None
         plan = self.d.plan
         write_text(Path(self.state), json.dumps({"modver": plan.modver, "hist": plan.plan_hist,
-                                                "alias": plan.module_alias}))
+                                                "alias": plan.module_alias,
+                                                "replace": plan.module_replace,
+                                                "replace_off": plan.replace_off}))
         self.slot_pool = Slots(self.tmp, self.slots)
 
     def event(self, w: Worker | None, text: str) -> None:

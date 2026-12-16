@@ -229,6 +229,9 @@ class PluginDef:
     name: str
     #  vars: a text, or a list of texts (a list variable: a word per item)
     variables: dict[str, str | tuple[str, ...]] = field(default_factory=dict)
+    #  The modules this plug-in stands for in the dependencies of all the
+    #  modules (scbi.plugin.replace); not inherited
+    replaces: tuple[str, ...] = ()
     inherits: list[Inherit] = field(default_factory=list)
     with_variants: list[WithVariant] = field(default_factory=list)
     #  Variants including other variants: {"all": ("ai", "hdr", "jxl")}.

@@ -1,0 +1,6 @@
+plugin: rs-bundle
+
+modules:
+  - rs-app
+
+aggregate: recursive

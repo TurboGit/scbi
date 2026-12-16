@@ -994,6 +994,8 @@ class Driver:
                 self.log.elog(e.module, e.message)
                 raise Exit(1) from None
 
+        self.setup_replacements()
+
         subcmd = self.get("DO_SUBCMD") == "yes"
         stat = self.get("DO_STAT")
         if not subcmd:
@@ -1059,8 +1061,46 @@ class Driver:
 
         if self._registry is None:
             self._registry = Registry(Path(self.get("SCBI_PLUGINS")), module_alias=self.plan.module_alias,
-                                      read_legacy=False)
+                                      module_replace=self.plan.module_replace, read_legacy=False)
         return self._registry
+
+    #  the sub-commands not walking modules: no replacements (scbi lint
+    #  must report on the plug-ins, even with inconsistent replacements)
+    NO_MODULE_TOOLS = ("lint", "format", "schema", "ini", "package", "store", "replay")
+
+    def setup_replacements(self) -> None:
+        """The replacements of the modules (scbi.plugin.replace), once the
+        plan is loaded: never from the plan cache, a plug-in installed
+        since is taken into account."""
+        from scbi.plugin.replace import ReplaceError
+
+        from scbi import parallel
+
+        if self.subcmd in self.NO_MODULE_TOOLS:
+            return
+        self.plan.origins = self.registry.replaced_from
+        #  a worker of a parallel build: as decided by the main run (its
+        #  command line is its module only)
+        if parallel.is_worker(self) and self.plan.replace_off:
+            self.registry.disable_replacements()
+            return
+        try:
+            replacements = self.registry.build_replacements()
+        except ReplaceError as e:
+            assert self.log is not None
+            self.log.elog("build", str(e))
+            raise Exit(1) from None
+        #  a module of the command line which is replaced: the user asks for
+        #  it, not its replacement, no replacement at all in this run
+        replaced = [m for m in (parse_module_ref(r).module for r in words(" ".join(self.modules)))
+                    if m in replacements]
+        if replaced:
+            self.registry.disable_replacements()
+            self.plan.replace_off = True
+            if self.get("DO_SUBCMD") != "yes":
+                assert self.log is not None
+                for m in dict.fromkeys(replaced):
+                    self.log.ilog("build", f"{m} is replaced by {replacements[m]}: replacements disabled")
 
     def runner(self):
         from scbi.hooks.runner import HookRunner
@@ -1145,7 +1185,7 @@ class Driver:
         import json
 
         write_text(path, json.dumps({"modver": self.plan.modver, "hist": self.plan.plan_hist,
-                                     "alias": self.plan.module_alias}))
+                                     "alias": self.plan.module_alias, "replace": self.plan.module_replace}))
 
     def load_cached_plan(self, path: Path) -> None:
         import json
@@ -1157,6 +1197,7 @@ class Driver:
         self.plan.modver.update(data.get("modver", {}))
         self.plan.plan_hist.update(data.get("hist", {}))
         self.plan.module_alias.update(data.get("alias", {}))
+        self.plan.module_replace.update(data.get("replace", {}))
 
     # ---------------------------------------------------------------- main
 

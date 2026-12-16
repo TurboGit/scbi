@@ -120,6 +120,8 @@ def schema() -> dict:
     """The JSON Schema (draft-07) of a YAML plug-in."""
     props: dict = {
         "plugin": {"type": "string", "description": catalog.description("plugin")},
+        "replaces": {"description": catalog.description("replaces"),
+                     "anyOf": [{"type": "string"}, _STRING_LIST]},
         "vars": {"type": "object", "description": catalog.description("vars"),
                  "additionalProperties": {"anyOf": [{"type": ["string", "number", "boolean", "null"]},
                                                     {"type": "array", "items": {"type": ["string", "number"]}}]}},

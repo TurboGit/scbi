@@ -49,6 +49,7 @@ out-of-tree: false
     ("patches: [{'if ref ==': a.diff}]\n", None),
     ("depends: ['$(get-thing)']\n", None),
     ("config: [make]\n", (ERROR, "config", "a body in the command language (string) is expected")),
+    ("replaces: p\n", (ERROR, "replaces", "p cannot replace itself")),
 ])
 def test_errors(text, expected):
     found = issues(text)

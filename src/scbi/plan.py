@@ -11,6 +11,8 @@ The state is the same as the Bash global variables:
 - ``plan_hist``    SCBI_PLAN_HIST    module -> ";plan,ref;plan,ref..."
 - ``plan_loaded``  SCBI_PLAN_LOADED  plan names already loaded
 - ``module_alias`` SCBI_MODULE_ALIAS plug-in -> alternate plug-in
+- ``module_replace``                 module (or pattern ``s-*``) -> the plug-in
+                                     replacing it (``@replace``, Python only)
 
 The code follows the Bash implementation closely, including its word
 splitting of unquoted expansions, since the resulting plan must be identical
@@ -155,6 +157,14 @@ class PlanState:
     plan_hist: dict[str, str] = field(default_factory=dict)
     plan_loaded: dict[str, str] = field(default_factory=dict)
     module_alias: dict[str, str] = field(default_factory=dict)
+    module_replace: dict[str, str] = field(default_factory=dict)
+    #  No replacement in this run (a replaced module on the command line),
+    #  given to the workers of a parallel build
+    replace_off: bool = False
+    #  The modules a module replaces (scbi.plugin.replace, set by the
+    #  driver): a module without a reference in the plan takes the one of
+    #  the module it replaces
+    origins: Callable[[str], list[str]] | None = field(default=None, compare=False, repr=False)
 
     # ------------------------------------------------------------ registering
 
@@ -215,6 +225,15 @@ class PlanState:
             modplan = self.modver.get(module, "")
             if modplan:
                 info = (parse_module_ref(modplan).to_bash_array() + [""] * 4)[:4]
+            elif self.origins is not None:
+                #  a replacing module: the reference of the module replaced
+                for key in self._origin_keys(module, for_module):
+                    modplan = self.modver.get(key, "")
+                    if modplan:
+                        info = (parse_module_ref(modplan).to_bash_array() + [""] * 4)[:4]
+                        info[0] = module
+                        module = key
+                        break
         else:
             info = (parse_module_ref(modplan).to_bash_array() + [""] * 4)[:4]
             module = fmodule
@@ -225,6 +244,27 @@ class PlanState:
             info[3] = f"keep:{info[3]}"
 
         return words(" ".join(info))
+
+    def _origin_keys(self, module: str, for_module: str) -> list[str]:
+        """The plan keys giving the reference of ``module`` when it has
+        none: the ones of the modules it replaces (``@for`` first)."""
+        assert self.origins is not None
+        keys: list[str] = []
+        for orig in self.origins(module):
+            keys += [f"{for_module}={orig}", orig]
+        return keys
+
+
+def check_replace(name: str, use: str) -> None:
+    """``@replace <name> use <use>``: two module names, or two patterns
+    with one ``*`` each (``s-* use e-*``)."""
+    if not name or not use:
+        raise PlanError("syntax error, missing use in @replace")
+    if name.count("*") > 1 or use.count("*") != name.count("*"):
+        raise PlanError(f"@replace {name} use {use}: a single * on both sides is expected")
+    for n in (name, use):
+        if re.search(r"[/:=@$]", n):
+            raise PlanError(f"@replace {name} use {use}: module names are expected")
 
 
 class PlanLoader:
@@ -353,6 +393,14 @@ class PlanLoader:
                 if arg2 != "use":
                     raise PlanError("syntax error, missing use in @alias")
                 state.module_alias[arg1] = arg3
+
+            elif modref == "@replace":
+                if arg2 != "use":
+                    raise PlanError("syntax error, missing use in @replace")
+                check_replace(arg1, arg3)
+                #  the last one wins, in the order of the plans
+                state.module_replace.pop(arg1, None)
+                state.module_replace[arg1] = arg3
 
             elif modref == "@for":
                 if arg2 != "use":

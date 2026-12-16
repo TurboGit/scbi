@@ -207,6 +207,17 @@ def check_qualifier(hook: str, qualifier: str) -> None:
         raise DefinitionError("'common' is only allowed for cumulative hooks")
 
 
+def replaced_modules(plugin: str, modules: Iterable[str]) -> tuple[str, ...]:
+    """The modules a plug-in replaces (``replaces``): plain module names,
+    not the plug-in itself."""
+    modules = tuple(modules)
+    if not modules or any(not m or re.search(r"[\s/:=@*$]", m) for m in modules):
+        raise DefinitionError("a list of module names is expected")
+    if plugin in modules:
+        raise DefinitionError(f"{plugin} cannot replace itself")
+    return modules
+
+
 def variant_members(members: Iterable[str]) -> tuple[str, ...]:
     """The variants a composite variant includes."""
     members = tuple(members)

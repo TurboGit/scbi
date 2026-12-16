@@ -1,0 +1,6 @@
+plugin: rs-app
+
+depends:
+  - rs-lib
+
+config: echo APP

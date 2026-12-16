@@ -1,0 +1,6 @@
+plugin: rs-lib
+
+build-depends:
+  - rs-tool
+
+config: echo LIB public

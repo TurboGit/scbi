@@ -3,6 +3,7 @@
 A plug-in ``<name>.yaml`` is a mapping. Reserved keys:
 
     plugin:       the plug-in name (optional, must match the file name)
+    replaces:     the modules this plug-in stands for in the dependencies
     vars:         global variables {NAME: value}
     variants:     variants including other variants {all: [ai, hdr, jxl]}
     inherit:      [{from: P, hooks: [..], custom-hooks: [..], functions: [..], variants: no,
@@ -57,7 +58,7 @@ from scbi.plugin.model import (
     WithVariant,
 )
 
-RESERVED = ("plugin", "vars", "variants", "inherit", "with-variants", "functions")
+RESERVED = ("plugin", "replaces", "vars", "variants", "inherit", "with-variants", "functions")
 PLAIN_KEY = "_"
 CROSS_KEY = "cross"
 
@@ -306,6 +307,11 @@ def from_data(name: str, data: dict, where: str = "") -> PluginDef:
         else:
             pdef.variables[str(k)] = "" if v is None else str(v)
 
+    if data.get("replaces") is not None:
+        w = f"{where}.replaces"
+        pdef.replaces = _built(w, construct.replaced_modules, name,
+                               [str(m) for m in _as_list(data["replaces"], w)])
+
     for vname, members in (data.get("variants") or {}).items():
         w = f"{where}.variants.{vname}"
         pdef.variants[str(vname)] = _built(w, construct.variant_members,
@@ -416,6 +422,8 @@ def to_data(pdef: PluginDef) -> dict:
     """The plug-in as YAML data, keys in the canonical order
     (catalog.FORMAT_ORDER)."""
     data: dict = {"plugin": pdef.name}
+    if pdef.replaces:
+        data["replaces"] = pdef.replaces[0] if len(pdef.replaces) == 1 else list(pdef.replaces)
     if pdef.inherits:
         lst = []
         for inh in pdef.inherits:

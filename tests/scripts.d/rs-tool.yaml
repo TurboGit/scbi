@@ -1,0 +1,3 @@
+plugin: rs-tool
+
+config: echo TOOL public
