@@ -23,6 +23,7 @@
 \usepackage[most]{tcolorbox}
 \usepackage{hyperref}
 \usepackage{xcolor}
+\usepackage{titlesec}
 
 \widowpenalty=400
 \clubpenalty=400
@@ -149,9 +150,22 @@
 
 \definecolor{hookbar}{RGB}{31,73,125}
 \definecolor{hookbg}{RGB}{241,245,250}
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{4}
+
+\titleformat{\paragraph}[block]
+  {\normalfont\normalsize\bfseries}
+  {\theparagraph}
+  {1em}
+  {}
+
+\titlespacing*{\paragraph}
+  {0pt}    % left margin
+  {3.25ex} % space before
+  {1ex}    % space after
 
 \newenvironment{refcard}[4][]{%
-	\subsubsection{\texorpdfstring{\texttt{#2}}{#2}}%
+	\paragraph{\texorpdfstring{\texttt{#2}}{#2}}%
 	#1%
 	\begin{tcolorbox}[enhanced,
 		colback=hookbg, colframe=hookbar, arc=1.5mm,
@@ -377,7 +391,7 @@ The build is controlled by a set of variables (the environment). SCBI comes with
 	Default is \file{\$SCBI\_ROOT/builds}.
 
 	\item[SCBI\_MODULES\_DIR{[<module-name>[@src|@build]]}] The \emph{install}, \emph{source} or \emph{build} directory of a module (for its variant in the build):
-	
+
 	\begin{description}
 		\item[\code{\$\{SCBI\_MODULES\_DIR[<module-name>]\}}] the install directory
 		\item[\code{\$\{SCBI\_MODULES\_DIR[<module-name>@src]\}}] the source directory
@@ -1671,7 +1685,7 @@ plug-in file and the line of the failing step, e.g.
 a plug-in function gives the line of the call). An error message gives the
 plug-in file, the hook and the line.
 
-\subsection{Built-in commands}
+\subsubsection{Built-in commands}
 \label{builtins}
 \index{YAML plug-in!built-in commands}
 
@@ -2045,6 +2059,8 @@ this reference a hook which can be given per variant is written
 \code{<hook> [<variant>]} and \code{<hook> [common|<variant>]} for the
 cumulative hooks (\seeref{yaml-plugin}). The parameters are variables
 of the hook body; the result of a value hook is its list of values.
+
+\subsubsection{References}
 
 \begin{hook}{vcs}{[<variant>]}{value}
 Describes the VCS of the module sources.
@@ -2469,7 +2485,7 @@ isolate:
 \end{lstlisting}
 
 
-\subsection{Hooks calling order}
+\subsubsection{Calling order}
 \index{hook!calling order}
 
 The hooks giving information (\code{vcs}, \code{archive}, \code{version}, \code{patches}, \code{external-env}, \code{out-of-tree}, \code{prefix}, the dependencies, the environments, \code{config-options}, \code{run}...) are called by the driver when needed, in no specific order.
