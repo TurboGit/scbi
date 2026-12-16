@@ -527,7 +527,9 @@ class Scheduler:
 
     def prepare(self) -> None:
         d = self.d
-        path = os.path.join(d.get("SCBI_LOGS"), d.get("TODAY"), f"{d.get('SCBI_TARGET')}-parallel.log")
+        #  displayed with / (as the report logs), also on Windows
+        path = "/".join(p for p in (d.get("SCBI_LOGS"), d.get("TODAY"), f"{d.get('SCBI_TARGET')}-parallel.log")
+                        if p)
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             self.timeline = open(path, "w", encoding="utf-8", newline="\n")  # noqa: SIM115
