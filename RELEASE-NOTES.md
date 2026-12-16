@@ -39,6 +39,17 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Plug-ins (YAML)
 
+- **Replacing modules**: a plug-in can stand for another module in the
+  dependencies of all the modules (`replaces: c-lcms2` in `p-lcms2.yaml`)
+  and in the modules of the meta-modules, so a
+  private plug-in getting the sources from another place is used by the
+  public plug-ins and meta-modules unchanged; the dependencies it
+  inherits are replaced in turn. A build plan gives replacements too,
+  `@replace c-lcms2 use p-lcms2` or by pattern `@replace c-* use p-*`, and
+  disables one with `@replace c-lcms2 use c-lcms2`. A replaced module
+  given on the command line (`scbi c-lcms2`) disables all the
+  replacements of the run: the public module with the public
+  dependencies (see *Replacing modules*).
 - **`inherit` with `functions: [...]`**: the functions of the parent to
   inherit, by name (a function the parent does not have is an error);
   without it no function is inherited. A hook inherited from a plug-in
@@ -65,6 +76,9 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Builds
 
+- **Cached module plan**: the `@alias` of the build plan are kept when
+  the module plan comes from the cache (they were ignored, a dependency
+  on an aliased plug-in then not found).
 - **Build directory of a new version**: the build directory of an
   out-of-tree module is removed before its configuration when the module
   is built from another version, branch or tag than the last time (an
