@@ -1284,44 +1284,69 @@ be guarded by a condition (\seeref{yaml-conditions}).
 \index{YAML plug-in!expansion}
 
 The values, the arguments of the environment actions and the words of the
-commands are expanded as follows:
+commands are expanded with the forms below.
 
-\begin{description}
-	\item[\$VAR, \$\{VAR\}] The value of a variable: a hook parameter, a
-	variable of the plug-in (\code{vars}), a local variable, a driver
-	variable (\code{SCBI\_*}) or an environment variable.
-	\item[\$\{VAR:-default\}] The value, or \code{default} when the
-	variable is empty.
-	\item[\$\{VAR:+word\}] \code{word} when the variable is not empty,
-	else nothing.
-	\item[\$\{VAR\%pattern\}, \$\{VAR\%\%pattern\}] The value without the
-	shortest (\code{\%}) or longest (\code{\%\%}) suffix matching the glob
-	pattern.
-	\item[\$\{VAR\#pattern\}, \$\{VAR\#\#pattern\}] The value without the
-	shortest (\code{\#}) or longest (\code{\#\#}) prefix matching the glob
-	pattern.
-	\item[\$\{VAR/pattern/string\}, \$\{VAR//pattern/string\}] The value with
-	the first (\code{/}) or every (\code{//}) part matching the pattern
-	replaced by \code{string} (\code{\textbackslash/} for a \code{/} in the
-	pattern).
+\begin{refcard}[\label{exp:var}\index{expansion!variable}]{\$VAR, \$\{VAR\}}{}{expansion}
+The value of a variable: a hook parameter, a variable of the plug-in
+(\code{vars}), a local variable, a driver variable (\code{SCBI\_*}) or an
+environment variable.
+\end{refcard}
 
-	The patterns, words and strings of these forms are expanded first: they
-	can use variables, e.g. \code{\$\{VALUE\#\$PREFIX/\}}.
-	\item[{\$\{SCBI\_MODULES\_DIR[<module>[@src|@build]]\}}] The install,
-	source or build directory of a module (\seeref{build-env}), also given
-	by the function \code{module-dir}.
-	\item[\$(<function> <args>)] The result of a function
-	(\seeref{yaml-functions}). The arguments are expanded as in a shell,
-	including unquoted glob patterns.
-\end{description}
+\begin{refcard}[\label{exp:default}\index{expansion!default value}]{\$\{VAR:-default\}}{}{expansion}
+The value, or \code{default} when the variable is empty.
+\end{refcard}
 
-\index{local variable (in values)}
-An item \code{NAME = <value>} of a value or environment list sets a local
-variable for the following items of the list (it gives no value and is not
-part of the environment). When \code{<value>} starts with a function name
-the variable is the result of the function (\code{BT = get-build-type
-CMAKE Release} is \code{BT = \$(get-build-type CMAKE Release)}), else it
-is \code{<value>} expanded. For example:
+\begin{refcard}[\label{exp:alternate}\index{expansion!alternate value}]{\$\{VAR:+word\}}{}{expansion}
+\code{word} when the variable is not empty, else nothing.
+\end{refcard}
+
+\begin{refcard}[\label{exp:suffix}\index{expansion!suffix removal}]{\$\{VAR\%pattern\}, \$\{VAR\%\%pattern\}}{}{expansion}
+The value without the shortest (\code{\%}) or longest (\code{\%\%}) suffix
+matching the glob pattern.
+\end{refcard}
+
+\begin{refcard}[\label{exp:prefix}\index{expansion!prefix removal}]{\$\{VAR\#pattern\}, \$\{VAR\#\#pattern\}}{}{expansion}
+The value without the shortest (\code{\#}) or longest (\code{\#\#}) prefix
+matching the glob pattern.
+\end{refcard}
+
+\begin{refcard}[\label{exp:substitution}\index{expansion!substitution}]{\$\{VAR/pattern/string\}}{}{expansion}
+The value with the first part matching the pattern replaced by
+\code{string} (\code{\textbackslash/} for a \code{/} in the pattern).
+\end{refcard}
+
+\begin{refcard}[\label{exp:substitution-all}]{\$\{VAR//pattern/string\}}{}{expansion}
+As \code{\$\{VAR/pattern/string\}}, every part matching the pattern
+replaced.
+\end{refcard}
+
+The patterns, words and strings of these forms are expanded first: they
+can use variables, e.g. \code{\$\{VALUE\#\$PREFIX/\}}.
+
+\begin{refcard}[\label{exp:modules-dir}\index{expansion!modules directory}]{\$\{SCBI\_MODULES\_DIR[...]\}}{}{expansion}
+The install, source or build directory of a module (\seeref{build-env}),
+also given by the function \code{module-dir}.
+\cardfields{%
+	\item[Forms] \code{\$\{SCBI\_MODULES\_DIR[<module>]\}} (install),
+	\code{\$\{SCBI\_MODULES\_DIR[<module>@src]\}},
+	\code{\$\{SCBI\_MODULES\_DIR[<module>@build]\}}.}
+\end{refcard}
+
+\begin{refcard}[\label{exp:function}\index{expansion!function call}]{\$(<function> <args>)}{}{expansion}
+The result of a function (\seeref{yaml-functions}). The arguments are
+expanded as in a shell, including unquoted glob patterns.
+\end{refcard}
+
+\begin{refcard}[\label{exp:local}\index{local variable (in values)}]{NAME = <value>}{}{list item}
+An item of a value or environment list setting a local variable for the
+following items of the list (it gives no value and is not part of the
+environment). When \code{<value>} starts with a function name the
+variable is the result of the function (\code{BT = get-build-type CMAKE
+Release} is \code{BT = \$(get-build-type CMAKE Release)}), else it is
+\code{<value>} expanded.
+\end{refcard}
+
+For example:
 
 \begin{lstlisting}[language={yaml}]
 config-options:
