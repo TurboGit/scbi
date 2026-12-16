@@ -129,6 +129,8 @@ DESCRIPTIONS = {
     "isolate": "--check-deps:isolate: the paths outside the sandbox used by the build, bound read-write in"
                " its namespace; network: the network kept; or none: not isolated.",
     "plugin": "The name of the plug-in (optional): it must match the file name.",
+    "replaces": "The modules this plug-in stands for: the dependencies on them (all the plug-ins, the modules of"
+                " the meta-modules) use this plug-in instead.",
     "inherit": "Plug-ins whose hooks and functions are inherited: from, hooks, custom-hooks, functions, variants,"
                " name.",
     "with-variants": "Variants using OS packages, with no build step: {<variant>: {packages: [...], env: [...]}}.",
@@ -160,7 +162,7 @@ FINAL_STEP = HookSpec(
 #  Canonical order of the keys of a YAML plug-in (scbi format and the
 #  converter): header, sources, dependencies, environment, steps (each one
 #  between its pre- and post- hooks), others, meta-modules
-HEADER_KEYS = ("plugin", "inherit", "with-variants", "vars", "functions", "variants")
+HEADER_KEYS = ("plugin", "replaces", "inherit", "with-variants", "vars", "functions", "variants")
 _ORDER = (
     "license",
     "modules", "aggregate", "propagate-version", "plan",

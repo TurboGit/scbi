@@ -1,0 +1,2 @@
+rs-lib/fast:2.0
+@replace rs-* use re-*

@@ -22,6 +22,7 @@ from pathlib import Path
 from scbi.plugin import formats
 from scbi.plugin.catalog import ALL_HOOKS, is_hook
 from scbi.plugin.legacy import Call, PluginTrace, trace_plugin
+from scbi.modref import HOST_PREFIX
 from scbi.plugin.model import Commands, EnvOps, Function, PluginDef, Values, WithVariant
 
 ALL_HOOKS_RE = "|".join(ALL_HOOKS)
@@ -167,6 +168,8 @@ class Registry:
 
     plugins_dir: Path
     module_alias: dict[str, str] = field(default_factory=dict)
+    #  @replace of the build plan (scbi.plugin.replace)
+    module_replace: dict[str, str] = field(default_factory=dict)
     tracer: Callable[[Path], PluginTrace] = trace_plugin
 
     #  function name -> Bash definition (legacy plug-in) or model object
@@ -197,6 +200,65 @@ class Registry:
     #  the plug-in it comes from), for definitions only: the hooks it
     #  inherits see the functions of their plug-in (plugin_functions)
     origin: dict[str, str] = field(default_factory=dict)
+    #  module -> the plug-in replacing it (scbi.plugin.replace), built on
+    #  first use (build_replacements)
+    _replace: dict[str, str] | None = field(default=None, repr=False)
+    _replaced_from: dict[str, list[str]] = field(default_factory=dict, repr=False)
+
+    # ----------------------------------------------------------- replacement
+
+    def build_replacements(self) -> dict[str, str]:
+        """(Re)build the replacements of the modules: from the @replace
+        of the plan and the ``replaces`` of the plug-ins. Raises
+        scbi.plugin.replace.ReplaceError."""
+        from scbi.plugin import replace
+
+        self._replace = {}
+        self._replaced_from = {}
+        result = replace.build_map(self.module_replace, self.plugins_dir) if self.read_formats else {}
+        self._replace = result
+        for module, plugin in result.items():
+            self._replaced_from.setdefault(plugin, []).append(module)
+        return result
+
+    def disable_replacements(self) -> None:
+        """No replacement for this run (a module replaced named on the
+        command line)."""
+        self._replace = {}
+        self._replaced_from = {}
+
+    @property
+    def replacements(self) -> dict[str, str]:
+        if self._replace is None:
+            self.build_replacements()
+        assert self._replace is not None
+        return self._replace
+
+    def replacement(self, module: str) -> str:
+        """The plug-in used for ``module`` (itself when not replaced)."""
+        return self.replacements.get(module, module)
+
+    def replaced_from(self, module: str) -> list[str]:
+        """The modules ``module`` replaces."""
+        self.replacements  # noqa: B018 (built on first use)
+        return self._replaced_from.get(module, [])
+
+    def replace_ref(self, ref: str, for_module: str = "") -> str:
+        """A module reference with its module replaced: ``s-hdf5/mpi:1.2``
+        gives ``e-hdf5/mpi:1.2``, ``host@`` kept, OS packages unchanged. A
+        module is never replaced by itself in its own hooks
+        (``for_module``)."""
+        if not self.replacements or ref.startswith("os@"):
+            return ref
+        prefix = HOST_PREFIX if ref.startswith(HOST_PREFIX) else ""
+        body = ref[len(prefix):]
+        m = re.match(r"[^/:]+", body)
+        if m is None:
+            return ref
+        plugin = self.replacements.get(m.group(0))
+        if plugin is None or plugin == for_module:
+            return ref
+        return prefix + plugin + body[m.end():]
 
     # --------------------------------------------------------------- loading
 

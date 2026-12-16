@@ -72,11 +72,17 @@ def test_fixture_comments_and_order():
     "vars: {A: '', B: '*x', C: 'a: b', D: '# x'}\n",
     "env: [{'if on debian': [set-var A b, set-var C d]}]\n",
     "inherit: [{name: n, from: p, hooks: [config]}]\n",
+    "replaces: [a, b]\n",
 ])
 def test_round_trip(text):
     out = format_text("p", text)
     assert load_data(out) == load_data(text)
     assert format_text("p", out) == out
+
+
+def test_replaces_after_plugin():
+    out = format_text("p", "config: make\ninherit: [s-p]\nreplaces: s-p\nplugin: p\n")
+    assert out.startswith("plugin: p\n\nreplaces: s-p\n\ninherit:")
 
 
 def test_invalid_plugin_not_formatted():

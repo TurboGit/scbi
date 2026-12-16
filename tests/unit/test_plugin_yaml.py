@@ -83,6 +83,9 @@ def test_load_yaml(tmp_path):
         ("depends: [{if cross: a, other: b}]\n", "unexpected key 'other'"),
         ("depends: [{else: b, if cross: a}]\n", "unexpected mapping"),
         ("depends: [{if cross: a, elif version(: c}]\n", "condition"),
+        ("replaces: p\n", "p cannot replace itself"),
+        ("replaces: [a/x]\n", "a list of module names is expected"),
+        ("replaces: []\n", "a list of module names is expected"),
     ],
 )
 def test_format_errors(tmp_path, text, message):
@@ -110,6 +113,16 @@ env:
       - set-var OS Windows_NT
       - set-var A 1
 """
+
+
+def test_replaces(tmp_path):
+    p = tmp_path / "p.yaml"
+    p.write_text("plugin: p\nreplaces: s-p\n")
+    d = yamlfmt.load(p)
+    assert d.replaces == ("s-p",)
+    assert yamlfmt.to_data(d)["replaces"] == "s-p"
+    p.write_text("replaces: [a, b]\n")
+    assert yamlfmt.to_data(yamlfmt.load(p))["replaces"] == ["a", "b"]
 
 
 def test_guarded_elif_else(tmp_path):

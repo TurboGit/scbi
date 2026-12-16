@@ -75,6 +75,13 @@ def freeze(driver, builder) -> int:
     aliases = [f"@alias {a} use {b}" for a, b in sorted(plan.module_alias.items())]
     if aliases:
         out += ["", *aliases]
+    #  the replacements used by the build (of the plan and of the
+    #  plug-ins), and the ones of the plan disabled for its modules
+    used = {n.module for n in nodes if not n.external}
+    replaces = {**{a: b for a, b in plan.module_replace.items() if a == b and a in used},
+                **{a: b for a, b in driver.registry.replacements.items() if b in used}}
+    if replaces:
+        out += ["", *(f"@replace {a} use {b}" for a, b in sorted(replaces.items()))]
 
     out.append("")
     seen: set[str] = set()

@@ -138,6 +138,27 @@ def test_for_on_alias_load(tmp_path):
     assert s.module_ref("lib", "other") == ["lib", "default", "BRANCH", "v1"]
 
 
+def test_replace(tmp_path):
+    s = load(
+        tmp_path,
+        "@load base\n@replace s-* use e-*\n@replace s-lib use s-lib\nlib:v2\n@for app use lib/x:v3\n",
+        base="@replace s-lib use e-lib\n",
+    )
+    #  the last one wins, in the order of the plans
+    assert s.module_replace == {"s-*": "e-*", "s-lib": "s-lib"}
+    #  a module without a reference takes the one of the module it replaces
+    s.origins = lambda m: ["lib"] if m == "plib" else []
+    assert s.module_ref("plib") == ["plib", "default", "BRANCH", "v2"]
+    assert s.module_ref("plib", "app") == ["plib", "x", "BRANCH", "v3"]
+    assert s.module_ref("other") == ["other", "default", "NONE", "NONE"]
+    s.modver["plib"] = "plib:v9"
+    assert s.module_ref("plib") == ["plib", "default", "BRANCH", "v9"]
+    #  and its skip flag
+    s = load(tmp_path, "lib:skip\n")
+    s.origins = lambda m: ["lib"] if m == "plib" else []
+    assert s.module_ref("plib")[3] == "skip"
+
+
 def test_ref_with_pattern(tmp_path):
     s = load(tmp_path, "m1/var:1.2.3\n@ref m2 as m1 version v/^([0-9]).([0-9])/\n")
     assert s.modver["m2"] == "m2/var:v12"
@@ -152,6 +173,10 @@ def test_ref_with_pattern(tmp_path):
         ("@set A 1\n", 'syntax error, missing "=" in @set'),
         ("[ ~ x\n]\n", "build plan unexpected ~ on group start"),
         ("[\n a\n", "build plan group is not closed .plan-p"),
+        ("@replace a b\n", "syntax error, missing use in @replace"),
+        ("@replace a* use b\n", "@replace a* use b: a single * on both sides is expected"),
+        ("@replace a** use b**\n", "@replace a** use b**: a single * on both sides is expected"),
+        ("@replace a use b/x\n", "@replace a use b/x: module names are expected"),
     ],
 )
 def test_errors(tmp_path, text, message):

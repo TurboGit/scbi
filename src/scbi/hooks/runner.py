@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
 from scbi.env import Environment
 from scbi.hooks.context import HookContext
@@ -20,6 +21,10 @@ from scbi.plugin.lift import parse_hook_name
 from scbi.plugin.model import Values
 from scbi.plugin.registry import Registry
 from scbi.plugin.resolve import get_hook, variant_hooks
+
+#  The hooks giving modules: their modules are replaced
+#  (scbi.plugin.replace)
+MODULE_HOOKS = ("depends", "build-depends", "tests-depends", "modules")
 
 
 class HookRunner:
@@ -87,4 +92,6 @@ class HookRunner:
         lines: list[str] = []
         for fct in variant_hooks(self.registry, module, hook, variant, self.cross):
             lines += self.call_value(fct, module, variant, args, plan, modules_list)
+        if hook in MODULE_HOOKS and self.registry.replacements:
+            lines = [" ".join(self.registry.replace_ref(w, module) for w in words(line)) for line in lines]
         return lines

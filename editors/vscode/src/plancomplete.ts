@@ -36,6 +36,8 @@ export const DIRECTIVES: PlanItem[] = [
     detail: "a module reference when a dependency of a plug-in" },
   { label: "@alias", kind: "directive", insert: "@alias ${1:plug-in} use ${2:plug-in}",
     detail: "a plug-in used when another one is not found" },
+  { label: "@replace", kind: "directive", insert: "@replace ${1:module} use ${2:plug-in}",
+    detail: "a plug-in used instead of a module in all the dependencies" },
 ];
 
 const GROUP: PlanItem = {
@@ -113,10 +115,10 @@ export function planCompletion(before: string, data: PlanData): PlanCompletion {
   if (/^@ref\s+\S*$/.test(line) || /^@ref\s+\S+\s+as\s+\S*$/.test(line)) {
     return { start, items: modules(data) };
   }
-  if (/^@(on|for|alias)\s+\S+\s+$/.test(line)) {
+  if (/^@(on|for|alias|replace)\s+\S+\s+$/.test(line)) {
     return { start, items: [keyword("use", "the module reference used")] };
   }
-  if (/^@(for|alias)\s+\S*$/.test(line) || /^@(on|for|alias)\s+\S+\s+use\s+\S*$/.test(line)) {
+  if (/^@(for|alias|replace)\s+\S*$/.test(line) || /^@(on|for|alias|replace)\s+\S+\s+use\s+\S*$/.test(line)) {
     return { start, items: modules(data) };
   }
   if (/^@on\s+\S*$/.test(line)) {

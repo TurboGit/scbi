@@ -72,7 +72,7 @@
 \lstdefinelanguage{yaml}
 {
 	alsoletter={-},
-	keywords={true,false,yes,no,plugin,depends,vcs,options,protocol,packages,config-options,cross,variants,patches,for,in,if,then,else,version,write,append,setup,wrapup,archive,file,plan,modules,functions,params,run,proxy,inherit,hooks,name,from,variants,vars,passthrough,echo,prefix,source-tree,exclude,distributions,aggregate},
+	keywords={true,false,yes,no,plugin,replaces,depends,vcs,options,protocol,packages,config-options,cross,variants,patches,for,in,if,then,else,version,write,append,setup,wrapup,archive,file,plan,modules,functions,params,run,proxy,inherit,hooks,name,from,variants,vars,passthrough,echo,prefix,source-tree,exclude,distributions,aggregate},
 	keywordstyle=\color{black}\bfseries,
 	sensitive=false,
 	comment=[l]{\#},
@@ -661,6 +661,13 @@ The following directives are supported:
 	@alias private-plugin use alternative-plugin
 	\end{lstlisting}
 
+	\item[\code{@replace <module> use <plug-in>}] \index{replace}\index{build plan!replace}A replacement: \code{<plug-in>} is used instead of \code{<module>} in the dependencies of all the modules and the modules of the meta-modules (\seeref{replace}). It takes precedence over the \code{replaces} key of the plug-ins; \code{@replace <module> use <module>} disables the replacement of \code{<module>}. With a \code{*} on both sides, the module matching the first pattern is replaced by the plug-in matching the second one, when this plug-in exists: \code{@replace c-* use p-*} replaces \code{c-gmp} by \code{p-gmp} if there is a plug-in \code{p-gmp}. The last \code{@replace} of a module wins, in the order the plans are read. A replaced module given on the command line disables all the replacements of the run.
+
+	\begin{lstlisting}
+	@replace c-lcms2 use p-lcms2
+	@replace c-* use p-*
+	\end{lstlisting}
+
 	\item[\code{[ <barrier> ... ] /variant:version}] A group: the modules of the group get the same variant and/or version. When a barrier is given, the group is used only if the barrier is true.
 
 	A group is written as:
@@ -1081,6 +1088,9 @@ are hook names (including \code{pre-<step>} and \code{post-<step>}):
 
 \begin{description}[font=\texttt]
 	\item[plugin] The name of the plug-in (optional); it must match the file name.
+	\item[replaces] The modules the plug-in stands for, a name or a list of
+	names: the dependencies on them, in all the plug-ins, use this plug-in
+	instead (\seeref{replace}). It is not inherited.
 	\item[vars] Variables of the plug-in, \code{\{NAME: value\}}, available in all its hooks
 	(command, value and environment hooks) and in the hooks of the
 	plug-ins inheriting it (their own variables override the inherited
@@ -3246,7 +3256,8 @@ inherit:
 
 The hooks of the plug-in itself take precedence over the inherited ones:
 a plug-in can, for example, only redefine the \code{vcs} or \code{archive}
-hook of another one. An inherited hook can still call the functions of the
+hook of another one (and stand for it in the dependencies of the other
+modules with \code{replaces}, \seeref{replace}). An inherited hook can still call the functions of the
 plug-in it comes from, inherited or not (\seeref{yaml-scope}); the
 functions of the plug-in itself take precedence, so a plug-in can redefine
 a function used by an inherited hook.
@@ -3264,6 +3275,150 @@ inherit:
   - from: base
     functions: [test-dir]
 \end{lstlisting}
+
+\subsection{Replacing modules}
+\label{replace}
+\index{replace}\index{replaces}
+
+\subsubsection{The problem}
+
+A site may not reach the public places of the sources: its private
+plug-in \code{p-lcms2} inherits from the public \code{c-lcms2} and only
+redefines where the sources come from (an archive of a private server).
+Without replacements, every plug-in depending on \code{c-lcms2}, such as
+the public \code{c-darktable}, keeps on using \code{c-lcms2}, and so do
+the meta-modules having \code{c-darktable} as a module: they would all
+have to be copied as private plug-ins only to change this dependency.
+
+A replacement solves this: \code{p-lcms2} stands for \code{c-lcms2}
+wherever \code{c-lcms2} is used. The public plug-ins and meta-modules are
+used unchanged.
+
+\begin{lstlisting}[language={yaml}]
+# c-lcms2.yaml, the public plug-in (simplified)
+plugin: c-lcms2
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: http://github.com/mm2/Little-CMS
+build-depends: c-cmake
+
+# c-darktable.yaml, a public plug-in using it (simplified)
+plugin: c-darktable
+depends: c-lcms2
+
+# p-lcms2.yaml, the private plug-in of the site
+plugin: p-lcms2
+
+replaces: c-lcms2
+
+inherit:
+  - from: c-lcms2
+
+archive:
+  proxy: default
+  options: none
+  protocol: wget
+  url: https://store.example.com/lcms2
+  file: lcms2-$VERSION.tar.gz
+\end{lstlisting}
+
+With \code{p-lcms2} in the plug-ins directory, \code{scbi c-darktable}
+builds \code{p-lcms2}, then \code{c-darktable} against it.
+
+\subsubsection{Giving the replacements}
+
+There are three ways, from the strongest to the weakest:
+
+\begin{enumerate}
+	\item an explicit line of the build plan (\seeref{build-plan}):
+	\code{@replace c-lcms2 use p-lcms2}. The line
+	\code{@replace c-lcms2 use c-lcms2} disables the replacement of
+	\code{c-lcms2}, whatever the other ways say;
+	\item the key \code{replaces} of a plug-in, a module name or a list
+	of names, as in \file{p-lcms2.yaml} above. It is in effect as soon as
+	the plug-in is in the plug-ins directory, no build plan is needed;
+	\item a pattern line of the build plan: \code{@replace c-* use p-*}
+	replaces each module \code{c-<name>} by the plug-in \code{p-<name>},
+	only when this plug-in exists.
+\end{enumerate}
+
+\subsubsection{What is replaced}
+
+The names of modules in:
+
+\begin{itemize}
+	\item the dependency hooks of all the plug-ins: \code{depends},
+	\code{build-depends}, \code{tests-depends}, including the
+	\code{host@} dependencies;
+	\item the \code{modules} of the meta-modules;
+	\item the modules of the build plan, for \code{scbi show} without a
+	module (\ddash{}freeze, \ddash{}rdepends).
+\end{itemize}
+
+This holds at any depth: a module depending on \code{c-darktable} gets
+\code{p-lcms2} too.
+
+The inheritance is never replaced: \code{p-lcms2} inherits from
+\code{c-lcms2} itself. But the dependencies \code{p-lcms2} inherits are
+replaced like any other: if \code{c-cmake} is replaced by \code{p-cmake},
+the \code{build-depends} inherited from \code{c-lcms2} gives
+\code{p-cmake}, so \code{p-lcms2} does not need to redefine its
+dependencies.
+
+A plug-in is never made to depend on itself: a plug-in \code{p-tool}
+replacing \code{c-tool} and depending on \code{c-tool} (a wrapper) depends
+on \code{c-tool}.
+
+\subsubsection{Modules named on the command line}
+
+A module named on the command line (or in the \code{modules} of the ini
+file) is always used as it is. When it is a replaced module, the user
+asks for the public module, so all the replacements are disabled for the
+whole run, its dependencies included:
+
+\begin{itemize}
+	\item \code{scbi c-lcms2} builds \code{c-lcms2} and its public
+	dependencies, and logs
+	\code{c-lcms2 is replaced by p-lcms2: replacements disabled};
+	\item \code{scbi c-darktable} (\code{c-darktable} is not replaced) uses
+	\code{p-lcms2};
+	\item \code{scbi c-lcms2 c-darktable} uses no replacement at all, so that
+	a module is not built both ways in the same run.
+\end{itemize}
+
+The user does not need to know which modules are replaced. The same rule
+applies to \code{scbi show} and to the parallel builds. A module whose
+replacement is disabled by the build plan
+(\code{@replace c-lcms2 use c-lcms2}) is not replaced, so it disables
+nothing.
+
+\subsubsection{The replacing module}
+
+The replacing module is a module of its own: the sandbox, logs, build id
+and binary-store entries are the ones of \code{p-lcms2}. When the build
+plan gives no reference for \code{p-lcms2}, it takes the one of
+\code{c-lcms2}, the \code{@for} lines and \code{skip} included:
+\code{c-lcms2:2.16} in the plan gives \code{p-lcms2:2.16}.
+
+\subsubsection{Chains and errors}
+
+A replacement can be replaced in turn, and the chain is followed:
+\code{c-lcms2} replaced by \code{p-lcms2}, itself replaced by
+\code{q-lcms2}, gives \code{q-lcms2}. These are errors:
+
+\begin{itemize}
+	\item a cycle: \code{c-lcms2} replaced by \code{p-lcms2}, replaced by
+	\code{c-lcms2};
+	\item a module replaced by several plug-ins with \code{replaces}; the
+	build plan then chooses one with \code{@replace}.
+\end{itemize}
+
+The plug-ins with the key \code{replaces} are looked for at each run (a
+quick check of the text of each plug-in, only the ones having the key
+being read). The cached module plan (\ddash{}clear-cache) never holds
+them, so a plug-in installed since the last run is used at once.
 
 \subsection{Variants without build (with-variants)}
 \label{native variant}
@@ -4020,7 +4175,7 @@ The following options are supported:
 + c-isl:#0.26
 \end{lstlisting}
 
-	\item[\ddash{}freeze] \index{freeze}\index{build plan!frozen}Writes a build plan (\seeref{build-plan}) where the reference of each module of the build (the modules given, or all the modules of the build plan without any, and their dependencies) is pinned to the sources of its last build in the sandbox, as recorded in its \file{source-ref} file (\seeref{sandbox}): a Git module to the commit built, an archive to its version. The variants are the ones of the build, the \code{auto} variants resolved (\code{native} or not, so the plan is for the same OS). The references which cannot be pinned are kept as they are, with a comment saying why: Mercurial and Subversion modules (their references are branches or tags), the user's checkouts (\code{dev}), the modules not built yet or last built from another reference. The \code{skip} entries and the aliases of the build plan are kept, the OS packages are listed in comments with their version. Each module is preceded by a comment giving the reference it was built from. The number of modules not pinned is reported on the standard error.
+	\item[\ddash{}freeze] \index{freeze}\index{build plan!frozen}Writes a build plan (\seeref{build-plan}) where the reference of each module of the build (the modules given, or all the modules of the build plan without any, and their dependencies) is pinned to the sources of its last build in the sandbox, as recorded in its \file{source-ref} file (\seeref{sandbox}): a Git module to the commit built, an archive to its version. The variants are the ones of the build, the \code{auto} variants resolved (\code{native} or not, so the plan is for the same OS). The references which cannot be pinned are kept as they are, with a comment saying why: Mercurial and Subversion modules (their references are branches or tags), the user's checkouts (\code{dev}), the modules not built yet or last built from another reference. The \code{skip} entries and the aliases of the build plan are kept, the replacements used by the build are written as \code{@replace} lines (whether they come from the build plan or from the plug-ins, \seeref{replace}), the OS packages are listed in comments with their version. Each module is preceded by a comment giving the reference it was built from. The number of modules not pinned is reported on the standard error.
 
 	Build, then freeze the plan into a local build plan:
 
@@ -4321,8 +4476,9 @@ formatting an unsaved buffer). An invalid plug-in is not formatted (see
 \code{scbi lint}). The canonical form is:
 
 \begin{itemize}
-	\item the keys in this order: \code{plugin}, \code{inherit},
-	\code{vars}, \code{functions}, \code{variants}, \code{with-variants};
+	\item the keys in this order: \code{plugin}, \code{replaces},
+	\code{inherit}, \code{with-variants}, \code{vars}, \code{functions},
+	\code{variants};
 	the meta-module hooks \code{modules}, \code{aggregate},
 	\code{propagate-version}, \code{plan};
 	the sources \code{vcs}, \code{archive}, \code{patches}; the

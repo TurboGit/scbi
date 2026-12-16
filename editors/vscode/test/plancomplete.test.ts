@@ -12,9 +12,9 @@ function labels(before: string): [number, string[]] {
 }
 
 test("start of a line: directives, group, modules", () => {
-  assert.deepEqual(labels(""), [0, ["@load", "@set", "@ref", "@on", "@for", "@alias", "[ group ]", "c-gmp", "c-lcms2"]]);
+  assert.deepEqual(labels(""), [0, ["@load", "@set", "@ref", "@on", "@for", "@alias", "@replace", "[ group ]", "c-gmp", "c-lcms2"]]);
   assert.deepEqual(labels("  c-l")[0], 2);
-  assert.deepEqual(labels("  @r"), [2, ["@load", "@set", "@ref", "@on", "@for", "@alias"]]);
+  assert.deepEqual(labels("  @r"), [2, ["@load", "@set", "@ref", "@on", "@for", "@alias", "@replace"]]);
 });
 
 test("directives: their arguments and keywords", () => {
@@ -27,6 +27,8 @@ test("directives: their arguments and keywords", () => {
   assert.deepEqual(labels("@on deb,9 use c"), [14, ["c-gmp", "c-lcms2"]]);
   assert.deepEqual(labels("@for "), [5, ["c-gmp", "c-lcms2"]]);
   assert.deepEqual(labels("@alias p-gnat use "), [18, ["c-gmp", "c-lcms2"]]);
+  assert.deepEqual(labels("@replace s-gmp "), [15, ["use"]]);
+  assert.deepEqual(labels("@replace s-gmp use c"), [19, ["c-gmp", "c-lcms2"]]);
   assert.deepEqual(labels("@on de")[1], []);
   assert.deepEqual(labels("@set V = ")[1], []);
 });

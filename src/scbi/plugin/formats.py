@@ -13,6 +13,7 @@ format: they are sourced by Bash (scbi.plugin.legacy, Registry._source).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,10 @@ class Format:
     suffix: str
     #  reads a file, raises PluginFormatError
     load: Callable[[Path], PluginDef]
+    #  declares(text, key): whether the text of a file may give the
+    #  top-level key (a quick check before reading it, false only when it
+    #  surely does not), None: the file must be read
+    declares: Callable[[str, str], bool] | None = None
 
 
 def _yaml_load(path: Path) -> PluginDef:
@@ -38,8 +43,13 @@ def _yaml_load(path: Path) -> PluginDef:
     return yamlfmt.load(path)  # yamlfmt.FormatError is a PluginFormatError
 
 
+def _yaml_declares(text: str, key: str) -> bool:
+    #  a top-level key, plain or quoted, or a flow mapping
+    return key in text and re.search(rf"^(?:[\"']?{re.escape(key)}[\"']?\s*:|\{{)", text, re.M) is not None
+
+
 #  In order of preference when several files exist for a module
-FORMATS: tuple[Format, ...] = (Format("yaml", ".yaml", _yaml_load),)
+FORMATS: tuple[Format, ...] = (Format("yaml", ".yaml", _yaml_load, _yaml_declares),)
 
 
 def format_of(path: Path | str) -> Format | None:

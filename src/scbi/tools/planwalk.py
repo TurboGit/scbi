@@ -58,10 +58,11 @@ class SourceRef:
 
 def plan_modules(driver) -> list[str]:
     """The modules of the build plan (not the @for, skipped nor kept
-    entries)."""
+    entries), replaced by their replacement (scbi.plugin.replace)."""
     plan = driver.plan
-    return [m for m in assoc_keys(plan.modver)
+    mods = [driver.registry.replacement(m) for m in assoc_keys(plan.modver)
             if "=" not in m and not m.endswith((".skip", ".keep")) and plan.modver.get(f"{m}.skip") != "yes"]
+    return list(dict.fromkeys(mods))
 
 
 def root_modules(driver) -> list[str]:

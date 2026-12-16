@@ -176,7 +176,7 @@
       ]
     },
     "alias": {
-      "begin": "^\\s*(@alias)(?:\\s+(\\S+))?",
+      "begin": "^\\s*(@alias|@replace)(?:\\s+(\\S+))?",
       "beginCaptures": {
         "1": {
           "name": "keyword.other.directive.scbi-plan"
