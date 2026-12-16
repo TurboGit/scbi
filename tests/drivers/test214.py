@@ -1,3 +1,6 @@
+from harness import WINDOWS
+
+
 def test(t):
     # purge@<module>: only this module purged before its build
     #
@@ -51,7 +54,10 @@ def test(t):
     t.grep('purge@ is only allowed on the command line')
 
     # a native variant purged: its build id does not change, the modules
-    # depending on it are not rebuilt
+    # depending on it are not rebuilt; not on Windows (the version of the
+    # gcc package of a Debian host for the auto variant)
+    if WINDOWS:
+        return
     t.sh("""\
 GVER=$(gcc --version | grep gcc | awk '{print $4}')
 echo "mautov/auto:$GVER" > scripts.d/.plan-np

@@ -7,7 +7,8 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 ## Highlights
 
 - **Windows**: the driver runs on Windows, with the Python of MSYS2 and
-  with a Windows Python; the CI runs the testsuite on both.
+  with a Windows Python, with the features of Linux, parallel builds
+  included; the CI runs the testsuite on both.
 - **One OS packages table**: the `os@` aliases of all the distributions
   in one YAML file, the distributions detected from it, and the new
   `scbi package` to draft an entry from Repology.
@@ -193,9 +194,20 @@ form. Without the privilege for symbolic links, the links the driver makes
 are junctions, else copies. `get-os-inc-dir`, `get-os-lib` and
 `get-os-bin` also search the MinGW prefix (`$MINGW_PREFIX`). The CI runs
 the testsuite on Windows for both Pythons. `scbi replay --script`
-writes the same Bash script as on Linux, run with the bash of MSYS2. Not
-supported on Windows for now: the parallel builds (`--parallel`, the
-build is sequential).
+writes the same Bash script as on Linux, run with the bash of MSYS2.
+
+The parallel builds (`--parallel`) work on Windows as on Linux: with a
+Windows Python the build slots are a named semaphore, the locks of the
+modules built at the same time are file locks (`LockFileEx`), and a
+module failing or interrupted is killed with its processes (`make`, the
+compilers).
+
+The Windows support is now complete: every feature of the driver works
+on Windows as on Linux. The only differences come from Linux tools
+without a Windows counterpart: the isolation of `--check-deps:isolate`
+(`bwrap`: without it the build goes on with a warning, not isolated),
+`--check-deps:trace` (`strace`), and the CPU time of the steps, not
+measured (`-1` in `<target>-steps.log`, no cores used in `--stat:full`).
 
 ## OS packages
 

@@ -39,7 +39,11 @@ new module is started, the running ones finish, the run fails.
 Not handled in parallel (the build is sequential, with a message): a
 meta-module with a plan hook, a build without --deps,
 --dry-run, a global install directory not writable (sudo), a platform
-without FIFO.
+without FIFO (other than Windows).
+
+The build slots, the locks and the reading of the outputs of the workers
+are POSIX (FIFO, flock, selectors) and, with a Windows Python, made with
+the Win32 API (scbi.winpar): chosen once, at import.
 """
 
 from __future__ import annotations
@@ -66,6 +70,8 @@ try:
     import fcntl
 except ImportError:  # pragma: no cover - not on Windows
     fcntl = None  # type: ignore[assignment]
+
+WINDOWS = sys.platform == "win32"
 
 WORKER_ENV = "SCBI_PARALLEL_WORKER"
 STATE_ENV = "SCBI_PLAN_STATE"
@@ -136,7 +142,7 @@ def status(text: str) -> None:
 
 
 @contextlib.contextmanager
-def file_lock(path: str):
+def _flock(path: str):
     """An exclusive lock on ``path`` (nothing without fcntl)."""
     if fcntl is None:
         yield
@@ -152,15 +158,103 @@ def file_lock(path: str):
             os.close(fd)
 
 
+def _fifo_acquire(path: str) -> tuple[int, bytes]:
+    """A token of the FIFO ``path``, waiting for it: (fd, token) to give
+    to release."""
+    fd = os.open(path, os.O_RDWR)
+    try:
+        return fd, os.read(fd, 1)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _fifo_release(handle: tuple[int, bytes]) -> None:
+    fd, token = handle
+    try:
+        os.write(fd, token or b"+")
+    finally:
+        os.close(fd)
+
+
+class _FifoSlots:
+    """The build slots of the main process: a FIFO of ``n`` tokens in
+    ``tmp``; ``value`` names it for the workers (acquire)."""
+
+    def __init__(self, tmp: str, n: int):
+        self.value = os.path.join(tmp, "slots")
+        os.mkfifo(self.value)
+        #  kept open by the main process: the tokens stay in the FIFO
+        self.fd = os.open(self.value, os.O_RDWR | os.O_NONBLOCK)
+        os.write(self.fd, b"+" * n)
+
+    def give_back(self) -> None:
+        """The token of a worker ended holding it (killed)."""
+        os.write(self.fd, b"+")
+
+    def close(self) -> None:
+        try:
+            os.close(self.fd)
+        finally:
+            os.unlink(self.value)
+
+
+class _SelectorReader:
+    """The output of the workers: their pipes, not blocking, selected;
+    poll gives the chunks read (empty at the end)."""
+
+    def __init__(self):
+        self.sel = selectors.DefaultSelector()
+
+    def register(self, w) -> None:
+        os.set_blocking(w.proc.stdout.fileno(), False)
+        self.sel.register(w.proc.stdout, selectors.EVENT_READ, w)
+
+    def unregister(self, w) -> None:
+        self.sel.unregister(w.proc.stdout)
+
+    def poll(self, timeout: float) -> list:
+        out = []
+        for key, _ in self.sel.select(timeout=timeout):
+            w = key.data
+            try:
+                out.append((w, os.read(w.proc.stdout.fileno(), 65536)))
+            except BlockingIOError:
+                pass
+        return out
+
+
+def _kill(proc: subprocess.Popen) -> None:
+    proc.kill()
+
+
+if WINDOWS:  # pragma: no cover - Windows
+    from scbi import winpar
+
+    file_lock = winpar.file_lock
+    Slots: type = winpar.SemSlots
+    Reader: type = winpar.ThreadReader
+    slot_acquire = winpar.acquire
+    slot_release = winpar.release
+    kill = winpar.kill
+else:
+    file_lock = _flock
+    Slots = _FifoSlots
+    Reader = _SelectorReader
+    slot_acquire = _fifo_acquire
+    slot_release = _fifo_release
+    kill = _kill
+
+
 @contextlib.contextmanager
 def heavy_step(driver, step: str):
     """In a worker, a build or tests step holds a build slot (and the tests
     lock); nothing otherwise."""
-    fifo = driver.environ.get(SLOTS_ENV, "")
+    slots = driver.environ.get(SLOTS_ENV, "")
     if not is_worker(driver):
         yield
         return
-    if step not in HEAVY_STEPS or not fifo:
+    if step not in HEAVY_STEPS or not slots:
         status(step)
         yield
         return
@@ -168,18 +262,14 @@ def heavy_step(driver, step: str):
     with contextlib.ExitStack() as stack:
         if step == "tests":
             stack.enter_context(file_lock(os.path.join(driver.get("SCBI_BDIR"), ".tests.lock")))
-        fd = os.open(fifo, os.O_RDWR)
+        handle = slot_acquire(slots)
+        status("@slot+")
+        status(step)
         try:
-            token = os.read(fd, 1)
-            status("@slot+")
-            status(step)
-            try:
-                yield
-            finally:
-                os.write(fd, token or b"+")
-                status("@slot-")
+            yield
         finally:
-            os.close(fd)
+            slot_release(handle)
+            status("@slot-")
 
 
 def load_state(driver, path: str) -> None:
@@ -412,9 +502,10 @@ class Scheduler:
         self.live: Worker | None = None
         self.deferred: list[list[str]] = []
         self.failed = False
-        self.sel = selectors.DefaultSelector()
+        self.reader = Reader()
         self.tmp = tempfile.mkdtemp(prefix="scbi-parallel-", dir=self._tmpdir())
-        self.fifo = os.path.join(self.tmp, "slots")
+        #  the build slots (prepare)
+        self.slot_pool = None
         self.state = os.path.join(self.tmp, "plan.json")
         #  what the build did: the time with n modules running, with a free
         #  place but no module ready (dependencies), waiting for a slot
@@ -436,7 +527,9 @@ class Scheduler:
 
     def prepare(self) -> None:
         d = self.d
-        path = os.path.join(d.get("SCBI_LOGS"), d.get("TODAY"), f"{d.get('SCBI_TARGET')}-parallel.log")
+        #  displayed with / (as the report logs), also on Windows
+        path = "/".join(p for p in (d.get("SCBI_LOGS"), d.get("TODAY"), f"{d.get('SCBI_TARGET')}-parallel.log")
+                        if p)
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             self.timeline = open(path, "w", encoding="utf-8", newline="\n")  # noqa: SIM115
@@ -449,10 +542,7 @@ class Scheduler:
         plan = self.d.plan
         write_text(Path(self.state), json.dumps({"modver": plan.modver, "hist": plan.plan_hist,
                                                 "alias": plan.module_alias}))
-        os.mkfifo(self.fifo)
-        #  kept open by the main process: the tokens stay in the FIFO
-        self.fifo_fd = os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)
-        os.write(self.fifo_fd, b"+" * self.slots)
+        self.slot_pool = Slots(self.tmp, self.slots)
 
     def event(self, w: Worker | None, text: str) -> None:
         """A line of the timeline: the time since the start, the module."""
@@ -488,12 +578,12 @@ class Scheduler:
         self.deferred = []
         for w in self.running.values():
             with contextlib.suppress(OSError):
-                w.proc.kill()
-        with contextlib.suppress(OSError):
-            os.close(self.fifo_fd)
-        for p in (self.fifo, self.state):
+                kill(w.proc)
+        if self.slot_pool is not None:
             with contextlib.suppress(OSError):
-                os.unlink(p)
+                self.slot_pool.close()
+        with contextlib.suppress(OSError):
+            os.unlink(self.state)
         if self.timeline is not None:
             self.event(None, "end")
             self.timeline.close()
@@ -509,8 +599,13 @@ class Scheduler:
         #  the progress is the one of the main process
         env.pop("SCBI_TEST_PROGRESS", None)
         pkg = str(Path(scbi.__file__).resolve().parent.parent)
-        env["PYTHONPATH"] = pkg + (f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
-        env.update({"SCBI_NESTED": "yes", WORKER_ENV: "yes", STATE_ENV: self.state, SLOTS_ENV: self.fifo,
+        env["PYTHONPATH"] = pkg + (f"{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
+        if WINDOWS:
+            #  their output decoded as the one of the main process
+            env["PYTHONIOENCODING"] = "utf-8"
+        assert self.slot_pool is not None
+        env.update({"SCBI_NESTED": "yes", WORKER_ENV: "yes", STATE_ENV: self.state,
+                    SLOTS_ENV: self.slot_pool.value,
                     "SCBI_RUN_ID": self.d.get("SCBI_RUN_ID"), "PYTHONUNBUFFERED": "1",
                     NEEDED_BY_ENV: " ".join(job.needed_by),
                     KIND_ENV: f"{job.depends_kind} {job.is_aggregated}",
@@ -527,10 +622,9 @@ class Scheduler:
                                 stdin=subprocess.DEVNULL, cwd=getattr(self.d, "start_cwd", os.getcwd()),
                                 env=self.env(job))
         assert proc.stdout is not None
-        os.set_blocking(proc.stdout.fileno(), False)
         w = Worker(job, proc, start=time.monotonic())
         self.running[proc.stdout.fileno()] = w
-        self.sel.register(proc.stdout, selectors.EVENT_READ, w)
+        self.reader.register(w)
         job.state = "running"
         name = job.module if job.variant == "default" else f"{job.module}/{job.variant}"
         progress = getattr(self.d, "progress", None)
@@ -561,13 +655,9 @@ class Scheduler:
             busy |= job.resources
         return out
 
-    def read(self, w: Worker) -> bool:
-        """Reads the output of a worker; False at its end."""
-        assert w.proc.stdout is not None
-        try:
-            data = os.read(w.proc.stdout.fileno(), 65536)
-        except BlockingIOError:
-            return True
+    def read(self, w: Worker, data: bytes) -> bool:
+        """A chunk of the output of a worker (empty at its end); False at
+        its end."""
         if not data:
             if w.partial:
                 self._line(w, w.partial.decode(errors="surrogateescape"))
@@ -678,14 +768,14 @@ class Scheduler:
 
     def finish(self, w: Worker) -> None:
         assert w.proc.stdout is not None
-        self.sel.unregister(w.proc.stdout)
+        self.reader.unregister(w)
         del self.running[w.proc.stdout.fileno()]
         rc = w.proc.wait()
         w.proc.stdout.close()
         if w.slot:
             #  ended holding a slot (killed): the token is given back
             with contextlib.suppress(OSError):
-                os.write(self.fifo_fd, b"+")
+                self.slot_pool.give_back()
         w.job.state = "done" if rc == 0 else "failed"
         if rc != 0:
             self.failed = True
@@ -745,9 +835,8 @@ class Scheduler:
                 if not self.running:
                     break
                 self.tick()
-                for key, _ in self.sel.select(timeout=1.0):
-                    w = key.data
-                    if not self.read(w):
+                for w, data in self.reader.poll(1.0):
+                    if not self.read(w, data):
                         self.finish(w)
             self.tick()
         finally:
@@ -911,10 +1000,7 @@ def run(driver, builder) -> tuple[bool, bool]:
         reason = "needs --deps"
     elif driver.get("DRY_RUN") == "yes":
         reason = "not with --dry-run"
-    elif sys.platform == "win32":
-        #  no fifo nor flock (the build slots, the locks of the workers)
-        reason = "not supported on Windows for now"
-    elif not hasattr(os, "mkfifo") or fcntl is None:
+    elif not WINDOWS and (not hasattr(os, "mkfifo") or fcntl is None):
         reason = "not supported on this platform"
     else:
         prefix = driver.get("SCBI_PREFIX")

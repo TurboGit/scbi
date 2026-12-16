@@ -82,9 +82,6 @@ def t(request, tmp_path) -> Iterator[Driver]:
 #  (@on deb)
 HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074", "test078", "test079",
                            "test090", "test096", "test108", "test121", "test147", "test150", "test205"))
-#  The drivers of the parallel builds (no fcntl nor mkfifo on Windows: the
-#  build is sequential there)
-PARALLEL_BUILDS = frozenset(("test208", "test214", "test217", "test236"))
 #  Linux tools: the CPU time of the steps (resource, test207), strace of
 #  --check-deps:trace (test209), the ELF links relocated (test211), an
 #  ssh:// URL made of a local path (test215), the bwrap isolation of
@@ -93,7 +90,6 @@ LINUX_TOOLS = frozenset(("test207", "test209", "test211", "test215", "test229"))
 #  Skipped on Windows, with the reason
 WINDOWS_SKIPS = (
     (HOST_PACKAGES, "OS packages of a Debian host (@on deb)"),
-    (PARALLEL_BUILDS, "parallel builds: not supported on Windows for now"),
     (LINUX_TOOLS, "Linux tools (resource, strace, ELF, ssh URL of a local path, bwrap)"),
 )
 
