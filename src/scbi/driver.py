@@ -1144,7 +1144,8 @@ class Driver:
     def store_cached_plan(self, path: Path) -> None:
         import json
 
-        write_text(path, json.dumps({"modver": self.plan.modver, "hist": self.plan.plan_hist}))
+        write_text(path, json.dumps({"modver": self.plan.modver, "hist": self.plan.plan_hist,
+                                     "alias": self.plan.module_alias}))
 
     def load_cached_plan(self, path: Path) -> None:
         import json
@@ -1155,6 +1156,7 @@ class Driver:
             return
         self.plan.modver.update(data.get("modver", {}))
         self.plan.plan_hist.update(data.get("hist", {}))
+        self.plan.module_alias.update(data.get("alias", {}))
 
     # ---------------------------------------------------------------- main
 
