@@ -172,7 +172,7 @@
 		boxrule=0.6pt, left=2mm, right=2mm, top=1mm, bottom=1mm,
 		before skip=1ex, after skip=2ex,
 		fonttitle=\ttfamily\bfseries\large,
-		title={#2\ \mdseries\normalsize #3\hfill
+		title={#2\ \mdseries\small #3\hfill
 			\mbox{\textnormal{\footnotesize\itshape #4}}},
 		segmentation style={dashed, hookbar!60, line width=0.4pt}]%
 	\setlength{\parskip}{0.8ex}%
@@ -1353,46 +1353,69 @@ unquoted word gives one word per element (an element with blanks stays one
 word, an empty list no word); elsewhere the elements are joined with
 spaces, e.g. \code{cmake \$(config-options) ../src}.
 
-\begin{itemize}
-	\item Information on the build:
+The functions are listed in this order: the information on the build
+(\code{get-version} to \code{function-output}), the files and the system
+(\code{last-modified-directory} to \code{store-key}), the commands
+(\code{output}, \code{output-words}, \code{status}), the text
+(\code{uppercase} to \code{if}) and the final step of a module
+(\code{env-actions} to \code{target-dir}).
 
-\begin{description}
-	\item[get-version {[<plug-in>]}] The version of the module in the build plan, or with an argument the version of the given plug-in (for this module, as the condition \code{version(<plug-in>)}). \code{NONE} when the build plan gives no version.
-	\item[get-build-type <kind> <default>] The build type of the module
-	(\seeref{build-kind}): \code{\$SCBI\_<module>\_BUILD\_TYPE}, else
-	\code{\$SCBI\_<kind>\_BUILD\_TYPE}, else \code{<default>}.
-	\item[is-enabled <feature> {[<then>]} {[<else>]}] \code{<then>}
-	(default \code{yes}) when the feature is enabled for the module, else
-	\code{<else>} (default empty) (\seeref{enable-feature}).
-	\item[config-options] \emph{(commands)} The list of the values of the
-	\code{config-options} hooks of the module for its variant
-	(\seeref{config-options}).
-	\item[all-variants <variant>] \emph{(commands)} The list of the
-	variants of a variant string (\code{a.b} gives \code{a} and \code{b}),
-	empty for \code{default}.
-	\item[all-modules] \index{all-modules}\emph{(commands)} The list of
-	the modules of the build of the module, in build order: its
-	dependencies (all kinds), the meta-modules and the modules they
-	aggregate, and the module itself. The status of each one is given by
-	the conditions \code{depends-kind(\$M)}, \code{is-meta(\$M)},
-	\code{is-aggregate(\$M)} and \code{is-aggregated(\$M)}
-	(\seeref{yaml-conditions}). For example, to keep the modules installed
-	on their own: \code{if depends-kind(\$M) == default and not
-	is-aggregated(\$M):}.
-	\item[hook-output <module> <hook> {[<args>]}] \index{hook-output}
-	\emph{(commands)} The output of a hook of another module (its variant
-	is the one of the build plan), called with the arguments. Empty when the
-	module has no such hook; \code{<hook>} not being a hook (a function,
-	see \code{function-output}) is an error. For a value hook
-	(\code{modules}, \code{depends}...) the list of its values.
-	\item[function-output <module> <function> {[<args>]}]
-	\index{function-output} \emph{(commands)} The output of a function
-	(\code{functions:}) of another module, its parameters set to the
-	arguments: a function of its plug-in or one its plug-in inherits by
-	name (not one of a meta-module aggregating it or of the environment
-	file). Empty when the module has no such function. The functions it
-	calls are the ones of this module. For example, a meta-module asking
-	each of its modules for a directory:
+\begin{refcard}[\label{func:get-version}\index{function!get-version}]{get-version}{[<plug-in>]}{function}
+The version of the module in the build plan, or with an argument the
+version of the given plug-in (for this module, as the condition
+\code{version(<plug-in>)}). \code{NONE} when the build plan gives no
+version.
+\end{refcard}
+
+\begin{refcard}[\label{func:get-build-type}\index{function!get-build-type}]{get-build-type}{<kind> <default>}{function}
+The build type of the module (\seeref{build-kind}):
+\code{\$SCBI\_<module>\_BUILD\_TYPE}, else
+\code{\$SCBI\_<kind>\_BUILD\_TYPE}, else \code{<default>}.
+\end{refcard}
+
+\begin{refcard}[\label{func:is-enabled}\index{function!is-enabled}]{is-enabled}{<feature> [<then>] [<else>]}{function}
+\code{<then>} (default \code{yes}) when the feature is enabled for the
+module, else \code{<else>} (default empty) (\seeref{enable-feature}).
+\end{refcard}
+
+\begin{refcard}[\label{func:config-options}\index{function!config-options}]{config-options}{}{function (commands)}
+The list of the values of the \code{config-options} hooks of the module
+for its variant (\seeref{config-options}).
+\end{refcard}
+
+\begin{refcard}[\label{func:all-variants}\index{function!all-variants}]{all-variants}{<variant>}{function (commands)}
+The list of the variants of a variant string (\code{a.b} gives \code{a}
+and \code{b}), empty for \code{default}.
+\end{refcard}
+
+\begin{refcard}[\label{func:all-modules}\index{function!all-modules}]{all-modules}{}{function (commands)}
+\index{all-modules}The list of the modules of the build of the module, in
+build order: its dependencies (all kinds), the meta-modules and the
+modules they aggregate, and the module itself. The status of each one is
+given by the conditions \code{depends-kind(\$M)}, \code{is-meta(\$M)},
+\code{is-aggregate(\$M)} and \code{is-aggregated(\$M)}
+(\seeref{yaml-conditions}). For example, to keep the modules installed on
+their own: \code{if depends-kind(\$M) == default and not
+is-aggregated(\$M):}.
+\end{refcard}
+
+\begin{refcard}[\label{func:hook-output}\index{function!hook-output}]{hook-output}{<module> <hook> [<args>]}{function (commands)}
+\index{hook-output}The output of a hook of another module (its variant is
+the one of the build plan), called with the arguments. Empty when the
+module has no such hook; \code{<hook>} not being a hook (a function, see
+\code{function-output}) is an error. For a value hook (\code{modules},
+\code{depends}...) the list of its values.
+\end{refcard}
+
+\begin{refcard}[\label{func:function-output}\index{function!function-output}]{function-output}{<module> <function> [<args>]}{function (commands)}
+\index{function-output}The output of a function (\code{functions:}) of
+another module, its parameters set to the arguments: a function of its
+plug-in or one its plug-in inherits by name (not one of a meta-module
+aggregating it or of the environment file). Empty when the module has no
+such function. The functions it calls are the ones of this module.
+\end{refcard}
+
+For example, a meta-module asking each of its modules for a directory:
 
 \begin{lstlisting}[language={yaml}]
 wrapup: |-
@@ -1401,116 +1424,154 @@ wrapup: |-
       if not empty($DIR):
           log 1 $M: $DIR
 \end{lstlisting}
-\end{description}
 
-\item Files and the system:
+\begin{refcard}[\label{func:last-modified-directory}\index{function!last-modified-directory}]{last-modified-directory}{<glob>}{function}
+The most recently modified file or directory matching the pattern, empty
+when none matches.
+\end{refcard}
 
-\begin{description}
-	\item[last-modified-directory <glob>] The most recently modified file
-	or directory matching the pattern, empty when none matches.
-	\item[ls <glob>...] The files matching the patterns, one per line (as
-	\code{ls}).
-	\item[module-dir <module> {[install|src|build]}] \index{module-dir}The
-	install (default), source or build directory of a module of the build
-	(for its variant in the build), empty when the module is not in the
-	build: \code{\$(module-dir lib1 src)} is the same as
-	\code{\$\{SCBI\_MODULES\_DIR[lib1@src]\}} (\seeref{build-env}).
-	\item[basename <path>] The last component of the path.
-	\item[dirname <path>] The path without its last component (\code{.}
-	when there is none).
-	\item[get-os-inc-dir <file>] The directory of a header file of the
-	system (\file{/usr/include}...; with MSYS2 the MinGW prefix,
-	\code{\$MINGW\_PREFIX}, is searched first, e.g. \file{/ucrt64/include}).
-	\item[get-os-lib <file>, get-os-lib-dir <file>] A library of the system
-	(\code{libGL.so}, \code{serial/libhdf5.so}...) and its directory.
-	\item[get-os-bin <program>, get-os-bin-dir <program>] A program of the
-	system (\file{/usr/bin}...) and its directory. As for
-	\code{get-os-inc-dir}, \code{get-os-lib} and \code{get-os-bin} search
-	the MinGW prefix first with MSYS2.
-	\item[command-path <tool>] The full path of the tool found in
-	\code{PATH}, empty when not found (as \code{command -v}).
-	\item[store-key <key>] The value of a key of the private store
-	(\seeref{store}), empty when not found.
-\end{description}
+\begin{refcard}[\label{func:ls}\index{function!ls}]{ls}{<glob>...}{function}
+The files matching the patterns, one per line (as \code{ls}).
+\end{refcard}
 
-\item Commands:
+\begin{refcard}[\label{func:module-dir}\index{function!module-dir}]{module-dir}{<module> [install|src|build]}{function}
+\index{module-dir}The install (default), source or build directory of a
+module of the build (for its variant in the build), empty when the module
+is not in the build: \code{\$(module-dir lib1 src)} is the same as
+\code{\$\{SCBI\_MODULES\_DIR[lib1@src]\}} (\seeref{build-env}).
+\end{refcard}
 
-\begin{description}
-	\item[output <command line>] The standard output of the command (run
-	without shell), without its final newlines. In a command hook the
-	status of the command is the status of the step.
-	\item[output-words <command line>] \emph{(commands)} The words of the
-	standard output of the command, as a list.
-	\item[status] \emph{(commands)} The exit status of the previous step
-	(\code{\$?} in a shell). A failing step stops the body
-	(\seeref{yaml-command-language}), so it is not 0 only after a step
-	whose failure does not stop it.
-\end{description}
+\begin{refcard}[\label{func:basename}\index{function!basename}]{basename}{<path>}{function}
+The last component of the path.
+\end{refcard}
 
-\item Text:
+\begin{refcard}[\label{func:dirname}\index{function!dirname}]{dirname}{<path>}{function}
+The path without its last component (\code{.} when there is none).
+\end{refcard}
 
-\begin{description}
-	\item[uppercase <words>, lowercase <words>] The words in upper or lower
-	case.
-	\item[replace <value> <chars1> {[<chars2>]}] \index{replace}The value
-	with each character of \code{<chars1>} replaced by the character at the
-	same position in \code{<chars2>} (both of the same length), or removed
-	when \code{<chars2>} is empty or not given. For example \code{\$(replace
-	\$PYTHON\_VERSION . '')} gives \code{312} for \code{3.12}. A value with
-	blanks is quoted.
-	\item[first-line <value>] \emph{(commands)} The first line of the
-	value.
-	\item[timestamp {[<format>]}] \index{timestamp}The current local time,
-	\code{YYYY/MM/DD HH:MM:SS} by default (as in the messages of the
-	driver), or in the given format, the one of \code{strftime} and of
-	\code{date} (a leading \code{+} is ignored): \code{\$(timestamp
-	\%Y\%m\%d)} gives \code{20261130}. Several words are joined with a
-	space.
-	\item[calc <expression>] \index{calc}The value of an integer
-	expression (the words joined with a space): \code{+}, \code{-},
-	\code{*}, \code{/}, \code{\%}, unary \code{+} and \code{-},
-	parentheses, with the usual precedence; \code{/} and \code{\%}
-	truncate toward zero (as \code{expr}). Numbers with leading zeros are
-	decimal: \code{\$(calc 0007 + 1)} gives \code{8}. The arguments are
-	not glob patterns, so \code{*} needs no quotes. A word that is not an integer, a syntax error or a division
-	by zero is an error, which stops a command hook. It replaces \code{output expr}, which needs the
-	\code{expr} tool (not on Windows).
-	\item[format <format> {[<args>]}] \index{format}The arguments
-	formatted as \code{printf} does, one argument per conversion:
-	\code{\%d}, \code{\%i}, \code{\%u}, \code{\%o}, \code{\%x},
-	\code{\%X} (decimal integers, leading zeros allowed) and \code{\%s},
-	with the flags \code{-0+\#} and space, a width and a precision;
-	\code{\%\%} is \code{\%}. A missing or an extra argument is an
-	error (as for \code{calc}). For example, the number after the last one of a directory, on
-	four digits: \code{NUM = format \%04d \$(calc \$LAST + 1)}.
-	\item[if <condition> then <words> {[else <words>]}] \index{if (in values)}
-	The words after \code{then} when the condition (\seeref{yaml-conditions})
-	is true, else the words after \code{else} (nothing without \code{else}).
-	\code{then} and \code{else} are keywords only outside quotes and
-	parentheses. The words may contain other function calls:
-	\code{\$(if cross then \$(config-options) else -DNATIVE=ON)}.
-\end{description}
+\begin{refcard}[\label{func:get-os-inc-dir}\index{function!get-os-inc-dir}]{get-os-inc-dir}{<file>}{function}
+The directory of a header file of the system (\file{/usr/include}...; with
+MSYS2 the MinGW prefix, \code{\$MINGW\_PREFIX}, is searched first, e.g.
+\file{/ucrt64/include}).
+\end{refcard}
 
-\item The final step of a module (\seeref{module-final-step}):
+\begin{refcard}[\label{func:get-os-lib}\index{function!get-os-lib}]{get-os-lib, get-os-lib-dir}{<file>}{function}
+\index{function!get-os-lib-dir}A library of the system (\code{libGL.so},
+\code{serial/libhdf5.so}...) and its directory. As for
+\code{get-os-inc-dir}, the MinGW prefix is searched first with MSYS2.
+\end{refcard}
 
-\begin{description}
-	\item[env-actions {[<hook> [<modref>]]}] \index{env-actions}
-	\emph{(final step)} The environment actions of the \code{env} hook (or
-	of \code{<hook>}) of the module (or of \code{<modref>}), and of the
-	modules it aggregates for a meta-module: a list of triples, action
-	(\code{ADD}, \code{SET}...), variable and value (possibly empty), to use
-	with a \code{for} with three names: \code{for A V X in
-	\$(env-actions):}.
-	\item[module-ref <modref>] \index{module-ref}\emph{(final step)} The
-	module, variant, kind and reference of a module in the build plan (a
-	list of four words).
-	\item[module-name <modref>] \index{module-name}\emph{(final step)} The
-	name of the module (for a meta-module, its full name).
-	\item[target-dir <module> <variant> {[<sub>]}] \index{target-dir}
-	\emph{(final step)} The install directory of the module variant, with
-	the sub-directory.
-\end{description}
-\end{itemize}
+\begin{refcard}[\label{func:get-os-bin}\index{function!get-os-bin}]{get-os-bin, get-os-bin-dir}{<program>}{function}
+\index{function!get-os-bin-dir}A program of the system (\file{/usr/bin}...)
+and its directory. As for \code{get-os-inc-dir}, the MinGW prefix is
+searched first with MSYS2.
+\end{refcard}
+
+\begin{refcard}[\label{func:command-path}\index{function!command-path}]{command-path}{<tool>}{function}
+The full path of the tool found in \code{PATH}, empty when not found (as
+\code{command -v}).
+\end{refcard}
+
+\begin{refcard}[\label{func:store-key}\index{function!store-key}]{store-key}{<key>}{function}
+The value of a key of the private store (\seeref{store}), empty when not
+found.
+\end{refcard}
+
+\begin{refcard}[\label{func:output}\index{function!output}]{output}{<command line>}{function}
+The standard output of the command (run without shell), without its final
+newlines. In a command hook the status of the command is the status of
+the step.
+\end{refcard}
+
+\begin{refcard}[\label{func:output-words}\index{function!output-words}]{output-words}{<command line>}{function (commands)}
+The words of the standard output of the command, as a list.
+\end{refcard}
+
+\begin{refcard}[\label{func:status}\index{function!status}]{status}{}{function (commands)}
+The exit status of the previous step (\code{\$?} in a shell). A failing
+step stops the body (\seeref{yaml-command-language}), so it is not 0 only
+after a step whose failure does not stop it.
+\end{refcard}
+
+\begin{refcard}[\label{func:uppercase}\index{function!uppercase}]{uppercase, lowercase}{<words>}{function}
+\index{function!lowercase}The words in upper or lower case.
+\end{refcard}
+
+\begin{refcard}[\label{func:replace}\index{function!replace}]{replace}{<value> <chars1> [<chars2>]}{function}
+\index{replace}The value with each character of \code{<chars1>} replaced
+by the character at the same position in \code{<chars2>} (both of the same
+length), or removed when \code{<chars2>} is empty or not given. For
+example \code{\$(replace \$PYTHON\_VERSION . '')} gives \code{312} for
+\code{3.12}. A value with blanks is quoted.
+\end{refcard}
+
+\begin{refcard}[\label{func:first-line}\index{function!first-line}]{first-line}{<value>}{function (commands)}
+The first line of the value.
+\end{refcard}
+
+\begin{refcard}[\label{func:timestamp}\index{function!timestamp}]{timestamp}{[<format>]}{function}
+\index{timestamp}The current local time, \code{YYYY/MM/DD HH:MM:SS} by
+default (as in the messages of the driver), or in the given format, the
+one of \code{strftime} and of \code{date} (a leading \code{+} is ignored):
+\code{\$(timestamp \%Y\%m\%d)} gives \code{20261130}. Several words are
+joined with a space.
+\end{refcard}
+
+\begin{refcard}[\label{func:calc}\index{function!calc}]{calc}{<expression>}{function}
+\index{calc}The value of an integer expression (the words joined with a
+space): \code{+}, \code{-}, \code{*}, \code{/}, \code{\%}, unary \code{+}
+and \code{-}, parentheses, with the usual precedence; \code{/} and
+\code{\%} truncate toward zero (as \code{expr}). Numbers with leading
+zeros are decimal: \code{\$(calc 0007 + 1)} gives \code{8}.
+\end{refcard}
+
+The arguments are not glob patterns, so \code{*} needs no quotes. A word
+that is not an integer, a syntax error or a division by zero is an error,
+which stops a command hook. It replaces \code{output expr}, which needs
+the \code{expr} tool (not on Windows).
+
+\begin{refcard}[\label{func:format}\index{function!format}]{format}{<format> [<args>]}{function}
+\index{format}The arguments formatted as \code{printf} does, one argument
+per conversion: \code{\%d}, \code{\%i}, \code{\%u}, \code{\%o},
+\code{\%x}, \code{\%X} (decimal integers, leading zeros allowed) and
+\code{\%s}, with the flags \code{-0+\#} and space, a width and a
+precision; \code{\%\%} is \code{\%}. A missing or an extra argument is an
+error (as for \code{calc}).
+\end{refcard}
+
+For example, the number after the last one of a directory, on four
+digits: \code{NUM = format \%04d \$(calc \$LAST + 1)}.
+
+\begin{refcard}[\label{func:if}]{if}{<condition> then <words> [else <words>]}{function}
+\index{if (in values)}The words after \code{then} when the condition
+(\seeref{yaml-conditions}) is true, else the words after \code{else}
+(nothing without \code{else}). \code{then} and \code{else} are keywords
+only outside quotes and parentheses. The words may contain other function
+calls: \code{\$(if cross then \$(config-options) else -DNATIVE=ON)}.
+\end{refcard}
+
+\begin{refcard}[\label{func:env-actions}\index{function!env-actions}]{env-actions}{[<hook> [<modref>]]}{function (final step)}
+\index{env-actions}The environment actions of the \code{env} hook (or of
+\code{<hook>}) of the module (or of \code{<modref>}), and of the modules
+it aggregates for a meta-module: a list of triples, action (\code{ADD},
+\code{SET}...), variable and value (possibly empty), to use with a
+\code{for} with three names: \code{for A V X in \$(env-actions):}.
+\end{refcard}
+
+\begin{refcard}[\label{func:module-ref}\index{function!module-ref}]{module-ref}{<modref>}{function (final step)}
+\index{module-ref}The module, variant, kind and reference of a module in
+the build plan (a list of four words).
+\end{refcard}
+
+\begin{refcard}[\label{func:module-name}\index{function!module-name}]{module-name}{<modref>}{function (final step)}
+\index{module-name}The name of the module (for a meta-module, its full
+name).
+\end{refcard}
+
+\begin{refcard}[\label{func:target-dir}\index{function!target-dir}]{target-dir}{<module> <variant> [<sub>]}{function (final step)}
+\index{target-dir}The install directory of the module variant, with the
+sub-directory.
+\end{refcard}
 
 \subsubsection{Conditions}
 \label{yaml-conditions}
@@ -1565,44 +1626,7 @@ A condition compares two operands with \code{==}, \code{!=},
 \code{>}, \code{>=} (versions, as \code{check-module-version},
 \seeref{check-version}); an operand alone is true when it is true or not
 empty. Conditions are combined with \code{not}, \code{and}, \code{or} and
-parentheses. The operands are:
-
-\begin{description}
-	\item[ref] The version of the module.
-	\item[target, host] The target and host triplets.
-	\item[cross] True when the target is not the host.
-	\item[variant] The variant of the module.
-	\item[kind] The kind of the module version (\code{DEV}, \code{BRANCH},
-	\code{VERSION}...).
-	\item[version(<plug-in>)] The version of a module in the build plan (as \code{\$(get-version <plug-in>)}).
-	\item[build-type(<kind>{[,<default>]})] As the function
-	\code{get-build-type}.
-	\item[enabled(<feature>)] True when the feature is enabled.
-	\item[on <discriminants>] True when all the discriminants (separated
-	with commas) are set, as in build plans (\seeref{discriminants}).
-	\item[exists(<path>)] True when the path exists.
-	\item[empty(<value>)] True when the value is empty
-	(\code{empty(\$VAR)}).
-	\item[dir(<module>)] The install directory of a module (environment
-	hooks only).
-	\item[\$VAR, "text"] A variable, a quoted string; unquoted words are
-	strings too.
-	\item[is-dir(<path>), is-file(<path>), is-link(<path>)]
-	\emph{(commands)} True when the path is a directory, a regular file, a
-	symbolic link.
-	\item[ok("<command line>")] \emph{(commands)} True when the command
-	succeeds. Any command or built-in, with arguments and redirections; its
-	standard output is discarded, its error output is shown unless
-	redirected (\code{2> /dev/null}).
-	\item[status] \emph{(commands)} The exit status of the previous step,
-	e.g. \code{status == 0}. As a failing step stops the body, a command
-	whose status is tested is better given to \code{ok(...)}.
-	\item[depends-kind(\$M), is-meta(\$M), is-aggregate(\$M), is-aggregated(\$M)]
-	\emph{(commands)} The status of a module of \code{all-modules}: the
-	kind of dependency (\code{default}, \code{build} or \code{tests}), a
-	meta-module, a meta-module aggregating its modules, a module installed
-	in an aggregate.
-\end{description}
+parentheses. The operands are listed below.
 
 The operands marked \emph{(commands)} are only available in the
 conditions of the command hooks: in the guard of an item of a value or
@@ -1611,6 +1635,99 @@ by \code{scbi lint}).
 
 Conditions never select between variants: this is done with the
 qualifiers (\seeref{yaml-plugin}).
+
+\begin{refcard}[\label{cond:ref}\index{condition!ref}]{ref}{}{operand}
+The version of the module.
+\end{refcard}
+
+\begin{refcard}[\label{cond:target}\index{condition!target}]{target, host}{}{operand}
+\index{condition!host}The target and host triplets.
+\end{refcard}
+
+\begin{refcard}[\label{cond:cross}\index{condition!cross}]{cross}{}{operand}
+True when the target is not the host.
+\end{refcard}
+
+\begin{refcard}[\label{cond:variant}\index{condition!variant}]{variant}{}{operand}
+The variant of the module.
+\end{refcard}
+
+\begin{refcard}[\label{cond:kind}\index{condition!kind}]{kind}{}{operand}
+The kind of the module version (\code{DEV},
+\code{BRANCH}, \code{VERSION}...).
+\end{refcard}
+
+\begin{refcard}[\label{cond:version}\index{condition!version}]{version}{(<plug-in>)}{operand}
+The version of a module in the
+build plan (as \code{\$(get-version <plug-in>)}).
+\end{refcard}
+
+\begin{refcard}[\label{cond:build-type}\index{condition!build-type}]{build-type}{(<kind>[,<default>])}{operand}
+As the function \code{get-build-type}.
+\end{refcard}
+
+\begin{refcard}[\label{cond:enabled}\index{condition!enabled}]{enabled}{(<feature>)}{operand}
+True when the feature is enabled.
+\end{refcard}
+
+\begin{refcard}[\label{cond:on}\index{condition!on}]{on}{<discriminants>}{operand}
+True when all the discriminants
+(separated with commas) are set, as in build plans
+(\seeref{discriminants}).
+\end{refcard}
+
+\begin{refcard}[\label{cond:exists}\index{condition!exists}]{exists}{(<path>)}{operand}
+True when the path exists.
+\end{refcard}
+
+\begin{refcard}[\label{cond:empty}\index{condition!empty}]{empty}{(<value>)}{operand}
+True when the value is empty (\code{empty(\$VAR)}).
+\end{refcard}
+
+\begin{refcard}[\label{cond:dir}\index{condition!dir}]{dir}{(<module>)}{operand}
+The install directory of a module (environment hooks only).
+\end{refcard}
+
+\begin{refcard}[\label{cond:var}]{\$VAR, "text"}{}{operand}
+A variable, a quoted string; unquoted words are strings too.
+\end{refcard}
+
+\begin{refcard}[\label{cond:is-dir}\index{condition!is-dir}]{is-dir, is-file, is-link}{(<path>)}{operand (commands)}
+\index{condition!is-file}\index{condition!is-link}True when the path is a
+directory, a regular file, a symbolic link.
+\end{refcard}
+
+\begin{refcard}[\label{cond:ok}\index{condition!ok}]{ok}{("<command line>")}{operand (commands)}
+True when the command
+succeeds. Any command or built-in, with arguments and redirections; its
+standard output is discarded, its error output is shown unless redirected
+(\code{2> /dev/null}).
+\end{refcard}
+
+\begin{refcard}[\label{cond:status}\index{condition!status}]{status}{}{operand (commands)}
+The exit status of the previous step, e.g.
+\code{status == 0}. As a failing step stops the body, a command whose
+status is tested is better given to \code{ok(...)}.
+\end{refcard}
+
+\begin{refcard}[\label{cond:depends-kind}\index{condition!depends-kind}]{depends-kind}{(\$M)}{operand (commands)}
+The kind of dependency
+(\code{default}, \code{build} or \code{tests}) of a module of
+\code{all-modules}.
+\end{refcard}
+
+\begin{refcard}[\label{cond:is-meta}\index{condition!is-meta}]{is-meta}{(\$M)}{operand (commands)}
+True when a module of \code{all-modules} is a meta-module.
+\end{refcard}
+
+\begin{refcard}[\label{cond:is-aggregate}\index{condition!is-aggregate}]{is-aggregate}{(\$M)}{operand (commands)}
+True when a module of \code{all-modules} is a meta-module aggregating its
+modules.
+\end{refcard}
+
+\begin{refcard}[\label{cond:is-aggregated}\index{condition!is-aggregated}]{is-aggregated}{(\$M)}{operand (commands)}
+True when a module of \code{all-modules} is installed in an aggregate.
+\end{refcard}
 
 \subsubsection{Command language}
 \label{yaml-command-language}
