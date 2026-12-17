@@ -87,9 +87,12 @@ HOST_PACKAGES = frozenset(("test041", "test057", "test070", "test071", "test074"
 #  ssh:// URL made of a local path (test215), the bwrap isolation of
 #  --check-deps (test229)
 LINUX_TOOLS = frozenset(("test207", "test209", "test211", "test215", "test229"))
+#  The drivers sending a signal (SIGINT: Ctrl-C) to the driver
+SIGNALS = frozenset(("test254",))
 #  Skipped on Windows, with the reason
 WINDOWS_SKIPS = (
     (HOST_PACKAGES, "OS packages of a Debian host (@on deb)"),
+    (SIGNALS, "POSIX signals (SIGINT sent by timeout and kill)"),
     (LINUX_TOOLS, "Linux tools (resource, strace, ELF, ssh URL of a local path, bwrap)"),
 )
 

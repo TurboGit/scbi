@@ -28,8 +28,8 @@ the main run and the module as its only module, in the worker mode
   ends, the next one is the oldest module holding a build slot, otherwise
   the oldest module running not waiting for one. When the live module
   waits for a build slot, the module holding it goes live in its place:
-  the rest of its output comes later, after its first line repeated
-  (continued). The blocks of the modules ending meanwhile are printed
+  its output ends with "... to be continued", the rest comes later, after
+  its first line repeated (continued). The blocks of the modules ending meanwhile are printed
   after the live one, so nothing is interleaved.
 
 Two modules sharing their directory in the sandbox (two variants) or
@@ -721,6 +721,8 @@ class Scheduler:
         if not holders:
             return
         self.event(w, "output paused")
+        #  why its output stops (its rest after "(continued)")
+        self.live_line(w, f"{_stamp()} : ... to be continued (waiting for a build slot)")
         w.paused = True
         self.end_live(w)
         self.go_live(holders[0])
@@ -855,12 +857,16 @@ class Scheduler:
 _STAMP = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d : ")
 
 
+def _stamp() -> str:
+    """The time-stamp of a line of the output (as scbi.log)."""
+    return time.strftime("%Y/%m/%d %H:%M:%S")
+
+
 def continued(header: str) -> str:
     """The first line of a module printed in part (Building ...) to
     introduce the rest of its output: with the current time-stamp, marked
     continued."""
-    stamp = time.strftime("%Y/%m/%d %H:%M:%S")
-    line = _STAMP.sub(f"{stamp} : ", header, count=1)
+    line = _STAMP.sub(f"{_stamp()} : ", header, count=1)
     return f"{line} (continued)"
 
 

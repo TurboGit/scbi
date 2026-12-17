@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import signal
 import sys
+import time
 
 from scbi.driver import Driver
 from scbi.errors import Exit, NotImplementedYet
@@ -29,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
         return driver.main(argv)
     except Exit as e:
         return e.status
+    except KeyboardInterrupt:
+        interrupted(driver)
+        return 130
     except (LegacyPluginError, PluginFormatError, PluginError) as e:
         sys.stdout.flush()
         print(f"error: {e}", file=sys.stderr)
@@ -40,3 +45,27 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         sys.stdout.flush()
         driver.clean_up()
+
+
+def interrupted(driver: Driver) -> None:
+    """Ctrl-C: one message, no traceback (none in a worker of a parallel
+    build: the main process says it); a second Ctrl-C meanwhile ignored."""
+    from scbi import parallel
+
+    try:
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    except ValueError:
+        #  not the main thread (the driver run by a program)
+        previous = None
+    try:
+        if parallel.is_worker(driver):
+            return
+        log = getattr(driver, "log", None)
+        if log is not None:
+            log.interrupted()
+        else:
+            sys.stdout.write(f"\n{time.strftime('%Y/%m/%d %H:%M:%S')} : build has been interrupted\n")
+            sys.stdout.flush()
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGINT, previous)

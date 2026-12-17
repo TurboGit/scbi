@@ -103,7 +103,13 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 - **Parallel builds**: the setup of a meta-module is done before its
   modules, its wrapup after them, as in a sequential build; the live
   output is the one of the module holding the build slot (a paused module
-  is continued later, marked `(continued)`).
+  ends with `... to be continued (waiting for a build slot)` and is
+  continued later, marked `(continued)`).
+- **Ctrl-C**: an interrupted build displays `build has been interrupted`
+  in red (also with `--quiet`, and in the report log of `build`) and
+  exits with the status 130, without a Python traceback; the modules of
+  a parallel build in progress are stopped, the message is displayed
+  once.
 - **Aggregated modules**: a dependency of a module of an aggregated
   module is no longer marked `IS_AGGREGATED=direct`.
 - **Build plans**:

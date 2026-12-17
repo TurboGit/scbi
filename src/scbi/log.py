@@ -162,6 +162,15 @@ class Logger:
             msg = msg.replace(code, self.colors.get(name, "") if colors else "")
         return msg
 
+    def interrupted(self) -> None:
+        """The build interrupted (Ctrl-C): an empty line then the message in
+        red, on the console even when quiet, and in the report log of
+        build."""
+        ts = self._ts()
+        self.stdout.write(f"\n{ts} : {self.message('%rbuild has been interrupted%c')}\n")
+        self.stdout.flush()
+        self._append("build", f"{ts} : build has been interrupted\n")
+
     def ilog(self, module: str, *words: str, tee: str | None = None) -> None:
         """``tee``: ``ilog ... | tee -a FILE``, the line is also appended
         to FILE (not when FILE is the report log: written once)."""

@@ -47,10 +47,11 @@ XEOF''')
 
     t.runs('./scbi --parallel=3 -d qt')
     t.sh('cp $TEST_OUTPUT build.out')
-    t.runs('grep -E "Building|config .*completed|build .*(starting|completed)" build.out')
+    t.runs('grep -E "Building|config .*completed|build .*(starting|completed)|to be continued" build.out')
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Building qa [default] (n/a)
 xxxx/xx/xx xx:xx:xx : config completed
+xxxx/xx/xx xx:xx:xx : ... to be continued (waiting for a build slot)
 xxxx/xx/xx xx:xx:xx : Building qb [default] (n/a)
 xxxx/xx/xx xx:xx:xx : config completed
 xxxx/xx/xx xx:xx:xx : build starting
