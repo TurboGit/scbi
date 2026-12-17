@@ -476,7 +476,7 @@ class Worker:
     proc: subprocess.Popen
     output: list[str] = field(default_factory=list)
     partial: bytes = b""
-    step: str = "starting"
+    step: str = "▶"
     slot: bool = False
     start: float = 0.0
     #  waiting for a build slot since
@@ -911,7 +911,7 @@ def summary_lines(total: float, modules: int, width: int, running_time: dict[int
 
 
 #  the steps in the status bar: one letter
-STEP_CODES = {"setup": "S", "config": "C", "build": "B", "install": "I", "tests": "T", "wrapup": "W"}
+STEP_CODES = {"setup": "⚙", "config": "☷", "build": "⚒", "install": "⇩", "tests": "✓", "wrapup": "■"}
 
 
 def common_prefix(items: Iterable[str]) -> str:
