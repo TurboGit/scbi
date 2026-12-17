@@ -816,15 +816,16 @@ class Scheduler:
         done = sum(1 for j in modules if j.state in ("done", "failed"))
         items = [(w.job.module, w.step) for w in self.running.values()]
         prefix = f"[{done}/{len(modules)}] "
+        codes, ellipsis = step_codes(getattr(st, "stream", None))
         if not isinstance(st, StatusBar):
             #  the line mode: no room limit, no spinner
-            st.set(fit_status(prefix, items, 0))
+            st.set(fit_status(prefix, items, 0, codes=codes, ellipsis=ellipsis))
             return
         #  the room of the text on the status bar (the elapsed time on the
         #  right), the spinner animated by the bar
         room = st.room()
         spinner = st.spinner()
-        st.set(lambda frame: fit_status(prefix, items, room, frame, spinner))
+        st.set(lambda frame: fit_status(prefix, items, room, frame, spinner, codes, ellipsis))
 
     # ------------------------------------------------------------- run
 
@@ -910,8 +911,30 @@ def summary_lines(total: float, modules: int, width: int, running_time: dict[int
     return lines
 
 
-#  the steps in the status bar: one letter
-STEP_CODES = {"setup": "S", "config": "C", "build": "B", "install": "I", "tests": "T", "wrapup": "W"}
+#  the steps in the status bar: a symbol (one column), the letters when
+#  the terminal cannot write the symbols
+STEP_CODES = {"starting": "▶", "setup": "⤓", "config": "☰", "build": "⧗", "install": "⇩", "tests": "※",
+              "wrapup": "■"}
+STEP_LETTERS = {"starting": "s", "setup": "S", "config": "C", "build": "B", "install": "I", "tests": "T",
+                "wrapup": "W"}
+
+
+def _encodable(stream, text: str) -> bool:
+    try:
+        text.encode(getattr(stream, "encoding", None) or "ascii")
+    except (UnicodeEncodeError, LookupError):
+        return False
+    return True
+
+
+def step_codes(stream) -> tuple[dict[str, str], str]:
+    """The codes of the steps for ``stream`` and the mark of a module
+    waiting for a build slot or of a name shortened: the symbols and …,
+    the letters when its encoding cannot write the symbols (a cp1252
+    Windows console), . when it cannot write … (ASCII); as the spinner of
+    the status bar."""
+    codes = STEP_CODES if _encodable(stream, "".join(STEP_CODES.values())) else STEP_LETTERS
+    return codes, "…" if _encodable(stream, "…") else "."
 
 
 def common_prefix(items: Iterable[str]) -> str:
@@ -939,10 +962,12 @@ def common_prefix(items: Iterable[str]) -> str:
 
 
 def fit_status(prefix: str, items: list[tuple[str, str]], room: int,
-               frame: int | None = None, spinner: str = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏") -> str:
+               frame: int | None = None, spinner: str = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏",
+               codes: dict[str, str] | None = None, ellipsis: str = "…") -> str:
     """The modules running and their step on one line of ``room``
     characters (0: no limit): all of them are shown, the names shortened
-    when needed. A step is its letter (STEP_CODES) then a mark: … waiting
+    when needed. A step is its code (``codes``: STEP_CODES by default, or
+    STEP_LETTERS) then a mark: ``ellipsis`` waiting
     for a build slot, otherwise the frame ``frame`` of ``spinner`` (a
     space without frame). The width does not depend on the frame."""
     sep = "  "
@@ -951,12 +976,12 @@ def fit_status(prefix: str, items: list[tuple[str, str]], room: int,
         waiting = s.endswith("(waiting)")
         s = s[:-len("(waiting)")].strip() if waiting else s
         if waiting:
-            mark = "…"
+            mark = ellipsis
         elif frame is None or not spinner:
             mark = " "
         else:
             mark = spinner[frame % len(spinner)]
-        return STEP_CODES.get(s, s) + mark
+        return (STEP_CODES if codes is None else codes).get(s, s) + mark
 
     def line(parts: list[str]) -> str:
         return (prefix + sep.join(parts)).rstrip()
@@ -976,7 +1001,7 @@ def fit_status(prefix: str, items: list[tuple[str, str]], room: int,
     parts = []
     for m, s in zip(names, steps):
         keep = max(each - len(s) - 1, 3)
-        name = m if len(m) <= keep else m[:keep - 1] + "…"
+        name = m if len(m) <= keep else m[:keep - 1] + ellipsis
         parts.append(f"{name}:{s}")
     return line(parts)
 

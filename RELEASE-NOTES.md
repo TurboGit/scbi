@@ -104,7 +104,9 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   modules, its wrapup after them, as in a sequential build; the live
   output is the one of the module holding the build slot (a paused module
   ends with `... to be continued (waiting for a build slot)` and is
-  continued later, marked `(continued)`).
+  continued later, marked `(continued)`); in the status bar a step is a
+  symbol (▶ starting, ⤓ setup, ☰ config, ⧗ build, ⇩ install, ※ tests,
+  ■ wrapup), its letter when the terminal cannot show it.
 - **Ctrl-C**: an interrupted build displays `build has been interrupted`
   in red (also with `--quiet`, and in the report log of `build`) and
   exits with the status 130, without a Python traceback; the modules of
