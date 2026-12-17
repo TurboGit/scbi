@@ -41,8 +41,11 @@ packages needed by the modules (the os@ dependencies of their depends and
 tests-depends, for the target distribution) which are not installed,
 with their dependencies. The list of the installed packages and their
 versions, the lock list, is then written in $SCBI_SYSROOT/packages.lock:
-give it to --lock to install the same packages again. The CMake toolchain
-file of the cross build is written in $SCBI_SYSROOT/toolchain.cmake."""
+give it to --lock to install the same packages again. The install
+scriptlets of the packages not run yet are interpreted, their programs
+run by the emulator of the target ($SCBI_SYSROOT_EMULATOR, default wine
+for Windows). The CMake toolchain file of the cross build is written in
+$SCBI_SYSROOT/toolchain.cmake."""
 
 
 def needed_packages(driver, modules: list[str]) -> dict[str, list[str]]:
@@ -156,6 +159,7 @@ def main(driver, args: list[str]) -> int:
             missing = [p for p in sorted(needed) if p not in have]
             if missing or not lock:
                 status = sysroot.install(missing, refresh=not lock)
+        sysroot.run_scriptlets()
         sysroot.fixup()
         sysroot.write_header_aliases()
         toolchain = sysroot.write_toolchain()

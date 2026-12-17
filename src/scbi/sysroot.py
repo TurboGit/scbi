@@ -10,9 +10,12 @@ a cache directory (``$SCBI_SYSROOT_CACHE``, default
 ``$SCBI_ARCHIVES/sysroot-<distribution>``).
 
 - pacman refuses to run as a user: it runs under fakeroot (the files are
-  owned by the user); the install scripts and hooks of the packages are
-  programs of the target, they are not run (``--noscriptlet``, the hooks
-  not extracted);
+  owned by the user); the hooks of the packages are programs of the target
+  run in a chroot, they are not extracted; the install scriptlets are not
+  run by pacman (``--noscriptlet``): scbi.scriptlet interprets them, the
+  programs of the target they call run by the emulator of the target
+  (``SCBI_SYSROOT_EMULATOR``, default ``wine`` for Windows), the packages
+  whose scriptlet was run listed in ``var/lib/pacman/scbi-scriptlets``;
 - the keyring: pacman-key needs the makepkg libraries, not always
   installed with pacman (Debian): what ``pacman-key --init`` and
   ``--populate`` do is done with gpg. The keyring package (``keyring``:
@@ -41,11 +44,16 @@ import urllib.request
 from pathlib import Path
 
 from scbi import archives, setup
+from scbi.bashcompat import words
 
 TIMEOUT = 60
 
 #  written in the keyring directory once the keyring is set up
 KEYRING_DONE = "scbi-keyring"
+
+#  the packages whose install scriptlet was run: a package and its version
+#  per line (in the pacman database directory)
+SCRIPTLETS_DONE = "scbi-scriptlets"
 
 
 class SysrootError(Exception):
@@ -309,6 +317,73 @@ Server = {repo}/
         path = self.root / "toolchain.cmake"
         path.write_text("\n".join(lines) + "\n")
         return path
+
+    # ------------------------------------------------------------ scriptlets
+
+    def windows(self) -> bool:
+        return bool(re.search(r"mingw|windows|cygwin", self.d.get("SCBI_TARGET")))
+
+    def emulator(self) -> list[str] | None:
+        """The command running the programs of the target:
+        SCBI_SYSROOT_EMULATOR (none: no emulator), else wine for Windows;
+        None when there is none."""
+        value = self.d.get("SCBI_SYSROOT_EMULATOR")
+        if value:
+            return None if value == "none" else words(value)
+        if self.windows() and shutil.which("wine"):
+            return ["wine"]
+        return None
+
+    def run_scriptlets(self) -> None:
+        """The install scriptlets of the packages not run yet (installed or
+        upgraded since the last run, or before scbi sysroot ran them):
+        post_install, post_upgrade for a newer version, interpreted
+        (scbi.scriptlet) in the root of the sysroot. A scriptlet which
+        cannot be interpreted or whose commands fail is reported, and
+        tried again by the next run."""
+        from scbi.scriptlet import Scriptlet, ScriptletError
+
+        dbdir = self.root / "var" / "lib" / "pacman"
+        local = dbdir / "local"
+        if self.family != "pacman" or not local.is_dir():
+            return
+        record = dbdir / SCRIPTLETS_DONE
+        done = dict(line.split()[:2] for line in _lines(record) if len(line.split()) >= 2)
+        todo = []
+        for entry in sorted(local.iterdir()):
+            fields = _raw_desc(entry / "desc") if (entry / "desc").is_file() else {}
+            name, version = fields.get("%NAME%"), fields.get("%VERSION%", "")
+            if name and (entry / "install").is_file() and done.get(name) != version:
+                todo.append((name, version, entry / "install"))
+        if not todo:
+            return
+        emulator = self.emulator()
+        if emulator is None:
+            self.out(f"warning: the install scriptlets of {len(todo)} packages not run: no emulator for "
+                     f"{self.d.get('SCBI_TARGET')} (SCBI_SYSROOT_EMULATOR)")
+            return
+        env = dict(os.environ)
+        if os.path.basename(emulator[0]) == "wine":
+            env.setdefault("WINEDEBUG", "-all")
+        bindirs = [f"{self.dist.prefix}/bin" if self.dist.prefix else "bin", "usr/bin"]
+        for name, version, path in todo:
+            old = done.get(name)
+            func, args = ("post_upgrade", [version, old]) if old else ("post_install", [version])
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+                scriptlet = Scriptlet(text, self.root, emulator, bindirs, env=env, windows=self.windows())
+                if scriptlet.has(func):
+                    self.out(f"{func} {name} {version}")
+                    scriptlet.call(func, args)
+                failures = scriptlet.failures
+            except ScriptletError as e:
+                self.out(f"warning: {name}: install scriptlet not run: {e}")
+                continue
+            if failures:
+                self.out(f"warning: {name}: install scriptlet failed: {failures[0]}")
+                continue
+            done[name] = version
+            record.write_text("".join(f"{n} {v}\n" for n, v in sorted(done.items())))
 
     # ------------------------------------------------------------ pacman
 

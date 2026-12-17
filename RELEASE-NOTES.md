@@ -170,7 +170,10 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   experimental): installs in the sysroot of a cross build the packages of
   the target distribution needed by the modules (pacman distributions:
   MSYS2), with a lock list to install the same versions again; writes the
-  CMake toolchain file of the cross build.
+  CMake toolchain file of the cross build. The install scripts of the
+  packages (`dot -c` of graphviz, the certificates of `ca-certificates`...)
+  are interpreted, without shell, their programs of the target run by an
+  emulator (`SCBI_SYSROOT_EMULATOR`, default `wine` for Windows).
 - **`scbi package <package> [os@-<name>]`** (new): drafts the entry of
   the OS packages table for a package of the running distribution, looked
   up in Repology for every distribution of the table (alternatives and
