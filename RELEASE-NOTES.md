@@ -110,7 +110,8 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   ends with `... to be continued (waiting for a build slot)` and is
   continued later, marked `(continued)`); in the status bar a step is a
   symbol (▶ starting, ⤓ setup, ☰ config, ⧗ build, ⇩ install, ※ tests,
-  ■ wrapup), its letter when the terminal cannot show it.
+  ■ wrapup), its letter when the terminal cannot show it; the spinner
+  uses the full height of the character (8-dot braille).
 - **Ctrl-C**: an interrupted build displays `build has been interrupted`
   in red (also with `--quiet`, and in the report log of `build`) and
   exits with the status 130, without a Python traceback; the modules of

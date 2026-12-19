@@ -62,7 +62,7 @@ def test_names_shortened_all_shown():
     assert len(text) <= 40, text
     #  each module and its step shown
     assert text.count("  ") == 2
-    for name, step in (("gnatco", "⧗…"), ("langki", "☰⠋"), ("libada", "⧗⠋")):
+    for name, step in (("gnatco", "⧗…"), ("langki", "☰⣾"), ("libada", "⧗⣾")):
         assert name in text and f":{step}" in text, text
 
 

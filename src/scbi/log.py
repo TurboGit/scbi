@@ -450,7 +450,8 @@ class StatusBar:
     The text is a string, or a function of the frame number (incremented
     on each refresh) for an animated text."""
 
-    SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    #  8-dot braille (the full height of the cell): a gap turning clockwise
+    SPINNER = "⣾⣷⣯⣟⡿⢿⣻⣽"
     SPINNER_ASCII = "|/-\\"
 
     def __init__(self, stream: TextIO, clock: Callable[[], float] = time.monotonic, interval: float = 0.25):

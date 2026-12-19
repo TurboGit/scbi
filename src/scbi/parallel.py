@@ -966,7 +966,7 @@ def common_prefix(items: Iterable[str]) -> str:
 
 
 def fit_status(prefix: str, items: list[tuple[str, str]], room: int,
-               frame: int | None = None, spinner: str = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏",
+               frame: int | None = None, spinner: str = StatusBar.SPINNER,
                codes: dict[str, str] | None = None, ellipsis: str = "…") -> str:
     """The modules running and their step on one line of ``room``
     characters (0: no limit): all of them are shown, the names shortened
