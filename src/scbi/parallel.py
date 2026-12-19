@@ -20,7 +20,10 @@ the main run and the module as its only module, in the worker mode
   sequential build;
 - its build and tests steps wait for a build slot (SCBI_BUILD_SLOTS, 1 by
   default: one heavy step at a time); two testsuites never run at the
-  same time; the global installs and the host builds are serialized;
+  same time; the global installs are serialized;
+- a host@ dependency of a cross build is a job of its own: the run of the
+  driver for the host building it (with its dependencies) once, before
+  the modules needing it; the builds for the host are serialized;
 - its output goes to the main process, which prints it as one block when
   the module ends. Lines starting with STATUS_MARK give the step in
   progress (shown in the status bar, not printed). One module at a time is
@@ -133,6 +136,13 @@ class Unsupported(Exception):
 
 def is_worker(driver) -> bool:
     return driver.environ.get(WORKER_ENV) == "yes"
+
+
+def in_build(driver) -> bool:
+    """A run of a parallel build: a worker, or the run for the host of a
+    host@ dependency started by one (it takes the build slots and the
+    install lock too)."""
+    return is_worker(driver) or bool(driver.environ.get(SLOTS_ENV))
 
 
 def status(text: str) -> None:
@@ -251,7 +261,7 @@ def heavy_step(driver, step: str):
     """In a worker, a build or tests step holds a build slot (and the tests
     lock); nothing otherwise."""
     slots = driver.environ.get(SLOTS_ENV, "")
-    if not is_worker(driver):
+    if not in_build(driver):
         yield
         return
     if step not in HEAVY_STEPS or not slots:
@@ -308,11 +318,15 @@ class Job:
     #  setup: the setup of a meta-module (before its modules, not counted
     #  as a module)
     phase: str = ""
+    #  a host@ dependency: its build for the host (a run of the driver for
+    #  the host, with its dependencies), not counted as a module
+    host: bool = False
 
 
 def modules_of(jobs: list[Job]) -> list[Job]:
-    """The jobs building a module (not the setup of a meta-module)."""
-    return [j for j in jobs if j.phase != "setup"]
+    """The jobs building a module (not the setup of a meta-module, not the
+    build for the host of a host@ dependency)."""
+    return [j for j in jobs if j.phase != "setup" and not j.host]
 
 
 def _repo(builder, module: str, variant: str) -> str:
@@ -342,6 +356,23 @@ def build_graph(driver, builder) -> list[Job]:
     #  last: the jobs of their modules come after them
     setups: list[str] = []
 
+    def host_job(modref: str, module: str, variant: str) -> str:
+        """A host@ dependency in a cross build: one job builds the module
+        for the host (with its dependencies), before all the modules
+        needing it, which then only use it (their workers do not build it:
+        a build for the host while another module uses it would change its
+        installation under it). The builds for the host are done one at a
+        time (they may share dependencies), never with a build of the
+        module for the target (the same module directory)."""
+        key = f"host@{module}"
+        if key not in jobs:
+            job = Job(key, module, variant, modref, needed_by=list(stack), host=True,
+                      resources={"host", f"module:{module}"})
+            jobs[key] = job
+            job.order = len(order)
+            order.append(key)
+        return key
+
     def visit(formodule: str, modref: str, kind_of_dep: str = "default", is_aggregated: str = "no",
               metas: tuple[str, ...] = ()) -> str | None:
         """``kind_of_dep``, ``is_aggregated``: as given to handle_module by a
@@ -352,8 +383,10 @@ def build_graph(driver, builder) -> list[Job]:
         if len(info) > 4:
             raise Unsupported(f"{info[0]}: {' '.join(info[4:])}")
         module, variant, kind, ref = (info + [""] * 4)[:4]
-        if ref == "skip" or reg.plugin_file(module) is None or builder.is_host_dep(modref):
+        if ref == "skip" or reg.plugin_file(module) is None:
             return None
+        if builder.is_host_dep(modref):
+            return host_job(modref, module, variant)
         key = f"{module}+{variant}+{ref}"
         if key in jobs:
             return key
@@ -642,7 +675,7 @@ class Scheduler:
         #  build)
         meta_wrapup = f"{job.key}@setup" in self.jobs
         if (progress is not None and type(getattr(progress, "status", None)).__name__ == "Lines"
-                and not meta_wrapup):
+                and not meta_wrapup and not job.host):
             progress.next(name)
         self.event(w, "start")
         self.pick_live()

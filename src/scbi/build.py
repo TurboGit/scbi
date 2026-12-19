@@ -441,7 +441,7 @@ class Builder:
 
             #  appended to the report log (not truncated); one global
             #  install at a time in a parallel build
-            lock = (parallel.file_lock(f"{bdir}/.install.lock") if self.worker
+            lock = (parallel.file_lock(f"{bdir}/.install.lock") if parallel.in_build(self.d)
                     else contextlib.nullcontext())
             #  rsync -a --force install/. <idir>/. in Python (scbi.fsync),
             #  run with sudo when needed
@@ -907,12 +907,10 @@ class Builder:
         for the host by a driver run without --target (once per run), its
         build id recorded for the dependent. Returns the status."""
         key = f"{module}/{variant}"
-        if key not in self.host_built:
+        #  a parallel build: built by its own job, before this one
+        if key not in self.host_built and not self.worker:
             self.host_built.add(key)
-            self.ilog(module, "%BBuilding", f"%t{strip_host(modref)}%c", "for the host",
-                      self.get("SCBI_HOST"))
-            if self.run_host_build(strip_host(modref)) != 0:
-                self.elog(module, "build for the host failed")
+            if self.build_for_host(modref, module) != 0:
                 return 1
         bid = Path(self.host_dir(module, self.host_variant(modref, module, variant), "build-id"))
         if bid.is_file():
@@ -922,6 +920,22 @@ class Builder:
             self.elog(module, f"not built for {self.get('SCBI_HOST')}")
             return 1
         return 0
+
+    def build_for_host(self, modref: str, module: str) -> int:
+        """The build of a host@ dependency for the host. Returns the
+        status."""
+        self.ilog(module, "%BBuilding", f"%t{strip_host(modref)}%c", "for the host", self.get("SCBI_HOST"))
+        if self.run_host_build(strip_host(modref)) != 0:
+            self.elog(module, "build for the host failed")
+            return 1
+        return 0
+
+    def host_job(self, modref: str) -> None:
+        """A worker of a parallel build given a host@ dependency: its build
+        for the host (scbi.parallel, host_job)."""
+        module = (self.d.plan.module_ref(modref) + [""])[0]
+        if self.build_for_host(modref, module) != 0:
+            raise Exit(1)
 
     def host_run(self, *args: str) -> tuple[list[str], dict[str, str]]:
         """The command and the environment of a run of the driver for the
@@ -942,6 +956,13 @@ class Builder:
         env["PYTHONPATH"] = pkg + (f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
         #  a nested run: no ini modules, no stats
         env["SCBI_NESTED"] = "yes"
+        #  started by a worker of a parallel build: a run of its own (its
+        #  plan, its dependencies), only the build slots kept
+        from scbi import parallel
+
+        for var in (parallel.WORKER_ENV, parallel.STATE_ENV, parallel.NEEDED_BY_ENV, parallel.KIND_ENV,
+                    parallel.AGG_METAS_ENV, parallel.META_PHASE_ENV):
+            env.pop(var, None)
         return argv + list(args), env
 
     def host_variant(self, modref: str, module: str, variant: str) -> str:

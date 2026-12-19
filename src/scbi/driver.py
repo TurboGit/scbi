@@ -1312,7 +1312,11 @@ class Driver:
                 self.start_prefetch(builder)
                 kind, aggregated = parallel.worker_kind(self)
                 for module in self.modules:
-                    builder.handle_module("@root", module, kind, aggregated)
+                    if parallel.is_worker(self) and builder.is_host_dep(module):
+                        #  the job of a host@ dependency
+                        builder.host_job(module)
+                    else:
+                        builder.handle_module("@root", module, kind, aggregated)
             elif not ok:
                 raise Exit(1)
         finally:

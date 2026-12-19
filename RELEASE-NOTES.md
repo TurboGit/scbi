@@ -76,6 +76,11 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Builds
 
+- **Parallel builds, `host@` dependencies**: a dependency for the host of
+  a cross build is built once, with its dependencies, before the modules
+  needing it. It was built by the worker of each of them: rebuilt while
+  another module was using it (its installation missing under it), and
+  without its own dependencies.
 - **Parallel builds**: a dependency given with a variant or a version in
   a plug-in (`c-foo:#1` in a `build-depends`) is built with it when the
   build plan has no reference for the module (its worker was given the
