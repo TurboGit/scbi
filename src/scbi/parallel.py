@@ -23,7 +23,8 @@ the main run and the module as its only module, in the worker mode
   same time; the global installs are serialized;
 - a host@ dependency of a cross build is a job of its own: the run of the
   driver for the host building it (with its dependencies) once, before
-  the modules needing it; the builds for the host are serialized;
+  the modules needing it; the builds for the host are serialized; the
+  modules of the run are printed as blocks of their own;
 - its output goes to the main process, which prints it as one block when
   the module ends. Lines starting with STATUS_MARK give the step in
   progress (shown in the status bar, not printed). One module at a time is
@@ -733,10 +734,31 @@ class Scheduler:
                     self.hand_over()
                 self.show()
             return
-        if w is self.live:
+        if w.job.host:
+            self.host_line(w, line)
+        elif w is self.live:
             self.live_line(w, line)
         else:
             w.output.append(line)
+
+    def host_line(self, w: Worker, line: str) -> None:
+        """A line of the run for the host of a host@ dependency: the
+        modules it builds are blocks of their own, as if each had its
+        worker. The header repeated when its output was paused is the one
+        of the module in progress; not live, a module ended is printed
+        then (after the live one), not at the end of the run."""
+        boundary = host_boundary(line)
+        if boundary == "start":
+            w.header = line
+        if w is self.live:
+            self.live_line(w, line)
+            return
+        w.output.append(line)
+        if boundary == "end":
+            if self.live is not None:
+                self.deferred.append(self.rest(w))
+            else:
+                self.print_block(self.rest(w))
 
     def pick_live(self) -> None:
         """Without a live worker, the oldest one holding a build slot (in a
@@ -893,6 +915,28 @@ class Scheduler:
 
 #  the time-stamp of a line of the output of a module
 _STAMP = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d : ")
+
+
+#  the colors of a line of the output (--color)
+_COLORS = re.compile(r"\x1b\[[0-9;]*m")
+#  the first and the last lines of a module in the output of a run of the
+#  driver (Building <module> [<variant>] ..., End Building ...; the same for
+#  a meta-module)
+_BLOCK_START = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d : (?:Building|Metamodule) \S+ \[")
+_BLOCK_END = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d : End (?:Building|metamodule) ")
+
+
+def host_boundary(line: str) -> str:
+    """start, end or empty: a line of a run for the host starting or
+    ending the block of a module (Building <module> for the host, the
+    first line of the job, is not a start: it stays with the first
+    block)."""
+    plain = _COLORS.sub("", line)
+    if _BLOCK_START.match(plain):
+        return "start"
+    if _BLOCK_END.match(plain):
+        return "end"
+    return ""
 
 
 def _stamp() -> str:
