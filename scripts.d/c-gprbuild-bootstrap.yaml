@@ -1,0 +1,16 @@
+plugin: c-gprbuild-bootstrap
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/gprbuild
+
+depends:
+  - c-sandbox
+  - c-xmlada/src
+  - c-gprconfig-kb
+
+out-of-tree: false
+
+build: ./bootstrap.sh --prefix=$PREFIX --with-xmlada=$(module-dir c-xmlada src) --with-kb=$(module-dir c-gprconfig-kb src)
