@@ -158,6 +158,10 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
     former driver) is ignored and removed;
   - the SHA-1 is downloaded in a file of the process (concurrent runs
     no longer share it).
+  - a module with an `archive` hook and no `vcs` hook is built from its
+    archive whatever its reference: without a version (`$VERSION` is
+    then `NONE`) or with a version given without `#` (it was reported as
+    having no sources).
 - **Patches**: a git diff of a missing file is reported and skipped, the
   patch failing, as with GNU patch (it was a crash).
 - **git**: the default branch is found without `origin/HEAD` (a clone of

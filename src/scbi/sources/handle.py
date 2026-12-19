@@ -20,7 +20,7 @@ from scbi.bashcompat import read_lines_escaped, words
 from scbi.hooks import sandbox
 from scbi.sources import buildid
 from scbi.sources.archive.fetch import STAMP, check_tool, get_archive, read_stamp, sha1_value, verify_sha256
-from scbi.sources.data import archive_data, archive_exists, display_ref, user_co_dir, vcs_data
+from scbi.sources.data import archive_data, archive_exists, display_ref, user_co_dir, uses_archive, vcs_data
 from scbi.sources.run import Run, command_env
 from scbi.sources.vcs import registry
 
@@ -204,7 +204,7 @@ class Sources:
 
         hassrc = "yes"
 
-        if kind == "VERSION":
+        if uses_archive(self.b, module, variant, kind):
             tar, _ = archive_data(self.b, module, variant, ref)
             nv = len(tar)
             if nv == 0:

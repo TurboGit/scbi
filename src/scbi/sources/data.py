@@ -94,6 +94,23 @@ def archive_exists(builder, module: str, variant: str, version: str) -> bool:
     return os.path.isfile(f"{builder.get('SCBI_ARCHIVES')}/{tarsrc}")
 
 
+def uses_archive(builder, module: str, variant: str, kind: str) -> bool:
+    """The sources of a build come from the archive: an archive version
+    (``:#<version>``), or no version or a VCS reference for a module with
+    an ``archive`` hook and no ``vcs`` hook (the reference is then the
+    version of the archive)."""
+    if kind == "VERSION":
+        return True
+    if kind not in ("NONE", "BRANCH"):
+        return False
+    d = builder.d
+    if not get_hook(d.registry, module, variant, "archive", d.runner().cross) \
+            and not builder.fn_exists(f"{module}-archive"):
+        return False
+    vcs, _ = vcs_data(builder, module, variant)
+    return not vcs
+
+
 def vcs_dir(builder, modref: str) -> tuple[str, int]:
     """``get-vcs-dir MODREF`` (output, status: 1 after an error)."""
     d = builder.d

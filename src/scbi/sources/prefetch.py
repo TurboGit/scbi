@@ -31,7 +31,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from scbi.sources.archive.fetch import _download, check_tool
-from scbi.sources.data import archive_data, archive_exists, vcs_data
+from scbi.sources.data import archive_data, archive_exists, uses_archive, vcs_data
 from scbi.sources.run import Run, command_env
 from scbi.sources.vcs import registry
 from scbi.sources.vcs.git import _basename
@@ -169,7 +169,7 @@ class Prefetcher:
                 if kind == "BRANCH" and self.d.get("ARCHIVE_CACHE") == "yes" \
                         and archive_exists(self.b, module, variant, ref):
                     kind = "VERSION"
-                if kind == "VERSION":
+                if uses_archive(self.b, module, variant, kind):
                     self._archive(module, variant, ref)
                 else:
                     self._git(module, variant)

@@ -9,7 +9,7 @@ import os
 import sys
 
 from scbi.sources.archive.fetch import file_sha256
-from scbi.sources.data import archive_data
+from scbi.sources.data import archive_data, uses_archive
 from scbi.tools.planwalk import root_modules, source_ref, walk
 
 
@@ -18,7 +18,7 @@ def archive_file(driver, builder, node) -> tuple[str, str] | None:
     reference (command line, build plan), else the one of its last build;
     None without archive."""
     sr = source_ref(driver, node.module)
-    if node.kind == "VERSION":
+    if uses_archive(builder, node.module, node.variant, node.kind):
         version = node.version
     elif sr is not None and sr.origin == "archive":
         version = sr.ref

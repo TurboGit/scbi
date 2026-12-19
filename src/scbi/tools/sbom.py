@@ -15,7 +15,7 @@ import sys
 import time
 import uuid
 
-from scbi.sources.data import archive_data, display_ref, vcs_data
+from scbi.sources.data import archive_data, display_ref, uses_archive, vcs_data
 from scbi.tools.planwalk import ROOT, Node, root_modules, source_ref, walk
 
 #  format of scbi show --json (incremented on an incompatible change)
@@ -39,7 +39,7 @@ def _source(driver, builder, node: Node) -> dict | None:
     if node.meta or node.variant == "native":
         return None
     sr = source_ref(driver, node.module)
-    if (sr is not None and sr.origin == "archive") or (sr is None and node.kind == "VERSION"):
+    if (sr is not None and sr.origin == "archive") or (sr is None and uses_archive(builder, node.module, node.variant, node.kind)):
         version = sr.ref if sr is not None else node.version
         data, rc = archive_data(builder, node.module, node.variant, version)
         src: dict = {"type": "archive", "version": version}

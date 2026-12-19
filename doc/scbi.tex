@@ -919,7 +919,7 @@ The following options are supported:
 
 	\item[-w | \ddash{}wrapup] Does the wrapup step (default).
 
-	\item[\ddash{}archive] Uses an archive only when the module reference asks for one (\code{:\#<version>}). Without this option, an archive of the module found in the archive directory (\file{\$SCBI\_ARCHIVES}) is used.
+	\item[\ddash{}archive] Uses an archive only when the module reference asks for one (\code{:\#<version>}) or the module has no \code{vcs} hook (\seeref{hookarchive}). Without this option, an archive of the module found in the archive directory (\file{\$SCBI\_ARCHIVES}) is used.
 
 	\item[\ddash{}tests{[:only]}{[=OPTIONS]}] Builds the module and runs its testsuite if any. With \code{only} the testsuite is run without building. \code{OPTIONS} is given to the \code{tests} hook (parameter \code{OPTIONS}, \seeref{tests-hook}).
 
@@ -2269,6 +2269,8 @@ Describes the archive of the module sources: its name and location.
 		\item DIR (optional): the directory of the sources (possibly with \$VERSION) when the archive hosts several projects.
 	\end{enumerate}}
 \end{hook}
+
+The archive is used when the module reference asks for one (\code{:\#<version>}). A module with an \code{archive} hook and no \code{vcs} hook is always built from its archive: without a version (\code{\$VERSION} is then \emph{NONE}, fine for an archive whose file has no version) or with a version given without \code{\#} (\code{c-foo:1.0} is then \code{c-foo:\#1.0}).
 
 The tar archives (uncompressed, gzip, Bzip2, XZ, and Zstandard from Python 3.14) and the zip archives are extracted by the driver itself, no tool is needed. The other formats need their tool: \code{tar} for the tar archives compressed otherwise (Zstandard before Python 3.14, with \code{unzstd}, lzip...), \code{7z} for the \file{.7z} archives.
 
