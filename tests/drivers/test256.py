@@ -62,3 +62,14 @@ xxxx/xx/xx xx:xx:xx : trigger: sources changed
 2022/01/04 19:22:12 : End Building dlapp [default] (n/a)
 """)
 
+    #  the same with --parallel: the worker of the dependency is given its
+    #  archive version
+
+    t.sh('rm -rf .root/builds/dltar')
+    t.runs('./scbi -d --parallel=2 dlapp')
+    t.grep('Building dltar \\[default\\] (1)')
+
+    t.runs('cat .root/builds/dltar/source-ref')
+    t.diff("""\
+dltar archive 1 sha-1 NONE
+""")

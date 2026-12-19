@@ -76,6 +76,10 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Builds
 
+- **Parallel builds**: a dependency given with a variant or a version in
+  a plug-in (`c-foo:#1` in a `build-depends`) is built with it when the
+  build plan has no reference for the module (its worker was given the
+  module name only, the version lost).
 - **Cached module plan**: the `@alias` of the build plan are kept when
   the module plan comes from the cache (they were ignored, a dependency
   on an aliased plug-in then not found).

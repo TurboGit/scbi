@@ -368,7 +368,11 @@ def build_graph(driver, builder) -> list[Job]:
             metas = ()
         reg.agg_scope[module] = metas
         fkey = f"{parent}={module}"
-        if plan.modver.get(fkey):
+        #  the reference of the build plan for the parent, or the one of the
+        #  dependency itself (its variant, its version) when the plan has
+        #  none for the module: a worker given the name only would resolve
+        #  another one
+        if plan.modver.get(fkey) or not plan.modver.get(module):
             wref = format_ref(module, variant, kind, ref.removeprefix("keep:"))
         else:
             wref = module
