@@ -76,6 +76,11 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Builds
 
+- **Cross builds, a module built for the host and for the target**: the
+  modules depending on it use the build id of its build for their target.
+  They used the one of its last build, whatever the target: they were
+  rebuilt when the order of the two builds changed (a parallel build, a
+  sequential one after it), `↳ <module> changed` though nothing changed.
 - **Parallel builds, `host@` dependencies**: a dependency for the host of
   a cross build is built once, with its dependencies, before the modules
   needing it. It was built by the worker of each of them: rebuilt while

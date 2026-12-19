@@ -80,7 +80,7 @@ def depends_build_id(builder, modref: str) -> str:
                 side = tpkgs if target_side(d, kind) else pkgs
                 out.append((" ".join(words(side.get(m, ""))) + "\n").encode())
             else:
-                path = f"{d.get('SCBI_BDIR')}/{m}/build-id-{v}"
+                path = builder.dep_build_id(m, v)
                 if builder.is_host_dep(ref):
                     #  host@ in a cross build: the build for the host (its
                     #  variant in the plan for the host)

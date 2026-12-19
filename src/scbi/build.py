@@ -209,6 +209,18 @@ class Builder:
                 sandbox.remove_link(tdf)
         return val + (f"/{file}" if file else "")
 
+    def dep_build_id(self, module: str, variant: str) -> str:
+        """The file of the build id of a dependency for the target of this
+        run: the one of its build for this target (its target directory, no
+        change made, the flat link followed), else the one of its last
+        build (``build-id-<variant>`` of the module, shared by all the
+        targets: in a cross build a module built for the host too has the
+        build id of the last of the two builds there)."""
+        bdir = self.get("SCBI_BDIR")
+        tdf = f"{bdir}/{module}/{self.get('SCBI_TARGET')}-{variant}"
+        path = f"{os.path.realpath(tdf) if sandbox.is_link(tdf) else tdf}/build-id"
+        return path if os.path.isfile(path) else f"{bdir}/{module}/build-id-{variant}"
+
     def is_host_dep(self, modref: str) -> bool:
         """A ``host@`` dependency in a cross build: the build of the module
         for the host is used (in a native build it is the module itself)."""
@@ -1027,7 +1039,7 @@ class Builder:
 
     def record_dref(self, module: str, variant: str, file: Path) -> None:
         """Port of ``record-dref``."""
-        biv = Path(self.get("SCBI_BDIR"), module, f"build-id-{variant}")
+        biv = Path(self.dep_build_id(module, variant))
         if biv.is_file():
             with open(file, "a", encoding="utf-8", newline="\n") as f:
                 f.write(f"{_read_first_line(biv)} {module}\n")
