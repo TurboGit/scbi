@@ -43,7 +43,13 @@ config:
 build:
   _: make build-lib-relocatable build-lib-static-pic build-lib-static
   cross:
-    _: make TARGET=$TARGET build-lib-relocatable build-lib-static-pic build-lib-static
+    _: |-
+      # collect_kb, a tool run by the build, is built for the host: with the
+      # XML/Ada of the host (built for host@c-gprbuild), not the one of the
+      # target in GPR_PROJECT_PATH; the Makefile then finds it up to date
+      HOSTGPR = $SCBI_BDIR/c-xmlada/$SCBI_HOST-default/install/share/gpr
+      GPR_PROJECT_PATH=$HOSTGPR gprbuild -p -P kb/collect_kb.gpr -XKB_BUILD_DIR=$PWD/.build/kb
+      make TARGET=$TARGET build-lib-relocatable build-lib-static-pic build-lib-static
 
 install:
   _: make GPRINSTALL=gprinstall install-lib-relocatable install-lib-static-pic install-lib-static
