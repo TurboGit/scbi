@@ -85,8 +85,9 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   a cross build is built once, with its dependencies, before the modules
   needing it. It was built by the worker of each of them: rebuilt while
   another module was using it (its installation missing under it), and
-  without its own dependencies. The modules of the run for the host are
-  displayed in blocks of their own.
+  without its own dependencies. It is never built at the same time as a
+  module it builds for the host is built for the target. The modules of
+  the run for the host are displayed in blocks of their own.
 - **Parallel builds**: a dependency given with a variant or a version in
   a plug-in (`c-foo:#1` in a `build-depends`) is built with it when the
   build plan has no reference for the module (its worker was given the

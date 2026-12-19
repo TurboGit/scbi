@@ -344,6 +344,7 @@ def _repo(builder, module: str, variant: str) -> str:
 def build_graph(driver, builder) -> list[Job]:
     """The modules of the build in the order of a sequential build (the
     dependencies first)."""
+    from scbi.modref import strip_host
     from scbi.tools.planwalk import format_ref
 
     plan, reg = driver.plan, driver.registry
@@ -357,18 +358,49 @@ def build_graph(driver, builder) -> list[Job]:
     #  last: the jobs of their modules come after them
     setups: list[str] = []
 
+    def host_closure(module: str, variant: str) -> list[tuple[str, str]]:
+        """The modules a run for the host of ``module`` builds: the module,
+        its dependencies and the modules of the meta-modules, all of them
+        (a host@ one is the module itself for the host). Walked with the
+        plug-ins and the plan of this run: the hooks for the target (the
+        cross qualifiers) may give a few more or other modules than the
+        ones of the host, as close as can be without the plan for the
+        host."""
+        seen: dict[str, str] = {}
+        todo = [(module, variant)]
+        hooks = ["build-depends", "depends", "modules"] + (["tests-depends"] if driver.get("DO_TEST") != "no" else [])
+        while todo:
+            m, v = todo.pop()
+            if m in seen or reg.plugin_file(m) is None:
+                continue
+            seen[m] = v
+            builder.load_module(m, v)
+            for hook in hooks:
+                for dep in builder.get_all_depends(m, v, hook):
+                    info = plan.module_ref(strip_host(dep), m)
+                    if len(info) >= 2 and info[0] not in seen:
+                        todo.append((info[0], info[1]))
+        return list(seen.items())
+
     def host_job(modref: str, module: str, variant: str) -> str:
         """A host@ dependency in a cross build: one job builds the module
         for the host (with its dependencies), before all the modules
         needing it, which then only use it (their workers do not build it:
         a build for the host while another module uses it would change its
         installation under it). The builds for the host are done one at a
-        time (they may share dependencies), never with a build of the
-        module for the target (the same module directory)."""
+        time (they may share dependencies), never with a build for the
+        target of a module the run builds: they share the directory of the
+        module (its build id, its sources) and its checkout."""
         key = f"host@{module}"
         if key not in jobs:
+            resources = {"host"}
+            for m, v in host_closure(module, variant):
+                resources.add(f"module:{m}")
+                repo = _repo(builder, m, v)
+                if repo:
+                    resources.add(f"repo:{repo}")
             job = Job(key, module, variant, modref, needed_by=list(stack), host=True,
-                      resources={"host", f"module:{module}"})
+                      resources=resources)
             jobs[key] = job
             job.order = len(order)
             order.append(key)

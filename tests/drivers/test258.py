@@ -40,3 +40,16 @@ EOF2
         t.ngrep("changed")
         t.grep("End Building hlib")
 
+    #  the build of hdep for the target never at the same time as the run
+    #  for the host of htool, which builds hdep for the host (they share
+    #  the directory of the module)
+    t.runs('cat $(find .root -name x86_64-w64-mingw32-parallel.log)')
+    events = {}
+    for line in t.output.splitlines():
+        w = line.split()
+        if len(w) == 3 and w[2] in ("start", "done"):
+            events[(w[1], w[2])] = float(w[0])
+    hdep = (events[("hdep", "start")], events[("hdep", "done")])
+    htool = (events[("htool", "start")], events[("htool", "done")])
+    apart = hdep[0] >= htool[1] or htool[0] >= hdep[1]
+    t.is_(str(apart), "==", "True")
