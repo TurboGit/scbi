@@ -27,4 +27,15 @@ config: |-
 
 build: make -f ../src/Makefile
 
-install: make -f ../src/Makefile install
+install: |-
+  # the gprinstall and gprconfig just built (the previous installation, with
+  # them and the knowledge base, is removed from the global installation
+  # directory before this step), run from a bin directory of their own:
+  # gprconfig finds the knowledge base in ../share/gprconfig
+  make-dir boot/bin boot/share
+  for file in gprconfig gprinstall:
+      copy exe/production/$file boot/bin
+  if not (exists(boot/share/gprconfig)):
+      link-dir ${SCBI_MODULES_DIR[c-gprconfig-kb@src]}/db boot/share/gprconfig
+  PATH=$PWD/boot/bin:$PATH make -f ../src/Makefile install
+  delete-tree boot
