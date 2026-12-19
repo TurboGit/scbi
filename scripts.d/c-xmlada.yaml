@@ -7,8 +7,10 @@ vcs:
   url: https://github.com/AdaCore/xmlada
 
 build-depends:
-  - c-sandbox
-  - p-gnat
+  _:
+    - c-sandbox
+    - p-gnat
+  src: ''
 
 env:
   - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
@@ -17,18 +19,22 @@ env:
 out-of-tree: false
 
 config-options:
-  common:
-    - --prefix=$PREFIX
-    - --enable-build=$(get-build-type CONFIGURE Production)
+  - --prefix=$PREFIX
+  - --enable-build=$(get-build-type CONFIGURE Production)
 
 config:
   _: ./configure $(config-options)
+  src: ''
   cross:
     _: ./configure $(config-options) --target=$TARGET
 
-build: make PROCESSORS=$SCBI_JOBS -j2
+build:
+  _: make PROCESSORS=$SCBI_JOBS -j2
+  src: ''
 
-install: make install
+install:
+  _: make install
+  src: ''
 
 version: |-
   write prj.gpr:
