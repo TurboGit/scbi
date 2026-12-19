@@ -8,6 +8,7 @@ vcs:
 
 depends:
   - c-xmlada
+  - c-gnatcoll-core
 
 build-depends:
   common:
