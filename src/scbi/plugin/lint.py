@@ -506,6 +506,8 @@ class Linter:
         self.check_names(label, referenced(text), known, assigned(text), other_params, hook)
         for line in _bad_log_levels(script):
             self.error(label, f"line {line}: log: level must be an integer >= 1")
+        for line, name, opts in _builtin_options(script):
+            self.error(label, f"line {line}: {name}: no option supported: {' '.join(opts)}")
         for line, tool, builtin in _builtin_candidates(script):
             self.warning(label, f"line {line}: {tool} could be the built-in {builtin}"
                                 " (restricted to the sandbox)")
@@ -652,6 +654,43 @@ def _builtin_candidates(script: str) -> list[tuple[int, str, str]]:
                     builtin = _builtin_candidate(texts)
                     if builtin:
                         found.append((step.line, texts[0], builtin))
+            elif isinstance(step, cmdlang.If):
+                for _, b in step.branches:
+                    walk(b)
+                walk(step.orelse)
+            elif isinstance(step, cmdlang.For):
+                walk(step.body)
+
+    walk(body)
+    return found
+
+
+#  the built-ins without options (an argument starting with - is refused
+#  when the hook runs: scbi.hooks.cmdlang)
+NO_OPTION_BUILTINS = ("copy", "delete", "delete-tree", "move", "make-dir", "link-dir", "format-line")
+
+
+def _builtin_options(script: str) -> list[tuple[int, str, list[str]]]:
+    """The built-ins without options given some, literally (``make-dir -p
+    DIR``): (line, built-in, options)."""
+    from scbi.hooks import cmdlang
+
+    try:
+        body = cmdlang.parse(script, 1)
+    except cmdlang.CmdSyntaxError:
+        return []
+    found: list[tuple[int, str, list[str]]] = []
+
+    def walk(steps) -> None:
+        for step in steps or ():
+            if isinstance(step, cmdlang.AndOr):
+                for pipeline in (step.first, *(p for _, p in step.rest)):
+                    for cmd in pipeline.commands:
+                        texts = [cmdlang._word_text(w) for w in cmd.words]
+                        if texts and texts[0] in NO_OPTION_BUILTINS:
+                            opts = [t for t in texts[1:] if t.startswith("-")]
+                            if opts:
+                                found.append((step.line, texts[0], opts))
             elif isinstance(step, cmdlang.If):
                 for _, b in step.branches:
                     walk(b)

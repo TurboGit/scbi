@@ -4388,7 +4388,10 @@ All the problems found are reported:
 	\code{only-explicit-build} (true or false), \code{aggregate} (direct,
 	recursive or no) and \code{propagate-version} (version, variant, both
 	or no), conditions, functions in values and environment actions, a
-	literal level of \code{log} which is not an integer >= 1;
+	literal level of \code{log} which is not an integer >= 1, an option
+	given to a built-in which has none (\code{copy}, \code{delete},
+	\code{delete-tree}, \code{move}, \code{make-dir}, \code{link-dir},
+	\code{format-line}: \code{make-dir -p} fails when the hook runs);
 	\item in \code{source-tree}: an entry whose \code{from} is not a
 	dependency (\code{depends}, \code{build-depends}), two entries with the
 	same target (errors); an entry replaced by a later one, no entry for

@@ -148,6 +148,22 @@ build: |
                             (ERROR, "function f", "line 1: log: level must be an integer >= 1")]
 
 
+def test_builtin_options():
+    #  the built-ins without options (refused when the hook runs)
+    text = """
+plugin: p
+install: |
+  make-dir a/b
+  make-dir -p boot/bin
+  for f in x y:
+      copy -r $f dest
+  delete -f old
+"""
+    assert issues(text) == [(ERROR, "install", "line 2: make-dir: no option supported: -p"),
+                            (ERROR, "install", "line 4: copy: no option supported: -r"),
+                            (ERROR, "install", "line 5: delete: no option supported: -f")]
+
+
 def test_out_of_tree_in_meta_module():
     meta = "plugin: p\nmodules: [lib1]\nout-of-tree: false\n"
     assert issues(meta) == [(WARNING, "out-of-tree", "not used by a meta-module (no sources)")]
