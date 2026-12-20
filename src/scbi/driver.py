@@ -1549,8 +1549,12 @@ class Driver:
         return self._planned
 
     def clean_up(self) -> None:
-        for v in ("SCBI_HANDLED", "SCBI_LINE_SEP"):
-            p = self.get(v)
+        paths = [self.get(v) for v in ("SCBI_HANDLED", "SCBI_LINE_SEP")]
+        if self.environ.get("SCBI_NESTED") != "yes" and self.get("SCBI_RUN_ID") and self.get("SCBI_BDIR"):
+            #  the modules handled by the runs for the host (scbi.build,
+            #  host_handled_file): the run they are part of ends
+            paths.append(f"{self.get('SCBI_BDIR')}/.host-handled-{self.get('SCBI_RUN_ID')}")
+        for p in paths:
             if p:
                 try:
                     os.unlink(p)

@@ -74,6 +74,10 @@ def _same(a: Path, b: Path) -> bool:
         return False
 
 
+#  set in the environment of a run for the host of a host@ dependency
+HOST_BUILD_ENV = "SCBI_HOST_BUILD"
+
+
 class Builder:
     def __init__(self, driver):
         self.d = driver
@@ -83,6 +87,11 @@ class Builder:
         self.host_built: set[str] = set()
         #  the variant of the build for the host of the host@ dependencies
         self.host_variants: dict[str, str] = {}
+        #  a run for the host of a host@ dependency (run_host_build): the
+        #  modules already handled by the runs for the host before it in the
+        #  same run (host_handled_file), skipped as if handled by itself
+        self.host_build = driver.environ.get(HOST_BUILD_ENV) == "yes"
+        self.host_handled: set[str] = set(self.read_host_handled()) if self.host_build else set()
         self.modules_dir: dict[str, str] = {}
         #  the value hooks see the directories of the modules too
         driver.runner().modules_dir = lambda: self.modules_dir
@@ -519,11 +528,13 @@ class Builder:
         d.set("SCBI_CURRENT_MODULE", module)
 
         key = f"{module}+{variant}+{ref}"
-        if any(h.startswith(key) for h in self.handled):
+        if any(h.startswith(key) for h in self.handled) or key in self.host_handled:
             return
         self.handled.add(key)
         with open(self.get("SCBI_HANDLED"), "a", encoding="utf-8", newline="\n") as f:
             f.write(key + "\n")
+        if self.host_build:
+            self.record_host_handled(key)
         #  the second scope of the functions and variables of its hooks
         d.registry.agg_scope[module] = self.agg_metas if is_aggregated not in ("", "no") else ()
 
@@ -914,6 +925,35 @@ class Builder:
                           f"run scbi {strip_host(modref)} or use --deps")
                 raise Exit(1)
 
+    def host_handled_file(self) -> str:
+        """The modules handled by the runs for the host of the host@
+        dependencies of this run (shared by its workers and its runs for
+        the host, which have its run id): a run for the host, or a module
+        needing it, does not handle them again."""
+        return f"{self.get('SCBI_BDIR')}/.host-handled-{steptime.run_id(self.d)}"
+
+    def read_host_handled(self) -> list[str]:
+        try:
+            with open(self.host_handled_file(), encoding="utf-8") as f:
+                return [line.rstrip("\n") for line in f if line.strip()]
+        except OSError:
+            return []
+
+    def record_host_handled(self, key: str) -> None:
+        #  one write of a short line: atomic with several writers
+        with open(self.host_handled_file(), "a", encoding="utf-8", newline="\n") as f:
+            f.write(key + "\n")
+
+    def is_host_handled(self, modref: str, module: str, variant: str) -> bool:
+        """``module`` already handled by a run for the host of this run
+        (the one of another host@ dependency, as a dependency of it): no
+        run for the host needed."""
+        handled = [h for h in self.read_host_handled() if h.startswith(f"{module}+")]
+        if not handled:
+            return False
+        prefix = f"{module}+{self.host_variant(modref, module, variant)}+"
+        return any(h.startswith(prefix) for h in handled)
+
     def handle_host_depends(self, modref: str, module: str, variant: str, drefs: Path) -> int:
         """A host@ dependency with --deps in a cross build: the module built
         for the host by a driver run without --target (once per run), its
@@ -922,7 +962,7 @@ class Builder:
         #  a parallel build: built by its own job, before this one
         if key not in self.host_built and not self.worker:
             self.host_built.add(key)
-            if self.build_for_host(modref, module) != 0:
+            if self.build_for_host(modref, module, variant) != 0:
                 return 1
         bid = Path(self.host_dir(module, self.host_variant(modref, module, variant), "build-id"))
         if bid.is_file():
@@ -933,9 +973,11 @@ class Builder:
             return 1
         return 0
 
-    def build_for_host(self, modref: str, module: str) -> int:
-        """The build of a host@ dependency for the host. Returns the
-        status."""
+    def build_for_host(self, modref: str, module: str, variant: str) -> int:
+        """The build of a host@ dependency for the host, none if a run for
+        the host of this run has already handled it. Returns the status."""
+        if self.is_host_handled(modref, module, variant):
+            return 0
         self.ilog(module, "%BBuilding", f"%t{strip_host(modref)}%c", "for the host", self.get("SCBI_HOST"))
         if self.run_host_build(strip_host(modref)) != 0:
             self.elog(module, "build for the host failed")
@@ -945,8 +987,8 @@ class Builder:
     def host_job(self, modref: str) -> None:
         """A worker of a parallel build given a host@ dependency: its build
         for the host (scbi.parallel, host_job)."""
-        module = (self.d.plan.module_ref(modref) + [""])[0]
-        if self.build_for_host(modref, module) != 0:
+        module, variant = (self.d.plan.module_ref(modref) + ["", ""])[:2]
+        if self.build_for_host(modref, module, variant) != 0:
             raise Exit(1)
 
     def host_run(self, *args: str) -> tuple[list[str], dict[str, str]]:
@@ -1010,8 +1052,10 @@ class Builder:
         if self.get("DRY_RUN") == "yes":
             opts.append("--dry-run")
         args, env = self.host_run(*opts, modref)
-        #  its steps are part of this run (scbi.steptime)
+        #  its steps are part of this run (scbi.steptime), its handled
+        #  modules too (host_handled_file)
         env["SCBI_RUN_ID"] = steptime.run_id(d)
+        env[HOST_BUILD_ENV] = "yes"
         sys.stdout.flush()
         if self.worker:
             #  parallel build: one build of a module for the host at a time

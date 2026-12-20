@@ -668,6 +668,7 @@ class Scheduler:
 
     def env(self, job: Job) -> dict[str, str]:
         import scbi
+        from scbi import steptime
 
         env = dict(self.d.environ)
         #  the progress is the one of the main process
@@ -680,7 +681,7 @@ class Scheduler:
         assert self.slot_pool is not None
         env.update({"SCBI_NESTED": "yes", WORKER_ENV: "yes", STATE_ENV: self.state,
                     SLOTS_ENV: self.slot_pool.value,
-                    "SCBI_RUN_ID": self.d.get("SCBI_RUN_ID"), "PYTHONUNBUFFERED": "1",
+                    "SCBI_RUN_ID": steptime.run_id(self.d), "PYTHONUNBUFFERED": "1",
                     NEEDED_BY_ENV: " ".join(job.needed_by),
                     KIND_ENV: f"{job.depends_kind} {job.is_aggregated}",
                     AGG_METAS_ENV: " ".join(job.agg_metas), META_PHASE_ENV: job.phase})
