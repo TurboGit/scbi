@@ -14,9 +14,6 @@ vcs:
   protocol: git
   url: https://github.com/AdaCore/gpr
 
-patches:
-  cross: cross-gpr.patch
-
 depends:
   - c-gnatcoll-core
   - c-gnatcoll-bindings-iconv
