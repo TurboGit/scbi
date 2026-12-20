@@ -23,12 +23,16 @@ depends:
   - c-gnatcoll-bindings-gmp
 
 build-depends:
-  - c-sandbox
-  - p-gnat
-  - host@c-gprbuild
-  - c-e3
-  - c-adasat
-  - c-gprconfig-kb
+  common:
+    - c-sandbox
+    - p-gnat
+    - host@c-gprbuild
+    - c-e3
+    - c-adasat
+    - c-gprconfig-kb
+  cross:
+    _:
+      - host@c-gpr2-collect-kb
 
 env:
   - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
@@ -44,12 +48,13 @@ build:
   _: make build-lib-relocatable build-lib-static-pic build-lib-static
   cross:
     _: |-
-      # collect_kb, a tool run by the build, is built for the host: with the
-      # XML/Ada of the host (built for host@c-gprbuild), not the one of the
-      # target in GPR_PROJECT_PATH; the Makefile then finds it up to date
-      HOSTGPR = $SCBI_BDIR/c-xmlada/$SCBI_HOST-default/install/share/gpr
-      GPR_PROJECT_PATH=$HOSTGPR gprbuild -p -P kb/collect_kb.gpr -XKB_BUILD_DIR=$PWD/.build/kb
-      make TARGET=$TARGET build-lib-relocatable build-lib-static-pic build-lib-static
+      # collect_kb, a tool run by the build: the one built for the host
+      # (host@c-gpr2-collect-kb), never built by the Makefile (-o), which
+      # would build it with the XML/Ada of the target
+      KB = $PWD/.build/kb
+      make-dir $KB
+      copy $(command-path collect_kb) $KB/collect_kb
+      make -o $KB/collect_kb TARGET=$TARGET build-lib-relocatable build-lib-static-pic build-lib-static
 
 install:
   _: make GPRINSTALL=gprinstall install-lib-relocatable install-lib-static-pic install-lib-static

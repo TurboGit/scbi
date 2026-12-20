@@ -6,6 +6,8 @@ p-gdb:gdb-head
 # Use 21 as this is the version compatible with c-llvm-bindings
 c-libclang:llvmorg-21.1.8
 c-gpr2:main
+# the tool of c-gpr2-lib built for the host, the same sources
+c-gpr2-collect-kb:main
 c-readline:#6.2
 c-gnatcov/c
 c-gtkada:main

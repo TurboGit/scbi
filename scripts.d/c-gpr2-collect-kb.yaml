@@ -1,0 +1,33 @@
+plugin: c-gpr2-collect-kb
+
+# collect_kb, the tool of the gpr2 sources generating the knowledge base
+# embedded in libgpr2 (gpr2-kb-embedded.ad[bs]) from the one of gprconfig:
+# run by the build of c-gpr2-lib, built for the host (host@) for its cross
+# builds. Its sources are the ones of c-gpr2-lib: give it the same version
+# in the build plan.
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/gpr
+
+depends:
+  - c-xmlada
+
+build-depends:
+  - c-sandbox
+  - p-gnat
+  - host@c-gprbuild
+
+env:
+  - add-to-var PATH $PREFIX/bin
+
+out-of-tree: false
+
+build: gprbuild -p -P kb/collect_kb.gpr -XKB_BUILD_DIR=$PWD/.build/kb
+
+install: |-
+  make-dir $PREFIX/bin
+  copy .build/kb/collect_kb $PREFIX/bin
+
+prefix: NONE
