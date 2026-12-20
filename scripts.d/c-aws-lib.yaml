@@ -11,11 +11,9 @@ depends:
   - c-gnatcoll-core
 
 build-depends:
-  common:
-    - c-sandbox
-    - p-gnat
-  _:
-    - host@c-gprbuild
+  - c-sandbox
+  - p-gnat
+  - host@c-gprbuild
 
 env:
   - add-to-var PATH $PREFIX/bin
