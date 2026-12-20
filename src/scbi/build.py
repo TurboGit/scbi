@@ -965,7 +965,7 @@ class Builder:
             argv.append(f"--plan={self.get('SCBI_PLAN')}")
         env = dict(os.environ)
         pkg = str(Path(scbi.__file__).resolve().parent.parent)
-        env["PYTHONPATH"] = pkg + (f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
+        env["PYTHONPATH"] = pkg + (f"{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
         #  a nested run: no ini modules, no stats
         env["SCBI_NESTED"] = "yes"
         #  started by a worker of a parallel build: a run of its own (its

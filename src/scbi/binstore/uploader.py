@@ -192,7 +192,7 @@ def ensure_running(driver) -> None:
               parallel.WORKER_ENV, parallel.STATE_ENV, parallel.SLOTS_ENV):
         env.pop(k, None)
     pkg = str(Path(scbi.__file__).resolve().parent.parent)
-    env["PYTHONPATH"] = pkg + (f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
+    env["PYTHONPATH"] = pkg + (f"{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
     env["PYTHONUNBUFFERED"] = "1"
     args = [sys.executable, "-m", "scbi", "binary-store", "--push", "--daemon",
             f"--build-dir={driver.get('SCBI_BDIR')}", f"--plugins={driver.get('SCBI_PLUGINS')}"]
