@@ -1,0 +1,33 @@
+plugin: c-aws-awsres
+
+# awsres, the tool of the AWS sources generating the wsdl2aws templates: run
+# by the cross builds of c-aws-tools, built for the host (host@).
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/aws
+
+depends:
+  - c-xmlada
+  - c-gnatcoll-core
+
+build-depends:
+  - c-sandbox
+  - p-gnat
+  - host@c-gprbuild
+
+env:
+  - add-to-var PATH $PREFIX/bin
+
+out-of-tree: false
+
+config: delete makefile.setup && make prefix=$PREFIX DEBUG=true LAL=false setup
+
+build: make build-awsres-tool-native
+
+install: |-
+  make-dir $PREFIX/bin
+  copy $TARGET/debug/static/tools/awsres $PREFIX/bin
+
+prefix: NONE

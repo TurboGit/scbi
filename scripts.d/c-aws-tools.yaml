@@ -6,6 +6,8 @@ vcs:
   protocol: git
   url: https://github.com/AdaCore/aws
 
+# cross: awsres from PATH (host@c-aws-awsres), to remove once AWS master has
+# the change
 patches:
   cross: cross-aws-tools.patch
 
@@ -21,6 +23,9 @@ build-depends:
   _:
     - host@c-gprbuild
     - c-libadalang-tools
+  cross:
+    _:
+      - host@c-aws-awsres
 
 tests-depends:
   - c-sandbox
