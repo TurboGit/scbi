@@ -27,8 +27,10 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 - **Plug-ins directory**: `SCBI_PLUGINS` is the one of the environment,
   else `$HOME/.config/scbi`, never `scripts.d` of the current directory.
 - **Rebuilds**: the modules calling hooks inherited under a name are
-  rebuilt once (see *Builds*). Extracted archives are extracted once more,
-  without rebuild (see *Sources and updates*).
+  rebuilt once (see *Builds*), as are the modules with hooks of a
+  testsuite or a `run` hook, and the modules depending on them (no
+  longer part of the build id, see *Builds*). Extracted archives are
+  extracted once more, without rebuild (see *Sources and updates*).
 - **Functions are not hooks**: the functions of a plug-in
   (`functions:`) are no longer inherited with the plug-in; list the ones
   to inherit with the new key `functions:` of `inherit`. A function named
@@ -103,6 +105,12 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 - **Missing OS packages**: the packages of a `native` variant to install
   are listed with the version of the module in the build plan
   (`boost-regex version 1.83 should be installed`), not `[v]`.
+- **Build id**: the hooks not run by the build of a module are no longer
+  part of its build id: the ones of its testsuite (`tests`, `pre-tests`,
+  `post-tests`, `tests-env`, `tests-depends`) and `run`. Changing them
+  does not rebuild the module and the modules depending on it; `--tests`
+  runs the testsuite of a module up to date too. Their binary keys change
+  once.
 - **Hooks inherited under a name** (`inherit` with `name:`, called as
   `<name>-post-install`...) are part of the build id: changing them
   rebuilds the modules.

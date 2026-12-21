@@ -177,3 +177,25 @@ def test_resolved_md5_depends_order(tmp_path):
     #  ... except with a local variable (its position counts)
     local = MOD + "depends:\n  - V = a\n  - $V\n  - b\n"
     assert hashes(tmp_path, MOD + "depends:\n  - b\n  - V = a\n  - $V\n")[0] != hashes(tmp_path, local)[0]
+
+
+def test_resolved_md5_tests_hooks(tmp_path):
+    #  the hooks not run by the build of the module (its testsuite, the
+    #  command of scbi shell --run) are not part of its build id...
+    ref = hashes(tmp_path, MOD)
+    tests = MOD + """\
+tests-depends: [t1, t2]
+tests-env:
+  - set-var MOD_TEST 1
+pre-tests: echo before
+tests: make check
+post-tests: echo after
+run: ./mod
+"""
+    assert hashes(tmp_path, tests)[0] == ref[0]
+    for old, new in (("t1, t2", "t3"), ("MOD_TEST 1", "MOD_TEST 2"), ("echo before", "echo b"),
+                     ("make check", "make test"), ("echo after", "echo a"), ("./mod", "./mod -v")):
+        assert hashes(tmp_path, tests.replace(old, new))[0] == ref[0]
+    #  ... the steps of the build are
+    assert hashes(tmp_path, tests.replace("../src/configure", "../src/configure --x"))[0] != ref[0]
+    assert hashes(tmp_path, tests + "pre-install: echo pre\n")[0] != ref[0]

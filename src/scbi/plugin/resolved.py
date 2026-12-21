@@ -16,9 +16,9 @@ definition without variants.
 
 Used by ``scbi show --resolved`` (scbi.tools.resolved) and for the build
 id of a module (scbi.sources.buildid): ``resolved_md5`` (the resolved
-plug-in without its ``env`` hook, not used by the build of the module)
-and ``env_md5`` (its ``env`` hook, used by the builds of the modules
-depending on it).
+plug-in without the hooks not used by the build of the module: its
+``env`` hook, the hooks of its testsuite, ``run``...) and ``env_md5``
+(its ``env`` hook, used by the builds of the modules depending on it).
 """
 
 from __future__ import annotations
@@ -37,6 +37,16 @@ from scbi.plugin.resolve import get_hook, variant_hooks
 
 class ResolveError(Exception):
     pass
+
+
+#  the hooks not part of the build id of the module: not run by its build
+#  (its testsuite: run by --tests also when the module is up to date, the
+#  command of scbi shell --run), its environment for the modules depending
+#  on it (part of their build id, see env_md5), information (license),
+#  checks (the SHA-256 of the archives, the archive itself is in the build
+#  id; the paths of --check-deps:isolate)
+NOT_IN_BUILD_ID = ("env", "license", "archive-sha256", "isolate",
+                   "tests", "pre-tests", "post-tests", "tests-env", "tests-depends", "run")
 
 
 def _select(items, ctx: HookContext) -> list:
@@ -181,21 +191,16 @@ def _cache(driver, name: str) -> dict:
 
 
 def resolved_md5(driver, module: str, variant: str, kind: str, ref: str) -> str:
-    """md5 of the canonical text of the resolved plug-in without its
-    ``env`` hook (not used by the build of the module itself: see
-    env_md5) and its ``license`` hook."""
+    """md5 of the canonical text of the resolved plug-in without the
+    hooks not used by the build of the module (NOT_IN_BUILD_ID: its
+    ``env`` hook, see env_md5, its testsuite...). The functions and
+    variables are all kept, also the ones used by these hooks only."""
     target = driver.get("SCBI_TARGET")
     key = (module, variant, kind, ref, target)
     cache = _cache(driver, "plugin")
     if key not in cache:
         pdef = resolve_module(driver, module, variant, kind, ref)
-        pdef.hooks.pop(HookKey("env"), None)
-        #  nor its license (information only), nor the SHA-256 of its
-        #  archives (checked; the archive itself is in the build id)
-        pdef.hooks.pop(HookKey("license"), None)
-        pdef.hooks.pop(HookKey("archive-sha256"), None)
-        #  nor the paths of --check-deps:isolate (a check)
-        for key in [k for k in pdef.hooks if k.hook == "isolate"]:
+        for key in [k for k in pdef.hooks if k.hook in NOT_IN_BUILD_ID]:
             del pdef.hooks[key]
         #  the order of the variables and functions of the file has no
         #  meaning (the hooks are already in the canonical order): moving
@@ -204,7 +209,7 @@ def resolved_md5(driver, module: str, variant: str, kind: str, ref: str) -> str:
         pdef.functions = dict(sorted(pdef.functions.items()))
         #  nor the order of the dependencies (unless a local variable is
         #  set in the list: its position counts for the following items)
-        for hook in ("depends", "build-depends", "tests-depends"):
+        for hook in ("depends", "build-depends"):
             body = pdef.hooks.get(HookKey(hook))
             if isinstance(body, Values) and not any(isinstance(i, LocalAssign) for i in body.items):
                 pdef.hooks[HookKey(hook)] = Values(tuple(sorted(

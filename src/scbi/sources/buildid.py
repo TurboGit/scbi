@@ -3,8 +3,9 @@ get-patch-md5 and the md5 helpers of scripts.d/5_tools).
 
 A build id is the md5 of everything a build depends on: the sources id
 (vid), the module reference, target and OS, the plug-in resolved for the
-module reference without its env hook (scbi.plugin.resolved: comments,
-formatting, other variants and unused hooks do not count), the build
+module reference without the hooks its build does not use (env, the
+testsuite, run: scbi.plugin.resolved; comments, formatting, other
+variants and unused hooks do not count), the build
 types, the patches, the build ids and the env hooks of the direct
 dependencies and the external-env values.
 """
