@@ -29,13 +29,14 @@ config-options:
     - SOCKET=gnutls
   openssl:
     - SOCKET=openssl
+  cross:
+    - LAL=false
+    - ZLIB=false
+    - TARGET=$TARGET
 
 pre-config: delete makefile.setup
 
-config:
-  _: make $(config-options) setup
-  cross:
-    _: make LAL=false ZLIB=false TARGET=$TARGET $(config-options) setup
+config: make $(config-options) setup
 
 build:
   _: make build-lib-native
