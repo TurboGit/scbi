@@ -50,8 +50,8 @@ env:
       #  a target distribution (scbi sysroot): its packages after the
       #  libraries of the sandbox, the CMake toolchain file of the sysroot
       - if $SCBI_TARGET_OS_NAME:
-          append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/lib/pkgconfig
-          append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/share/pkgconfig
+          - append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/lib/pkgconfig
+          - append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/share/pkgconfig
       - if $SCBI_TARGET_OS_NAME and exists($SCBI_SYSROOT/toolchain.cmake): set-var CMAKE_TOOLCHAIN_FILE $SCBI_SYSROOT/toolchain.cmake
       #  Windows programs (tests, generators) run with wine: its prefix in
       #  the build directory, the DLLs of the target distribution and of
@@ -61,9 +61,9 @@ env:
       #  sensitive)
       - WP = Z:$SCBI_PREFIX/$TARGET/bin
       - if target =~ mingw:
-          set-var WINEPREFIX $SCBI_BDIR/.wine-$TARGET
-          set-var WINEDEBUG -all
-          set-var WINEPATH $WP
+          - set-var WINEPREFIX $SCBI_BDIR/.wine-$TARGET
+          - set-var WINEDEBUG -all
+          - set-var WINEPATH $WP
       - if target =~ mingw and $SCBI_TARGET_OS_NAME:
-          add-to-var CPATH $SCBI_SYSROOT/include-case
-          set-var WINEPATH $WP;Z:$SCBI_SYSROOT_PREFIX/bin
+          - add-to-var CPATH $SCBI_SYSROOT/include-case
+          - set-var WINEPATH $WP;Z:$SCBI_SYSROOT_PREFIX/bin
