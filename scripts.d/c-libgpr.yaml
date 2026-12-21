@@ -18,8 +18,10 @@ build-depends:
       - host@c-gprbuild
 
 env:
-  - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
-  - add-to-var LD_LIBRARY_PATH $PREFIX/lib
+  - PFX = $PREFIX
+  - if cross: set-var PFX $PREFIX/$TARGET
+  - add-to-var GPR_PROJECT_PATH $PFX/share/gpr
+  - add-to-var LD_LIBRARY_PATH $PFX/lib
 
 build-env:
   cross:
@@ -28,10 +30,16 @@ build-env:
 
 out-of-tree: true
 
-config:
-  _: make -f ../src/Makefile prefix=$PREFIX PROCESSORS=$SCBI_JOBS setup
+config-options:
+  common:
+    - PROCESSORS=$SCBI_JOBS
+  _:
+    - prefix=$PREFIX
   cross:
-    _: make -f ../src/Makefile prefix=$PREFIX/$TARGET PROCESSORS=$SCBI_JOBS TARGET=$TARGET setup
+    - prefix=$PREFIX/$TARGET
+    - TARGET=$TARGET
+
+config: make -f ../src/Makefile $(config-options)  setup
 
 build: make -f ../src/Makefile libgpr.build
 
