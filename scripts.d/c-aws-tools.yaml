@@ -61,5 +61,7 @@ install:
     _: make TARGET=$TARGET install-tools-cross
 
 tests: |-
-  OPTIONS = "$OPTIONS"
-  cd regtests && delete-tree results && make-dir results && ./gen_system_tags.py ../$TARGET/makefile.setup ../$TARGET/testsuite.tags && ./testsuite.py --jobs=$SCBI_JOBS --temp-dir=$PWD/results --target-dir=../$TARGET $OPTIONS
+  TSTDIR = $HOME/.local/tmp
+  cd regtests
+  ./gen_system_tags.py ../$TARGET/makefile.setup ../$TARGET/testsuite.tags
+  ./testsuite.py --jobs=$SCBI_JOBS --temp-dir=$TSTDIR --target-dir=../$TARGET $OPTIONS

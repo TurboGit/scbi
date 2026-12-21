@@ -44,11 +44,9 @@ build: make build-tools
 install: make GPRINSTALL=gprinstall install-tools
 
 tests: |-
-  OPTIONS = "$OPTIONS"
   TSTDIR = $HOME/.local/tmp
-  if not (is-dir($TSTDIR)):
-      mkdir $TSTDIR
   export LIBRARY_TYPE = static
-  cd testsuite && python3 ./testsuite.py --temp-dir=$TSTDIR --show-error-output -j$SCBI_JOBS $OPTIONS
+  cd testsuite
+  python3 ./testsuite.py --temp-dir=$TSTDIR --show-error-output -j$SCBI_JOBS $OPTIONS
 
 prefix: NONE
