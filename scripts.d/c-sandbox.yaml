@@ -49,8 +49,9 @@ env:
       - add-to-var GPR_PROJECT_PATH $SCBI_BDIR/install/$TARGET/share/gpr
       #  a target distribution (scbi sysroot): its packages after the
       #  libraries of the sandbox, the CMake toolchain file of the sysroot
-      - if $SCBI_TARGET_OS_NAME: append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/lib/pkgconfig
-      - if $SCBI_TARGET_OS_NAME: append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/share/pkgconfig
+      - if $SCBI_TARGET_OS_NAME:
+          append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/lib/pkgconfig
+          append-to-var PKG_CONFIG_LIBDIR $SCBI_SYSROOT_PREFIX/share/pkgconfig
       - if $SCBI_TARGET_OS_NAME and exists($SCBI_SYSROOT/toolchain.cmake): set-var CMAKE_TOOLCHAIN_FILE $SCBI_SYSROOT/toolchain.cmake
       #  Windows programs (tests, generators) run with wine: its prefix in
       #  the build directory, the DLLs of the target distribution and of
@@ -58,8 +59,11 @@ env:
       #  the Windows headers under the names with capitals of the Windows
       #  sources (scbi sysroot: the file systems of Windows are not case
       #  sensitive)
-      - if target =~ mingw and $SCBI_TARGET_OS_NAME: add-to-var CPATH $SCBI_SYSROOT/include-case
-      - if target =~ mingw: set-var WINEPREFIX $SCBI_BDIR/.wine-$TARGET
-      - if target =~ mingw: set-var WINEDEBUG -all
-      - if target =~ mingw: set-var WINEPATH Z:$SCBI_PREFIX/$TARGET/bin
-      - if target =~ mingw and $SCBI_TARGET_OS_NAME: set-var WINEPATH $WINEPATH;Z:$SCBI_SYSROOT_PREFIX/bin
+      - WP = Z:$SCBI_PREFIX/$TARGET/bin
+      - if target =~ mingw:
+          set-var WINEPREFIX $SCBI_BDIR/.wine-$TARGET
+          set-var WINEDEBUG -all
+          set-var WINEPATH $WP
+      - if target =~ mingw and $SCBI_TARGET_OS_NAME:
+          add-to-var CPATH $SCBI_SYSROOT/include-case
+          set-var WINEPATH $WP;Z:$SCBI_SYSROOT_PREFIX/bin
