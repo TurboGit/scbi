@@ -7,14 +7,9 @@ vcs:
   url: https://github.com/AdaCore/adasat
 
 build-depends:
-  _:
-    - p-gnat
-    - host@c-gprbuild
-  cross:
-    _:
-      - c-sandbox
-      - p-gnat
-      - host@c-gprbuild
+  - c-sandbox
+  - p-gnat
+  - host@c-gprbuild
 
 env:
   - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
