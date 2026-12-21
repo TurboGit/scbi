@@ -43,3 +43,7 @@ install: |-
       gprinstall $GOPTS --uninstall gnatcoll_gmp
   for kind in static relocatable static-pic:
       gprinstall $GOPTS -XLIBRARY_TYPE=$kind --build-var=GNATCOLL.GMP_BUILD --install-name=gnatcoll_gmp --build-name=$kind gmp/gnatcoll_gmp.gpr || return 1
+
+prefix:
+  _: $SCBI_PREFIX
+  cross: $SCBI_PREFIX/$SCBI_TARGET

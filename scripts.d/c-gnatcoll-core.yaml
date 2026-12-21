@@ -44,3 +44,7 @@ config-options:
 build: make $(config-options)
 
 install: make NORMALIZED_TARGET=$TARGET prefix=$PREFIX install
+
+prefix:
+  _: $SCBI_PREFIX
+  cross: $SCBI_PREFIX/$SCBI_TARGET

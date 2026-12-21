@@ -31,10 +31,12 @@ tests-env:
 
 out-of-tree: false
 
+pre-config: delete makefile.setup
+
 config:
-  _: delete makefile.setup && make prefix=$PREFIX setup
+  _: make prefix=$PREFIX setup
   cross:
-    _: delete makefile.setup && make prefix=$PREFIX TARGET=$TARGET setup
+    _: make prefix=$PREFIX TARGET=$TARGET setup
 
 build: make
 
@@ -44,3 +46,7 @@ tests: |-
   OPTIONS = "$OPTIONS"
   cd regtests && make build
   python3 ./testsuite.py --jobs=4 $OPTIONS
+
+prefix:
+  _: $SCBI_PREFIX
+  cross: $SCBI_PREFIX/$SCBI_TARGET

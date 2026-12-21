@@ -41,3 +41,7 @@ install:
   _: make -C gnatcoll_db2ada install && make -C xref install
   cross:
     _: make -C gnatcoll_db2ada install
+
+prefix:
+  _: $SCBI_PREFIX
+  cross: $SCBI_PREFIX/$SCBI_TARGET

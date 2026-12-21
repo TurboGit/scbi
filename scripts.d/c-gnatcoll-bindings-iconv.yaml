@@ -46,3 +46,7 @@ install: |-
   for kind in static relocatable static-pic:
       gprinstall $GOPTS -XLIBRARY_TYPE=$kind --build-var=GNATCOLL.ICONV_BUILD --install-name=gnatcoll_iconv --build-name=$kind iconv/gnatcoll_iconv.gpr || return 1
   true
+
+prefix:
+  _: $SCBI_PREFIX
+  cross: $SCBI_PREFIX/$SCBI_TARGET

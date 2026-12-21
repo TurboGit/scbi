@@ -24,3 +24,7 @@ build:
 install:
   _: make -j1 PREFIX=$PREFIX install-all-libs
   cross: make -j1 PREFIX=$PREFIX GPRFLAGS="--target=$TARGET" install-all-libs
+
+prefix:
+  _: $SCBI_PREFIX
+  cross: $SCBI_PREFIX/$SCBI_TARGET
