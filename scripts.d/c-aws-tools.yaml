@@ -36,6 +36,7 @@ out-of-tree: false
 config-options:
   common:
     - prefix=$PREFIX
+    - AWS_LIB=installed
     - DEBUG=$(get-build-type MAKE true)
   gnutls:
     - SOCKET=gnutls
