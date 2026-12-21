@@ -2,6 +2,7 @@ plugin: c-ada-cross-tools
 
 modules:
   - c-xmlada
+  - c-ada-toml
   - c-libgpr
   - c-gnatcoll
   - c-win32ada

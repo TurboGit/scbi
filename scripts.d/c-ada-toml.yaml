@@ -6,22 +6,30 @@ vcs:
   protocol: git
   url: https://github.com/pmderodat/ada-toml.git
 
+patches:
+  - ada-toml-opts.patch
+
 depends:
   - c-gnatcoll-core
   - c-libadalang
   - c-langkit-support
 
 build-depends:
+  - c-sandbox
   - p-gnat
   - host@c-gprbuild
 
 env:
   - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
 
+build-env:
+  cross:
+    - set-var GOPT --target=$TARGET
+
 out-of-tree: false
 
-build: make build
+build: make build GOPTS=$GOPT
 
-install: make prefix=$PREFIX install
+install: make prefix=$PREFIX GOPTS=$GOPT install
 
 prefix: NONE

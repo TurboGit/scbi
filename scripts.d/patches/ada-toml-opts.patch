@@ -1,0 +1,30 @@
+diff --git a/Makefile b/Makefile
+index db8b489..e146049 100644
+--- a/Makefile
++++ b/Makefile
+@@ -10,14 +10,14 @@ all: build
+ 
+ build: build-static build-static-pic build-relocatable
+ build-%:
+-	gprbuild -Pada_toml \
++	gprbuild -Pada_toml $(GOPTS) \
+ 		-XBUILD_MODE=$(BUILD_MODE) \
+ 		-XLIBRARY_TYPE=$* \
+ 		-p -j$(PROCESSORS)
+ 
+ install: install-static install-static-pic install-relocatable
+ install-%: build-%
+-	gprinstall -Pada_toml \
++	gprinstall -Pada_toml  $(GOPTS) \
+ 		-XBUILD_MODE=$(BUILD_MODE) \
+ 		-XLIBRARY_TYPE=$* \
+ 		--sources-subdir=include/ada-toml \
+@@ -29,7 +29,7 @@ install-%: build-%
+ 
+ clean: clean-static clean-static-pic clean-relocatable
+ clean-%:
+-	gprclean -Pada_toml \
++	gprclean -Pada_toml  $(GOPTS) \
+ 		-XBUILD_MODE=$(BUILD_MODE) \
+ 		-XLIBRARY_TYPE=$* \
+ 		-p
