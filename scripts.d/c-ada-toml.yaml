@@ -1,5 +1,8 @@
 plugin: c-ada-toml
 
+vars:
+  GOPT: $(if cross then "--target=$TARGET")
+
 vcs:
   proxy: default
   options: none
@@ -21,10 +24,6 @@ build-depends:
 
 env:
   - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
-
-build-env:
-  cross:
-    - set-var GOPT --target=$TARGET
 
 out-of-tree: false
 
