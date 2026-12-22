@@ -36,6 +36,7 @@ xxxx/xx/xx xx:xx:xx : autovarA (FAILED) autovarA auto mode must define a native 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : autovarB using standard variant
 xxxx/xx/xx xx:xx:xx :   ↳ squid-cgi v.vv not installed
+xxxx/xx/xx xx:xx:xx :   ↳ hint: to use the native variant, install squid-cgi
 
 xxxx/xx/xx xx:xx:xx : Building autovarB [default] (n/a)
 xxxx/xx/xx xx:xx:xx : native x86_64-linux-gnu
@@ -56,6 +57,7 @@ xxxx/xx/xx xx:xx:xx : End Building autovarB [default] (n/a)
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : autovarB using standard variant
 xxxx/xx/xx xx:xx:xx :   ↳ squid-cgi v.vv not installed
+xxxx/xx/xx xx:xx:xx :   ↳ hint: to use the native variant, install squid-cgi
 
 xxxx/xx/xx xx:xx:xx : Building autovarB [default] (n/a)
 xxxx/xx/xx xx:xx:xx : native x86_64-linux-gnu
@@ -65,6 +67,19 @@ xxxx/xx/xx xx:xx:xx : no build needed: versions matching
 xxxx/xx/xx xx:xx:xx : skip global install
 xxxx/xx/xx xx:xx:xx : End Building autovarB [default] (n/a)
 """)
+
+    # =============== B AUTO, a version requested ([v])
+    t.sh("sed -i 's/- squid-cgi/- squid-cgi:[v]/' scripts.d/autovarB.yaml")
+
+    #  the candidate (2.7) is recent enough: the hint
+    t.runs('./scbi autovarB/auto:2.5')
+    t.grep('squid-cgi 2.7 not installed')
+    t.grep('hint: to use the native variant, install squid-cgi')
+
+    #  too old: installing it would not select the native variant
+    t.runs('./scbi autovarB/auto:3.0')
+    t.grep('squid-cgi 2.7 not installed')
+    t.ngrep('hint:')
 
     # =============== C AUTO on command line
     t.runs('./scbi autovarC/auto')

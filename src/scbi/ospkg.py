@@ -269,6 +269,26 @@ class OsPackages:
             return ["n", str(NO_OS_PACKAGE), "0", "0", "NONE"]
         return result
 
+    def _installable(self, entries: list[list[str]]) -> list[str]:
+        """The packages to install for ``auto`` to select the native
+        variant, from the records of check_auto_variant; none when
+        installing them would not be enough (an unknown package, a version
+        of the distribution older than the one requested or not known) and
+        for the target of a cross build (its repository is not queried)."""
+        result: list[str] = []
+        if self.target:
+            return result
+        for _v, status, mver, osver, pkg in entries:
+            if status == str(VERSION_OK):
+                continue
+            if status != str(PKG_NOT_INSTALLED):
+                return []
+            required = get_version_number(mver)
+            if required not in ("", "0") and (osver == "0" or not check_versions(osver, ">=", required)):
+                return []
+            result.append(pkg)
+        return result
+
     def plan_auto_variant(self, builder, m: str) -> list[str]:
         """Port of ``handle-plan-auto-variant M``: its output lines
         (``0 M VALUE`` new plan entry, ``1 M MSG`` message, ``2 M MSG``
@@ -336,4 +356,7 @@ class OsPackages:
             elif status == str(NO_OS_PACKAGE):
                 osname = self.d.get("SCBI_TARGET_OS_NAME" if self.target else "SCBI_OS_NAME")
                 echo("1", *words(m), f"\u00a0\u00a0↳ no OS package on {osname}")
+        missing = self._installable(entries)
+        if missing:
+            echo("1", *words(m), f"\u00a0\u00a0↳ hint: to use the native variant, install {' '.join(missing)}")
         return lines
