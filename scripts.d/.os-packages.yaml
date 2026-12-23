@@ -895,6 +895,9 @@ packages:
   os@-python3-toml:
     dpkg: python3-toml
     rpm: python3-toml
+    cos~10: ''
+    fed: ''
+    fed~43: python3-toml
     mgw: mingw-w64-ucrt-x86_64-python-toml
   os@-python3-typing-extensions:
     dpkg: python3-typing-extensions
