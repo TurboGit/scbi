@@ -9,6 +9,7 @@ import yaml
 
 from scbi import state, statelegacy
 from scbi.errors import Exit
+from scbi.hooks.sandbox import make_link
 
 HOST = "x86_64-linux-gnu"
 
@@ -148,9 +149,9 @@ def legacy(tmp_path):
     put(tmp_path / "1", build_id="b1", build_deps="d1 dep\n", source_id="vcs-v2", build_ref="v2\n",
         binary_key="k1\n", manifest="./a\n")
     (tmp_path / "1" / "binary-key.json").write_text('{"env": {"A": "1"}}')
-    #  (Windows: no / in the target of a link)
-    os.symlink(os.path.join("..", "1"), m / f"{HOST}-all.x", target_is_directory=True)
-    os.symlink(f"{HOST}-all.x", m / "build", target_is_directory=True)
+    #  (made as the driver does: Windows has no / in the target of a link)
+    make_link("../1", str(m / f"{HOST}-all.x"))
+    make_link(f"{HOST}-all.x", str(m / "build"))
     #  a native build which failed; the build of another target
     put(m / f"{HOST}-native", source_id="native-NONE")
     put(m / "x86_64-w64-mingw32-all.x", build_id="b2")
