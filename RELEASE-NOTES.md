@@ -31,6 +31,15 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   testsuite or a `run` hook, and the modules depending on them (no
   longer part of the build id, see *Builds*). Extracted archives are
   extracted once more, without rebuild (see *Sources and updates*).
+- **Records of the sandbox**: the files `build-id*`, `build-deps*`,
+  `source-id*`, `source-ref`... of the sandbox are replaced by
+  `state.yaml`, one per module and one per build directory. An existing
+  sandbox is converted module by module when it is built, without any
+  rebuild. This is one way: a former driver rebuilds the modules
+  converted. The hooks reading these files must use `build-info` and
+  `source-refs` (`scbi lint` reports them, see *The command language*),
+  the scripts `scbi.api`. To force a build use `--force`, not the removal
+  of a `build-id` file.
 - **Functions are not hooks**: the functions of a plug-in
   (`functions:`) are no longer inherited with the plug-in; list the ones
   to inherit with the new key `functions:` of `inherit`. A function named
@@ -75,9 +84,19 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   `scbi lint` reports the `mv` commands it can replace.
 - **`calc <expression>`** (integer arithmetic, replaces `expr`) and
   **`format <format> <args>...`** (replaces `printf`): new functions.
+- **`build-info <field> [<module>]`** (a new function: source id, build
+  id, origin, reference and revision of the sources of a build) and
+  **`source-refs [<format>] <module>...`** (a new built-in: a line per
+  source reference) read the records of the sandbox.
 
 ## Builds
 
+- **A failing install is run again**: a module whose `post-install` or
+  `wrapup` hook failed was reported up to date (`no build needed`) by the
+  next run. The status of each step is now recorded, and the next run
+  restarts at the install (or the wrapup) when the build itself is still
+  valid. Changing only the install hooks of a module installs it again
+  without building it. `--force` still runs all the steps.
 - **Cross builds, a module built for the host and for the target**: the
   modules depending on it use the build id of its build for their target.
   They used the one of its last build, whatever the target: they were
@@ -234,6 +253,8 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   build plan in build order, and the calls of the functions of the
   plug-ins (`functions:`, e.g. a `ctest-dir` function in each plug-in,
   with a default in the environment file).
+- `Session.build_info` and `Session.source_refs` give the records of the
+  builds of the sandbox: ids, sources, dependencies and steps.
 - Demos in `tools/` (`scbi-info.py`, `scbi-deps.py`, `scbi-call.py`,
   `scbi-plan-walk.py`, see `tools/README.md`); documented in the
   *Python API* section of the manual.
