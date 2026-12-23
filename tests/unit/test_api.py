@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from scbi.api import Error, ModuleRef, Session
+from scbi.api import BuildInfo, Error, ModuleRef, Session, SourceRef
+from scbi.state import STEPS, Install
 
 TESTS = Path(__file__).resolve().parent.parent
 
@@ -131,6 +132,49 @@ def test_functions(root):
 def test_no_env_function(root):
     with session(root) as s:
         assert not s.has_function("lib1", "ctest-dir")
+
+
+def test_build_info(root):
+    ref = SourceRef("lib1", "git", "master", "sha-1", "db3b4969")
+    with session(root) as s:
+        assert s.build_info("lib1") is None
+        assert s.source_refs("lib1") == []
+        states = s.builder.states
+
+        def built(b):
+            b.source_id, b.build_id, b.refs = "vcs-master", "1234", [ref]
+            b.build_deps = [("lib2", "5678")]
+            b.set_complete()
+
+        states.update_build("lib1", "default", built)
+        states.update_build("lib1", "v1", lambda b: b.steps.update(setup="done", config="failed"))
+        states.update_module("lib1", lambda m: m.installs.update({s.target: Install("default", "/opt/l")}))
+    before = {p: p.read_bytes() for p in (root / ".root").rglob("state.yaml")}
+    with session(root) as s:
+        assert s.build_info("lib1") == BuildInfo(
+            module="lib1", variant="default", target=s.target, complete=True, source_id="vcs-master",
+            build_id="1234", sources=(ref,), dependencies=(("lib2", "5678"),),
+            steps=dict.fromkeys(STEPS, "done"), prefix="/opt/l")
+        assert s.source_refs("lib1") == [ref]
+        failed = s.build_info("lib1", "v1")
+        assert failed is not None
+        assert (failed.complete, failed.build_id, failed.prefix) == (False, "", "")
+        assert failed.steps == {"setup": "done", "config": "failed"}
+    assert len(before) == 3 and {p: p.read_bytes() for p in (root / ".root").rglob("state.yaml")} == before
+
+
+def test_build_info_former_records(root):
+    #  a sandbox of a former driver is read, never upgraded
+    with session(root) as s:
+        mdir = root / ".root" / "builds" / "lib1"
+        bdir = mdir / f"{s.target}-default"
+        bdir.mkdir(parents=True)
+        (bdir / "build-id").write_text("1234")
+        (mdir / "source-ref").write_text("lib1 git master sha-1 db3b4969\n")
+        info = s.build_info("lib1")
+        assert info is not None and info.complete and info.build_id == "1234"
+        assert info.sources == (SourceRef("lib1", "git", "master", "sha-1", "db3b4969"),)
+        assert sorted(p.name for p in mdir.rglob("*") if p.is_file()) == ["build-id", "source-ref"]
 
 
 def test_setup_error(root):

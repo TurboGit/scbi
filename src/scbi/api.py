@@ -3,7 +3,8 @@
 A :class:`Session` sets the driver up as ``scbi`` does for a sub-command
 (plug-ins directory, environment file, ini files, OS discriminants, build
 plan resolved), quietly, then gives access to the settings, the plug-ins,
-their dependencies, the functions of the plug-ins and the build plan::
+their dependencies, the functions of the plug-ins, the build plan and the
+records of the builds of the sandbox::
 
     from scbi.api import Session
 
@@ -29,9 +30,10 @@ from typing import Iterable
 from scbi.bashcompat import assoc_keys, words
 from scbi.errors import Exit
 from scbi.modref import ModuleRef, parse_module_ref, strip_host
+from scbi.state import SourceRef
 from scbi.tools.planwalk import Node
 
-__all__ = ["Dependency", "Error", "ModuleRef", "Node", "PluginInfo", "Session"]
+__all__ = ["BuildInfo", "Dependency", "Error", "ModuleRef", "Node", "PluginInfo", "Session", "SourceRef"]
 
 #  the dependency hooks and the kind of their dependencies
 DEPENDS_KINDS = {"depends": "default", "build-depends": "build", "tests-depends": "tests"}
@@ -85,6 +87,28 @@ class Dependency:
     installed: tuple[str, ...] = ()
     #  the reference as written in the plug-in
     ref: str = ""
+
+
+@dataclass(frozen=True)
+class BuildInfo:
+    """The records of the last build of a module (its build directory)."""
+
+    module: str
+    variant: str
+    target: str
+    #  all the steps are done; else the ids are the ones of the build
+    #  which failed or was stopped
+    complete: bool
+    source_id: str = ""
+    build_id: str = ""
+    #  its sources, several for an aggregate meta-module
+    sources: tuple[SourceRef, ...] = ()
+    #  the build ids of its dependencies: (module, build id)
+    dependencies: tuple[tuple[str, str], ...] = ()
+    #  the steps run: name -> done, failed or skipped
+    steps: dict[str, str] = field(default_factory=dict)
+    #  the global prefix this build is installed in, "" when it is not
+    prefix: str = ""
 
 
 #  qualifiers of a hook which are not variants
@@ -320,6 +344,35 @@ class Session:
         if status != 0:
             raise Error(f"cannot walk the dependencies of {' '.join(roots)}")
         return nodes
+
+    # -------------------------------------------------------------- builds
+
+    def build_info(self, module: str, variant: str | None = None) -> BuildInfo | None:
+        """The records of the last build of ``module`` for the target of
+        the session (variant: the one of the plan by default), None when
+        it was never built."""
+        from scbi import state
+
+        module = strip_host(module)
+        if variant is None:
+            variant = self.module_ref(module).variant
+        states = self.builder.states
+        built = states.build(module, variant)
+        if built == state.BuildState(module, built.target, variant):
+            return None
+        install = states.module(module).installs.get(built.target)
+        return BuildInfo(
+            module=module, variant=variant, target=built.target, complete=built.complete,
+            source_id=built.source_id, build_id=built.build_id,
+            sources=tuple(states.source_refs(module, variant)),
+            dependencies=tuple(built.build_deps), steps=dict(built.steps),
+            prefix=install.prefix if install is not None and install.variant == variant else "")
+
+    def source_refs(self, module: str, variant: str | None = None) -> list[SourceRef]:
+        """The sources of the last build of ``module``, several for an
+        aggregate meta-module; empty when it was never built."""
+        info = self.build_info(module, variant)
+        return list(info.sources) if info is not None else []
 
     # ----------------------------------------------------------- functions
 
