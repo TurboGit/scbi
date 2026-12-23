@@ -53,7 +53,8 @@ xxxx/xx/xx xx:xx:xx : skip global install
 xxxx/xx/xx xx:xx:xx : End Building svnstd [default] (trunk)
 """)
 
-    t.grep(*t.words('"svnstd subversion trunk revision r3" $REP/svnstd/source-ref'))
+    t.state('$REP/svnstd', 'sources', 'refs')
+    t.grep('svnstd subversion trunk revision r3')
 
     t.runs('./scbi --tests svnstd:v1')
 
@@ -93,7 +94,8 @@ xxxx/xx/xx xx:xx:xx : skip global install
 xxxx/xx/xx xx:xx:xx : End Building svnmlt [prj1] (v1.0)
 """)
 
-    t.grep(*t.words('"svnmlt subversion v1.0 revision r10" $REP/svnmlt/source-ref'))
+    t.state('$REP/svnmlt', 'sources', 'refs')
+    t.grep('svnmlt subversion v1.0 revision r10')
 
     t.runs('./scbi --tests svnmlt/prj2:v1')
 
@@ -114,6 +116,7 @@ xxxx/xx/xx xx:xx:xx : skip global install
 xxxx/xx/xx xx:xx:xx : End Building svnmlt [prj2] (v1)
 """)
 
-    t.grep(*t.words('"svnmlt subversion v1 revision r9" $REP/svnmlt/source-ref'))
+    t.state('$REP/svnmlt', 'sources', 'refs')
+    t.grep('svnmlt subversion v1 revision r9')
 
     t.sh('cd $TESTREPOS && rm -fr repostd repomlt')

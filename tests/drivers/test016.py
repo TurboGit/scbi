@@ -25,4 +25,5 @@ xxxx/xx/xx xx:xx:xx : tests completed
 xxxx/xx/xx xx:xx:xx : End Building test4 [default] (default)
 """)
 
-    t.grep(*t.words('"test4 mercurial default revision e6a1a52e9fb5" $REP/source-ref'))
+    t.state('$REP', 'sources', 'refs')
+    t.grep('test4 mercurial default revision e6a1a52e9fb5')

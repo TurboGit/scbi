@@ -29,7 +29,7 @@ xxxx/xx/xx xx:xx:xx : trigger: not yet built
 2022/01/04 19:22:11 : End Building dltar [default] (n/a)
 """)
 
-    t.runs('cat .root/builds/dltar/source-ref')
+    t.state('.root/builds/dltar', 'sources', 'refs')
     t.diff("""\
 dltar archive NONE sha-1 NONE
 """)
@@ -69,7 +69,7 @@ xxxx/xx/xx xx:xx:xx : trigger: sources changed
     t.runs('./scbi -d --parallel=2 dlapp')
     t.grep('Building dltar \\[default\\] (1)')
 
-    t.runs('cat .root/builds/dltar/source-ref')
+    t.state('.root/builds/dltar', 'sources', 'refs')
     t.diff("""\
 dltar archive 1 sha-1 NONE
 """)

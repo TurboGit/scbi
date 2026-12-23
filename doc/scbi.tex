@@ -935,7 +935,7 @@ The following options are supported:
 
 	\label{force-prefix}\index{force prefix}To rebuild some modules only, give them on the command line with the \code{force@} prefix: \code{scbi \ddash{}deps force@c-gmp c-mpfr} rebuilds \code{c-gmp} (all its variants handled, or the one given: \code{force@c-gmp/shared}), \code{c-mpfr} is built only when it is not up to date. The module is rebuilt also when it is reached as a dependency of another module of the command line. A module rebuilt keeps its build id when nothing changed: the modules depending on it are not rebuilt. As with \ddash{}force, a \code{force@} module is not looked up in the binary stores.
 
-	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies (of their builds for the target: in a cross build, a module built for the host too has two), and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item or a branch (\code{elif}, \code{else}) not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits, with or without a name (\seeref{inheritance}; or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The hooks not run by the build are not part of the build id either: the ones of the testsuite (\code{tests}, \code{pre-tests}, \code{post-tests}, \code{tests-env}, \code{tests-depends}; \ddash{}tests runs the testsuite of a module up to date too), \code{run}, \code{license}, \code{isolate} and \code{archive-sha256}. The functions and variables of the plug-in are, even when only these hooks use them. The build id of the sandbox is removed when a build starts and written when it completes: an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
+	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies (of their builds for the target: in a cross build, a module built for the host too has two), and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item or a branch (\code{elif}, \code{else}) not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits, with or without a name (\seeref{inheritance}; or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The hooks not run by the build are not part of the build id either: the ones of the testsuite (\code{tests}, \code{pre-tests}, \code{post-tests}, \code{tests-env}, \code{tests-depends}; \ddash{}tests runs the testsuite of a module up to date too), \code{run}, \code{license}, \code{isolate} and \code{archive-sha256}. The functions and variables of the plug-in are, even when only these hooks use them. The build is recorded as complete once its steps are done (\seeref{state-file}): an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
 
 	\item[-p | \ddash{}purge{[:only]}] Removes the build directory of the module, then builds it unless \code{only} is given. With \ddash{}deps all the modules handled (the dependencies too) are purged.
 
@@ -2059,12 +2059,11 @@ space; when a line has fewer words than specifications, the line stops
 after its last word. Trailing blanks are removed and a blank line gives
 an empty line. Other conversions (\code{\%d}...) are an error, as a file
 which cannot be read (nothing is printed). Used with a redirection, for
-example to gather the \code{source-ref} files of several modules in one
-aligned file:
+example to add the lines of a file to an aligned one:
 
 \begin{lstlisting}[language={yaml}]
 wrapup: |-
-  format-line "%-25s %-11s %-20s %-9s" source-ref >> $SCBI_BDIR/all-refs
+  format-line "%-25s %-11s %-20s %-9s" refs.txt >> $SCBI_BDIR/all-refs
 \end{lstlisting}
 
 gives for the line \code{c-aws-lib git master sha-1 db3b4969}:
@@ -5076,28 +5075,70 @@ This section describes the structure of the sandbox. It is generally not needed 
 	.4 <target>-steps.log \des{one line per step of a module: run, time, module, variant, step, wall and CPU seconds, SCBI\_JOBS, status (tab-separated)}.
 	.2 \textbf{[<module>]}.
 	.3 build $\rightarrow$ \des{symlink to current/latest target build dir}.
-	.3 build-id-<variant> \des{build id to check for changes}.
-	.3 build-deps-<variant> \des{build id of all dependencies}.
 	.3 src $\rightarrow$ \des{symlink to sources (vcs or archive)}.
 	.3 archive $\rightarrow$ \des{symlink to extracted archive}.
 	.3 \textbf{[archive-src]} \des{extract of archive}.
-	.3 archive-src-id \des{the archive extracted in archive-src: file, DIR and SHA-256 (written once the extraction completed)}.
-	.3 source-id \des{latest source-id (corresponding to build symlink)}.
-	.3 source-id<variant> \des{version of the source (archive or vcs)}.
-	.3 source-ref \des{the full source reference for QA purpose}.
-	.3 install-<target>-id \des{version of the module installed globally}.
+	.3 state.yaml \des{the records of the module: its sources, the archive extracted, its global installs}.
 	.3 vcs $\rightarrow$ \des{symlink to repository (.vcs or user's checkout)}.
 	.3 \textbf{[<target>-<variant>]} \des{directory, or symlink in flat mode}.
 	.4 \textbf{[logs]} \des{commands \& output for each steps}.
 	.4 \textbf{[build]} \des{build directory}.
-	.4 source-id \des{sha1 to identify the sources}.
-	.4 build-id \des{sha1 to identify the build}.
-	.4 build-deps \des{build-id of all dependencies}.
+	.4 state.yaml \des{the records of the build: its sources, build id, dependencies and steps}.
 	.4 \textbf{[install]} \des{installation directory}.
 	.4 manifest \des{list of all files in install above}.
 	.4 \textbf{[src]} \des{copy of ../src (hard links)}.
 }
 }
+
+\label{state-file}\index{state.yaml}\index{sandbox!state.yaml}What the driver
+knows of the builds is recorded in two files of the same format. The
+\file{state.yaml} of a module holds what its builds share:
+
+\begin{lstlisting}[language={yaml}]
+format: 1
+module: c-lcms2
+sources:                 # the last sources used (src)
+  source-id: vcs-2.16
+  refs:                  # several for an aggregate meta-module
+  - module: c-lcms2
+    origin: git
+    ref: '2.16'
+    id-kind: sha-1
+    id: 453bafeb85b4ef96498866b7a8eadcc74dff9223
+  archive: ...           # the archive extracted in archive-src
+installs:                # the global installs, per target
+  x86_64-linux-gnu:
+    variant: default
+    prefix: /opt/tools
+\end{lstlisting}
+
+and the one of \file{<target>-<variant>} a build:
+
+\begin{lstlisting}[language={yaml}]
+format: 1
+module: c-lcms2
+target: x86_64-linux-gnu
+variant: default
+sources: ...             # the sources built (source-id, refs)
+build-ref: '2.16'        # the reference the build directory is for
+build-id: 899b10b6372747d5f7046597470cc057
+build-deps:              # the build ids of the dependencies
+- module: c-cmake
+  build-id: 6ca1457c3283409af58de4113b2b519a
+steps:                   # done or failed
+  setup: done
+  config: done
+  build: done
+  install: done
+  wrapup: done
+binary-store: ...        # the key in the binary stores
+\end{lstlisting}
+
+These files are written by the driver and are not to be changed: to build
+a module again use \ddash{}force or \ddash{}purge. The sandbox of a former version of
+SCBI, which had a file per record (\file{build-id}, \file{source-ref}...),
+is converted when its modules are handled, without building them again;
+the former version would then build them again.
 
 \begin{quote}
 	On Windows a symbolic link needs a privilege (or the developer mode): without it, the links made by the driver (\file{build}, the directories of \ddash{}flat, the sources, the links of a zip archive) are directory junctions, else copies (a file is copied). Removing a link or a junction never removes its target. With a Windows Python, a script run by a command hook (\code{./configure}, \code{./autogen.sh}...) is given to the interpreter of its \code{\#!} line (\code{sh} without one), found in \code{PATH}; \code{PATH} is kept in the Windows form, and a list of paths set for Linux in a variable whose name ends with \code{PATH} (\code{set-var LIBRARY\_PATH .:\$PWD/lib:\$LIBRARY\_PATH}) is converted to the Windows form (\code{;} separated, the drive letters kept), as MSYS2 converts it for a Windows program. An absolute POSIX path given to a built-in command (\code{copy /etc/x}, \code{make-dir /tmp/y}...) is the one of MSYS2, as for the MSYS2 tools run by the hooks (\code{cygpath}); the messages show its real location (\code{D:/msys64/etc/x}). \code{scbi replay \ddash{}script} writes the same Bash script as on Linux, run with the bash of MSYS2. A parallel build (\ddash{}parallel) is the one of Linux: its build slots are a named semaphore, its locks are file locks (\code{LockFileEx}), and a module failing or interrupted is killed with its processes (\code{make}, the compilers).

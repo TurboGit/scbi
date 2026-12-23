@@ -19,7 +19,8 @@ xxxx/xx/xx xx:xx:xx : skip global install
 xxxx/xx/xx xx:xx:xx : End Building mautov [native] ($GVER)
 """))
 
-    t.grep(*t.words('"mautov none native revision $GVER" $REP/source-ref'))
+    t.state('$REP', 'sources', 'refs')
+    t.grep(*t.words('"mautov none native revision $GVER"'))
 
     t.runs('./scbi mautov/auto:99.99.09')
 

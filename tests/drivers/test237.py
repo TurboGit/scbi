@@ -1,6 +1,6 @@
 def test(t):
     #  The sources extracted from an archive are used again only when they
-    #  are complete (stamp archive-src-id, written last) and come from the
+    #  are complete (recorded last) and come from the
     #  same archive file, sub-directory and content.
 
     t.sh("""\
@@ -41,7 +41,7 @@ mkplugin
     t.grep("extract archive stamp-src.tar.bz2")
     t.runs("cat .root/builds/stamp/src/a.txt")
     t.clean_diff("v1\n")
-    t.runs("cat .root/builds/stamp/archive-src-id")
+    t.state('.root/builds/stamp', 'sources', 'archive', 'file')
     t.grep("^stamp-src.tar.bz2$")
 
     #  a local archive, same content: not extracted again with --update
@@ -60,7 +60,7 @@ echo '<!DOCTYPE html>' > .root/.archives/stamp-src.tar.bz2.sha1
     t.grep("extract archive stamp-src.tar.bz2")
     t.runs("cat .root/builds/stamp/src/a.txt")
     t.clean_diff("v2\n")
-    t.runs("cat .root/builds/stamp/source-ref")
+    t.state('.root/builds/stamp', 'sources', 'refs')
     t.clean_diff("stamp archive 1 sha-1 NONE\n")
 
     #  the sub-directory of the archive changed: extracted again, even
@@ -75,14 +75,14 @@ echo '<!DOCTYPE html>' > .root/.archives/stamp-src.tar.bz2.sha1
     t.runs("./scbi stamp:#1")
     t.ngrep("extract archive")
 
-    #  no stamp (an interrupted extraction): extracted again, without and
+    #  not recorded (an interrupted extraction): extracted again, without and
     #  with --update
 
-    t.sh("rm .root/builds/stamp/archive-src-id")
+    t.sh("sed -i '/^  archive:/,/^[^ ]/{/^   *file:/d}' .root/builds/stamp/state.yaml")
     t.runs("./scbi stamp:#1")
     t.grep("extract archive stamp-src.tar.bz2")
 
-    t.sh("rm .root/builds/stamp/archive-src-id")
+    t.sh("sed -i '/^  archive:/,/^[^ ]/{/^   *file:/d}' .root/builds/stamp/state.yaml")
     t.runs("./scbi --update stamp:#1")
     t.grep("extract archive stamp-src.tar.bz2")
     t.runs("cat .root/builds/stamp/src/b.txt")

@@ -7,7 +7,8 @@ def test(t):
     t.binary_stores('file://$S/a')
 
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b1 lib3:#v1.2')
-    t.runs('ls $ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native/binary-key')
+    t.state('$ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native', 'binary-store', 'key')
+    t.grep('.')
     t.runs('ls $S/a/x86_64-linux-gnu')
     t.clean_diff("""\
 lib3
@@ -20,24 +21,28 @@ lib3
     # another sandbox: lib3 installed from the store
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b2 lib3:#v1.2')
     t.grep('trigger: from binary store file://')
-    t.runs('cmp $ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native/binary-key'
-           ' $ROOTDIR/.root/b2/inhnat/x86_64-linux-gnu-native/binary-key')
+    key1 = t.state('$ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native', 'binary-store', 'key')
+    t.state('$ROOTDIR/.root/b2/inhnat/x86_64-linux-gnu-native', 'binary-store', 'key')
+    t.diff(key1)
 
     # a sandbox built before the binary store: the key of the native
     # variant (up to date) is recorded at the next run, lib3 is then
     # written to the store at its next build
     t.binary_stores()
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b3 lib3:#v1.2')
-    t.nruns('ls $ROOTDIR/.root/b3/inhnat/x86_64-linux-gnu-native/binary-key')
+    t.state('$ROOTDIR/.root/b3/inhnat/x86_64-linux-gnu-native', 'binary-store', 'key')
+    t.ngrep('.')
     t.binary_stores('file://$S/c')
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b3 lib3:#v1.2')
-    t.runs('ls $ROOTDIR/.root/b3/inhnat/x86_64-linux-gnu-native/binary-key')
-    t.runs('ls $ROOTDIR/.root/b3/lib3/x86_64-linux-gnu-default/binary-key')
+    t.state('$ROOTDIR/.root/b3/inhnat/x86_64-linux-gnu-native', 'binary-store', 'key')
+    t.grep('.')
+    t.state('$ROOTDIR/.root/b3/lib3/x86_64-linux-gnu-default', 'binary-store', 'key')
+    t.grep('.')
 
     # a different OS package list: another key for the native variant
-    t.runs('cat $ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native/binary-key > key1')
     t.sh('''cat >> scripts.d/inhnat.yaml <<'XEOF'
       - os@-make
 XEOF''')
     t.runs('./scbi --deps --build-dir=$ROOTDIR/.root/b1 lib3:#v1.2')
-    t.nruns('cmp key1 $ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native/binary-key')
+    t.state('$ROOTDIR/.root/b1/inhnat/x86_64-linux-gnu-native', 'binary-store', 'key')
+    t.ngrep(key1.strip())

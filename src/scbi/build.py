@@ -20,7 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from scbi import steptime
+from scbi import state, steptime
 from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
 from scbi.env import Environment
@@ -66,14 +66,6 @@ def _read_first_line(path: Path) -> str:
         return ""
 
 
-def _same(a: Path, b: Path) -> bool:
-    """diff -q a b succeeds."""
-    try:
-        return Path(a).read_bytes() == Path(b).read_bytes()
-    except OSError:
-        return False
-
-
 #  set in the environment of a run for the host of a host@ dependency
 HOST_BUILD_ENV = "SCBI_HOST_BUILD"
 
@@ -81,6 +73,10 @@ HOST_BUILD_ENV = "SCBI_HOST_BUILD"
 class Builder:
     def __init__(self, driver):
         self.d = driver
+        #  the build records of the sandbox
+        self.states = state.of(driver)
+        #  (module, variant) -> the ids computed by this run
+        self._wanted: dict[tuple[str, str], state.Wanted] = {}
         self.modules_list: list[str] = []
         self.handled: set[str] = set()
         #  the host@ dependencies built for the host in this run
@@ -109,6 +105,10 @@ class Builder:
         self.agg_metas: tuple[str, ...] = parallel.worker_agg_metas(driver)
 
     # ------------------------------------------------------------ helpers
+
+    def wanted(self, module: str, variant: str) -> state.Wanted:
+        """The ids of the module computed by this run."""
+        return self._wanted.setdefault((module, variant), state.Wanted())
 
     def get(self, name: str) -> str:
         return self.d.get(name)
@@ -219,28 +219,25 @@ class Builder:
         return val + (f"/{file}" if file else "")
 
     def dep_build_id(self, module: str, variant: str) -> str:
-        """The file of the build id of a dependency for the target of this
-        run: the one of its build for this target (its target directory, no
-        change made, the flat link followed), else the one of its last
-        build (``build-id-<variant>`` of the module, shared by all the
-        targets: in a cross build a module built for the host too has the
-        build id of the last of the two builds there)."""
-        bdir = self.get("SCBI_BDIR")
-        tdf = f"{bdir}/{module}/{self.get('SCBI_TARGET')}-{variant}"
-        path = f"{os.path.realpath(tdf) if sandbox.is_link(tdf) else tdf}/build-id"
-        return path if os.path.isfile(path) else f"{bdir}/{module}/build-id-{variant}"
+        """The build id of a dependency for the target of this
+        run (of its last build, also when it is not complete), "" when it
+        was never built."""
+        return self.states.build(module, variant).build_id
 
     def is_host_dep(self, modref: str) -> bool:
         """A ``host@`` dependency in a cross build: the build of the module
         for the host is used (in a native build it is the module itself)."""
         return is_host_prefixed(modref) and self.get("SCBI_HOST") != self.get("SCBI_TARGET")
 
-    def host_dir(self, module: str, variant: str, file: str = "") -> str:
+    def host_dir(self, module: str, variant: str) -> str:
         """The target directory of the build of ``module`` for the host (no
         change made, the flat link followed)."""
-        tdf = f"{self.get('SCBI_BDIR')}/{module}/{self.get('SCBI_HOST')}-{variant}"
-        val = os.path.realpath(tdf) if sandbox.is_link(tdf) else tdf
-        return val + (f"/{file}" if file else "")
+        tdf = self.states.build_dir(module, variant, self.get("SCBI_HOST"))
+        return os.path.realpath(tdf) if sandbox.is_link(tdf) else tdf
+
+    def host_state(self, module: str, variant: str) -> state.BuildState:
+        """The records of the build of ``module`` for the host."""
+        return self.states.build(module, variant, self.get("SCBI_HOST"))
 
     def hook_value(self, module: str, variant: str, hook: str) -> str | None:
         tvdir = self.target_dir(module, variant)
@@ -277,7 +274,6 @@ class Builder:
 
     def is_module_up_to_date(self, modref: str, formodule: str, module: str, variant: str, ref: str) -> int:
         """Port of ``is-module-up-to-date``."""
-        bdir = Path(self.get("SCBI_BDIR"))
         #  check-archive-exists ... && kind=VERSION (kind is not used after)
         archive_exists(self, module, variant, ref)
 
@@ -302,12 +298,9 @@ class Builder:
         else:
             mver = VERSION_OK
 
-        tvdir = Path(self.target_dir(module, variant))
-        mod_dir = bdir / module
-        if (mod_dir / "source-id").is_file() and not (tvdir / "source-id").is_file():
-            rsid = not _same(mod_dir / f"source-id-{variant}", mod_dir / "source-id")
-        else:
-            rsid = not _same(mod_dir / f"source-id-{variant}", tvdir / "source-id")
+        wanted = self.wanted(module, variant)
+        built = self.states.build(module, variant)
+        rsid = bool(built.source_id) and built.source_id != wanted.source_id
 
         #  get-version-number VAR $value: unquoted, first word only
         mver = get_version_number((words(mver) or [""])[0])
@@ -316,11 +309,11 @@ class Builder:
         #  --force, force@<module>
         forced = self.d.is_forced(module, variant)
         if forced:
-            (tvdir / "build-id").unlink(missing_ok=True)
+            self.states.update_build(module, variant, lambda s: s.steps.clear())
             rbid = ebid = True
         else:
-            ebid = not (tvdir / "build-id").is_file()
-            rbid = not _same(mod_dir / f"build-id-{variant}", tvdir / "build-id")
+            ebid = not built.complete
+            rbid = ebid or built.build_id != wanted.build_id
 
         cver = check_versions(nref, ">", mver)
 
@@ -343,7 +336,7 @@ class Builder:
     def fresh_build_dir(self, module: str, variant: str, ref: str, tvdir: str) -> None:
         """The build directory of an out-of-tree module, configured and built
         again, is removed when the reference it was built from (version,
-        branch: build-ref of the sandbox) is not the one built now: what an
+        branch: build-ref of its state) is not the one built now: what an
         earlier configuration left there (a CMake cache...) is for other
         sources. A new commit of the same branch keeps it (incremental
         build). Not without a record (builds of a former driver) nor when
@@ -353,15 +346,29 @@ class Builder:
             return
         #  the reference as the build displays it (NONE: the default branch)
         ref = self.display_ref(module, variant, ref)
-        record = Path(tvdir, "build-ref")
-        before = _read_first_line(record)
+        before = self.states.build(module, variant).build_ref
         build = f"{tvdir}/build{self.get('SCBI_LNK')}"
         if before and before != ref and os.path.lexists(build):
             self.ilog(module, f"build directory removed: built from {before}, now {ref}")
             _rm(build)
-        write_text(record, ref + "\n")
+        self.states.update_build(module, variant, lambda s: setattr(s, "build_ref", ref))
 
     # ------------------------------------------------------------ records
+
+    def start_build(self, module: str, variant: str) -> None:
+        """The records of a build starting: its ids, no step done."""
+        wanted = self.wanted(module, variant)
+
+        def start(s: state.BuildState) -> None:
+            s.steps.clear()
+            s.binary_key, s.binary_components = "", None
+            #  none for a native variant: the one of its first installation
+            if wanted.build_id:
+                s.build_id = wanted.build_id
+            if wanted.build_deps is not None:
+                s.build_deps = wanted.build_deps
+
+        self.states.update_build(module, variant, start)
 
     def record_build_plan(self, module: str, variant: str) -> None:
         """Port of ``record-build-plan``."""
@@ -415,18 +422,14 @@ class Builder:
         lines.append(")")
         write_text(path, text + "\n".join(lines) + "\n")
 
-    def triggered_by(self, module: str, drefs: Path, build_deps: Path) -> None:
+    def triggered_by(self, module: str, variant: str, built: state.BuildState) -> None:
         """Port of ``triggered-by``: dependencies whose build id changed."""
-        if not (drefs.is_file() and build_deps.is_file()):
+        if not built.build_deps:
             return
-        old = {ln.split()[0] for ln in build_deps.read_text(encoding="utf-8").splitlines() if ln.split()}
-        changed = []
-        for ln in drefs.read_text(encoding="utf-8").splitlines():
-            f = ln.split()
-            if f and f[0] not in old:
-                changed.append(f)
-        for f in sorted(changed, key=lambda f: f[1:] and f[1]):
-            self.ilog(module, f"  ↳ {f[1] if len(f) > 1 else ''} changed")
+        old = {bid for _, bid in built.build_deps}
+        for name, bid in sorted(self.wanted(module, variant).build_deps or []):
+            if bid not in old:
+                self.ilog(module, f"  ↳ {name} changed")
 
     # -------------------------------------------------------------- prefix
 
@@ -447,7 +450,9 @@ class Builder:
             idest = idir.replace(bdir, "<sandbox>", 1) if bdir else idir
             idest = idest.replace(home, "$HOME", 1) if home else idest
             self.ilog(module, "copy install into", idest)
-            write_text(Path(bdir, module, f"install-{self.get('SCBI_TARGET')}-id"), f"{variant}\n{idir}\n")
+            target = self.get("SCBI_TARGET")
+            self.states.update_module(
+                module, lambda s: s.installs.update({target: state.Install(variant, idir)}))
             sudo = []
             try:
                 os.makedirs(idir, exist_ok=True)
@@ -586,6 +591,8 @@ class Builder:
         os.makedirs(f"{tvdir}/logs", exist_ok=True)
         if self.get("DO_FLAT") == "yes":
             os.makedirs(f"{bdir}/{module}", exist_ok=True)
+        if self.get("DRY_RUN") != "yes":
+            self.states.upgrade(module)
 
         if d.registry.loaded.get(f"{module}.{variant}") == "meta":
             #  in a sub-shell in Bash
@@ -602,8 +609,7 @@ class Builder:
                 raise Exit(1)
             return
 
-        drefs = Path(bdir, module, f"build-deps-{variant}")
-        drefs.unlink(missing_ok=True)
+        self.wanted(module, variant).build_deps = None
 
         if self.get("DEPS") == "yes":
             #  in a sub-shell in Bash
@@ -711,7 +717,6 @@ class Builder:
 
         d = self.d
         bdir = self.get("SCBI_BDIR")
-        mdir = f"{bdir}/{meta}"
         reg = d.registry
         cross = d.runner().cross
         vdisp = " ".join(variant.split("."))
@@ -771,12 +776,12 @@ class Builder:
 
         do_agg_prefix = False
         tvmdir = ""
+        wanted = self.wanted(meta, variant)
         if self.get("DEPS") == "yes" or (not fct_setup and not fct_wrapup):
-            Path(mdir, "source-ref").unlink(missing_ok=True)
+            refs: list[state.SourceRef] = []
             tvmdir = self.target_dir(meta, variant)
-            drefs = Path(bdir, meta, f"build-deps-{variant}")
             shutil.rmtree(f"{tvmdir}/install", ignore_errors=True)
-            drefs.unlink(missing_ok=True)
+            wanted.build_deps = None
             mods = d.runner().variant_values(
                 meta, variant, "modules", [self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), variant],
                 d.plan, self.modules_list)
@@ -793,34 +798,40 @@ class Builder:
                     self.agg_metas = saved_metas
                 info = (d.plan.module_ref(m, meta) + [""] * 4)[:4]
                 mname, mvariant, mref = info[0], info[1], info[3]
-                self.record_dref(m, mvariant, drefs)
+                self.record_dref(m, mvariant, wanted)
                 if mref == "skip":
                     continue
                 if fct_agg:
                     idir = self.target_dir(m, mvariant, "install")
                     if agg_mode != "no" and os.path.isdir(idir):
                         if agg_mode == "recursive":
-                            self.sync_recursive(meta, variant, m, tvmdir, mdir, agg)
+                            self.sync_recursive(meta, variant, m, tvmdir, refs, agg)
                         else:
                             agg.add(mname, self.target_dir(m, mvariant))
                             self.sync_dir(meta, variant, idir, f"{tvmdir}/.")
-                    _append_file(Path(bdir, m, "source-ref"), Path(mdir, "source-ref"))
+                    refs += self.states.source_refs(mname, mvariant)
             if self.aggregate_conflicts(meta, agg):
                 return 1
+            self.states.update_module(meta, lambda s: setattr(s, "refs", refs))
+            self.states.update_build(meta, variant, lambda s: setattr(s, "refs", refs))
             do_agg_prefix = True
 
         is_utd = "no"
         tvdir = self.target_dir(meta, variant)
-        os.chdir(mdir)
-        write_text(Path(f"build-id-{variant}"),
-                   build_id(self, self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), formodule, meta, variant))
+        os.chdir(f"{bdir}/{meta}")
+        wanted.build_id = build_id(self, self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), formodule, meta, variant)
+        built = self.states.build(meta, variant)
         forced = d.is_forced(meta, variant)
-        if _same(Path(f"build-id-{variant}"), Path(tvdir, "build-id")) and not forced:
+        if built.complete and built.build_id == wanted.build_id and not forced:
             is_utd = "yes"
         else:
-            #  written when the wrapup completed: an interrupted or failed
+            #  complete when the wrapup is done: an interrupted or failed
             #  wrapup is run again at the next run
-            Path(tvdir, "build-id").unlink(missing_ok=True)
+            def start_wrapup(s: state.BuildState) -> None:
+                s.steps.clear()
+                s.build_id = wanted.build_id
+
+            self.states.update_build(meta, variant, start_wrapup)
 
         d.log.line_sep()
         self.ilog(meta, "%BMetamodule", f"%t{meta}%c", f"[%g{vdisp}%c]", "wrapup")
@@ -830,17 +841,18 @@ class Builder:
         if is_utd == "no":
             if forced:
                 self.ilog(meta, "trigger: forced")
-            elif Path(tvdir, "build-deps").is_file():
+            elif built.build_deps:
                 self.ilog(meta, "trigger: build not up-to-date")
-                self.triggered_by(meta, Path(f"build-deps-{variant}"), Path(tvdir, "build-deps"))
-            elif Path(f"build-deps-{variant}").is_file():
+                self.triggered_by(meta, variant, built)
+            elif wanted.build_deps:
                 self.ilog(meta, "trigger: not yet built")
             if internal_wrapper(fct_wrapup) != 0:
                 return 1
-            shutil.copy(f"build-id-{variant}", f"{tvdir}/build-id")
+            self.states.update_build(meta, variant, lambda s: s.set_complete())
 
-        if Path(f"build-deps-{variant}").is_file():
-            shutil.copy(f"build-deps-{variant}", f"{tvdir}/build-deps")
+        deps = wanted.build_deps
+        if deps is not None and deps != built.build_deps:
+            self.states.update_build(meta, variant, lambda s: setattr(s, "build_deps", deps))
 
         from scbi.binstore import flow as binflow
 
@@ -920,7 +932,7 @@ class Builder:
         for modref in self.host_depends(module, variant):
             hmodule, hvariant = (self.d.plan.module_ref(modref, module) + ["", ""])[:2]
             hvariant = self.host_variant(modref, hmodule, hvariant)
-            if not os.path.isfile(self.host_dir(hmodule, hvariant, "build-id")):
+            if not self.host_state(hmodule, hvariant).complete:
                 self.elog(module, f"{modref}: not built for {self.get('SCBI_HOST')},",
                           f"run scbi {strip_host(modref)} or use --deps")
                 raise Exit(1)
@@ -954,7 +966,7 @@ class Builder:
         prefix = f"{module}+{self.host_variant(modref, module, variant)}+"
         return any(h.startswith(prefix) for h in handled)
 
-    def handle_host_depends(self, modref: str, module: str, variant: str, drefs: Path) -> int:
+    def handle_host_depends(self, modref: str, module: str, variant: str, wanted: state.Wanted) -> int:
         """A host@ dependency with --deps in a cross build: the module built
         for the host by a driver run without --target (once per run), its
         build id recorded for the dependent. Returns the status."""
@@ -964,10 +976,9 @@ class Builder:
             self.host_built.add(key)
             if self.build_for_host(modref, module, variant) != 0:
                 return 1
-        bid = Path(self.host_dir(module, self.host_variant(modref, module, variant), "build-id"))
-        if bid.is_file():
-            with open(drefs, "a", encoding="utf-8", newline="\n") as f:
-                f.write(f"{_read_first_line(bid)} {module}\n")
+        built = self.host_state(module, self.host_variant(modref, module, variant))
+        if built.complete:
+            wanted.build_deps = [*(wanted.build_deps or []), (module, built.build_id)]
         elif self.get("DRY_RUN") != "yes":
             self.elog(module, f"not built for {self.get('SCBI_HOST')}")
             return 1
@@ -1081,12 +1092,11 @@ class Builder:
         sys.stdout.flush()
         return proc.wait()
 
-    def record_dref(self, module: str, variant: str, file: Path) -> None:
-        """Port of ``record-dref``."""
-        biv = Path(self.dep_build_id(module, variant))
-        if biv.is_file():
-            with open(file, "a", encoding="utf-8", newline="\n") as f:
-                f.write(f"{_read_first_line(biv)} {module}\n")
+    def record_dref(self, module: str, variant: str, wanted: state.Wanted) -> None:
+        """Port of ``record-dref``: the build id of a dependency."""
+        bid = self.dep_build_id(module, variant)
+        if bid:
+            wanted.build_deps = [*(wanted.build_deps or []), (module, bid)]
 
     def module_name(self, modref: str, formodule: str) -> str:
         """Port of ``get-module-name`` (FORMODULE of the caller)."""
@@ -1115,14 +1125,14 @@ class Builder:
 
         finfo = (d.plan.module_ref(formodule) + [""] * 4)[:4]
         fmodule, fvariant = finfo[0], finfo[1]
-        drefs = Path(self.get("SCBI_BDIR"), fmodule, f"build-deps-{fvariant}")
+        wanted = self.wanted(fmodule, fvariant)
 
         if self.is_host_dep(modref):
-            return self.handle_host_depends(modref, module, variant, drefs)
+            return self.handle_host_depends(modref, module, variant, wanted)
 
         if kind == "DEV":
             self.handle_module(formodule, modref, depends_kind, is_aggregated)
-            self.record_dref(module, variant, drefs)
+            self.record_dref(module, variant, wanted)
             return 0
 
         os.chdir(self.get("SCBI_ROOT"))
@@ -1153,7 +1163,7 @@ class Builder:
             return 0 if self.get("DO_WARNING_EXTERNAL") == "yes" else 1
 
         self.handle_module(fmodule, modref, depends_kind, is_aggregated)
-        self.record_dref(module, variant, drefs)
+        self.record_dref(module, variant, wanted)
         return 0
 
     def sync_dir(self, module: str, variant: str, src: str, dst: str) -> int:
@@ -1161,11 +1171,11 @@ class Builder:
         sys.stdout.flush()
         return generic_steps.Generic(self, "@root", module, variant, "").sync_dir(src, dst)
 
-    def sync_recursive(self, meta: str, variant: str, module: str, tvmdir: str, mdir: str,
-                       agg=None) -> None:
+    def sync_recursive(self, meta: str, variant: str, module: str, tvmdir: str,
+                       refs: list[state.SourceRef], agg=None) -> None:
         """``do-sync`` of a recursive aggregate: the installation of
-        ``module`` and of its dependencies copied into the meta-module."""
-        bdir = self.get("SCBI_BDIR")
+        ``module`` and of its dependencies copied into the meta-module, their
+        source references added to ``refs``."""
 
         def do_sync(argv: list[str]) -> None:
             a = argv + ["", ""]
@@ -1177,7 +1187,7 @@ class Builder:
                 if agg is not None:
                     agg.add(smodule, self.target_dir(smodule, svariant))
                 self.sync_dir(meta, variant, idir, f"{tvmdir}/.")
-            _append_file(Path(bdir, smodule, "source-ref"), Path(mdir, "source-ref"))
+            refs.extend(self.states.source_refs(smodule, svariant))
 
         Walker(self).walk("for-all-modules-depends-with-meta", do_sync, module, name="do-sync")
 
@@ -1308,7 +1318,7 @@ class Builder:
                 if session.compute() and self.binary_store_lookup(module, variant) and session.lookup():
                     msg = f"trigger: from binary store {session.store_name}"
                     d.registry.functions[f"{module}-cached"] = Commands("true")
-            elif not Path(tvdir, binflow.KEY_FILE).is_file() and Path(tvdir, "build-id").is_file():
+            elif (built := self.states.build(module, variant)).complete and not built.binary_key:
                 if self.module_environment(module, variant, [
                         ("handle-build-depends-env", formodule, modref),
                         ("handle-env", formodule, modref),
@@ -1332,25 +1342,23 @@ class Builder:
                 self.ilog(module, *msg.split(" "))
             d.set("STEPS", "tests" if self.get("DO_TEST") != "no" else "")
         else:
-            #  The sandbox is about to change: the build id of the previous
-            #  build is removed first, the generic install writes the new
-            #  one when the build completes. An interrupted or failed build
-            #  is then redone at the next run, even with the same build id.
-            Path(tvdir, "build-id").unlink(missing_ok=True)
-            Path(tvdir, "binary-key").unlink(missing_ok=True)
-            Path(tvdir, "binary-key.json").unlink(missing_ok=True)
+            #  The sandbox is about to change: the steps of the previous
+            #  build are no more done, the generic install sets the build
+            #  complete. An interrupted or failed build is then redone at
+            #  the next run, even with the same build id.
+            built = self.states.build(module, variant)
+            self.start_build(module, variant)
             if msg:
                 self.ilog(module, *msg.split(" "))
-            if status == B_NOT_UPTODATE and Path(tvdir, "build-deps").is_file():
-                self.triggered_by(module, Path(bdir, module, f"build-deps-{variant}"),
-                                  Path(tvdir, "build-deps"))
+            if status == B_NOT_UPTODATE:
+                self.triggered_by(module, variant, built)
             self.record_build_plan(module, variant)
             self.record_module_env(module, variant)
             self.write_env_cmd(module, variant, envtmp)
             if self.get("DO_INSTALL") != "no" and self.get("SCBI_IS_FROM_CACHE") == "no":
                 shutil.rmtree(f"{tvdir}/install", ignore_errors=True)
-                Path(bdir, module, "install-id").unlink(missing_ok=True)
-                Path(bdir, module, f"install-{self.get('SCBI_TARGET')}-id").unlink(missing_ok=True)
+                target = self.get("SCBI_TARGET")
+                self.states.update_module(module, lambda s: s.installs.pop(target, None))
             if (self.get("SAFE_MODE") == "yes" and self.get("SCBI_ISOOT") == "true"
                     and self.get("DO_BUILD") == "yes"):
                 _rm(f"{tvdir}/build{lnk}")
@@ -1484,17 +1492,6 @@ class Builder:
                                              formodule, modref, depends_kind, "no", is_aggregated, is_uptodate))
             self.ilog(module, "final", "step", "completed")
         return 0, is_uptodate
-
-
-def _append_file(src: Path, dst: Path) -> None:
-    """cat SRC >> DST (an error message when SRC is missing, as cat)."""
-    try:
-        data = src.read_bytes()
-    except OSError:
-        sys.stderr.write(f"cat: {src}: No such file or directory\n")
-        return
-    with open(dst, "ab") as f:
-        f.write(data)
 
 
 def _rm(path: str) -> None:

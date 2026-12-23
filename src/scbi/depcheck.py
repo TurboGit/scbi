@@ -49,6 +49,7 @@ import re
 import shutil
 import subprocess
 
+from scbi import state
 from scbi.bashcompat import words
 from scbi.modref import is_host_prefixed, strip_host
 
@@ -214,22 +215,16 @@ class Owners:
         self.dev: set[str] = set()
         self.roots: set[str] = set()
         bdir, target = driver.get("SCBI_BDIR"), driver.get("SCBI_TARGET")
-        try:
-            modules = sorted(os.listdir(bdir))
-        except OSError:
-            modules = []
-        for module in modules:
-            idfile = os.path.join(bdir, module, f"install-{target}-id")
+        states = state.of(driver)
+        for module in states.modules():
             installs: list[tuple[str, str]] = []
-            try:
-                with open(idfile, encoding="utf-8", errors="surrogateescape") as f:
-                    lines = f.read().splitlines()
-                variant, idir = (lines + ["", ""])[:2]
-                tv = os.path.join(bdir, module, f"{target}-{variant}", "install")
+            inst = states.module(module).installs.get(target)
+            if inst is not None:
+                tv = os.path.join(bdir, module, f"{target}-{inst.variant}", "install")
                 installs.append((tv, tv))
-                if idir and idir.upper() != "NONE":
-                    installs.append((tv, idir))
-            except OSError:
+                if inst.prefix and inst.prefix.upper() != "NONE":
+                    installs.append((tv, inst.prefix))
+            else:
                 #  not installed globally (prefix NONE...): its sandbox
                 #  installation still counts
                 for tv in glob.glob(os.path.join(bdir, module, f"{target}-*", "install")):

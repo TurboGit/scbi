@@ -23,7 +23,7 @@ import tempfile
 from collections.abc import Callable
 from typing import Protocol
 
-from scbi import coreutils
+from scbi import coreutils, state
 from scbi.bashcompat import words
 from scbi.hooks import sandbox
 from scbi.sources.archive import extract, registry
@@ -103,8 +103,8 @@ def _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, t
                  archives, bdir, log, logger, out, downloaded: int | None = None, version: str = "") -> int:
     """``downloaded``: the archive already checked / downloaded by the
     prefetch (0: unchanged, 1: downloaded), None: done here. Whether it was
-    downloaded or not, the sources are extracted again unless the stamp
-    matches the archive."""
+    downloaded or not, the sources are extracted again unless they
+    were extracted from this very archive."""
     def elog(*msg: str) -> None:
         logger.stderr.flush()
         logger.elog(module, *msg)
@@ -131,12 +131,15 @@ def _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, t
                          downloadable=tarcp.upper() != "NONE" and tarurl.upper() != "NONE"):
         return 1
     #  the sources extracted before are used only when they are complete
-    #  (the stamp is written last) and come from this very archive (its
+    #  (recorded last) and come from this very archive (its
     #  name, sub-directory and content), whether it was downloaded again or
     #  not: a local archive may have been replaced, a download may be the
     #  same file
     digest = file_sha256(f"{archives}/{tarsrc}")
-    if os.path.isdir(f"{mdir}/archive-src") and read_stamp(mdir) == [tarsrc, tardir, digest]:
+    done = builder.states.module(module).archive
+    if os.path.isdir(f"{mdir}/archive-src") and (done.file, done.directory, done.sha256) == (tarsrc, tardir, digest):
+        if done.version != version:
+            builder.states.update_module(module, lambda s: setattr(s.archive, "version", version))
         return 0
 
     #  ilog to the standard output (console and log)
@@ -147,7 +150,8 @@ def _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, t
 
     if not os.path.isdir(mdir):
         io.mkdir_p(mdir, cwd)
-    for name in ("tarsrc", "tar", "tar-sha1", STAMP, "archive-src", "archive", "archive-sha1", "archivetmp"):
+    builder.states.update_module(module, lambda s: s.archive.clear())
+    for name in ("tarsrc", "tar", "tar-sha1", "archive-src", "archive", "archive-sha1", "archivetmp"):
         _rm_rf(os.path.join(mdir, name))
     os.makedirs(f"{mdir}/archivetmp", exist_ok=True)
     tmp = f"{mdir}/archivetmp"
@@ -169,28 +173,12 @@ def _get_archive(builder, module, variant, tar, proxy, options, tarcp, tarurl, t
     if os.path.isfile(f"{archives}/{tarsrc}.sha1"):
         io.ln_s(os.path.relpath(os.path.realpath(f"{archives}/{tarsrc}.sha1"), here), "archive-sha1", mdir)
     #  last: the extraction is complete
-    write_stamp(mdir, tarsrc, tardir, digest)
+    def extracted(s) -> None:
+        s.archive.version = version
+        s.archive.file, s.archive.directory, s.archive.sha256 = tarsrc, tardir, digest
+
+    builder.states.update_module(module, extracted)
     return 0
-
-
-#  the archive the sources of archive-src were extracted from: its file,
-#  sub-directory and SHA-256, one per line; written once the extraction is
-#  complete (archive-src without it: an interrupted extraction)
-STAMP = "archive-src-id"
-
-
-def read_stamp(mdir: str) -> list[str] | None:
-    """The lines of the stamp of ``mdir``, None without one."""
-    try:
-        with open(os.path.join(mdir, STAMP), encoding="utf-8", errors="surrogateescape") as f:
-            return f.read().split("\n")[:3]
-    except OSError:
-        return None
-
-
-def write_stamp(mdir: str, tarsrc: str, tardir: str, digest: str) -> None:
-    with open(os.path.join(mdir, STAMP), "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
-        f.write(f"{tarsrc}\n{tardir}\n{digest}\n")
 
 
 def _download(io: _Runner, cwd: str, tarcp: str, options: str, tarurl: str, tarsrc: str,
@@ -287,11 +275,6 @@ def expected_sha256(builder, module: str, variant: str, version: str, file: str)
     return None
 
 
-#  the archive checked last (expected SHA-256, file, size, time): not
-#  hashed again while they do not change
-_CHECKED = "archive-sha256-checked"
-
-
 def verify_sha256(builder, module: str, variant: str, version: str, archives: str, tarsrc: str,
                   mdir: str, elog, downloadable: bool) -> bool:
     """Checks the archive against the SHA-256 of the plug-in (true without
@@ -306,27 +289,24 @@ def verify_sha256(builder, module: str, variant: str, version: str, archives: st
         st = os.stat(path)
     except OSError:
         return True
-    stamp = f"{expected} {tarsrc} {st.st_size} {st.st_mtime_ns}\n"
-    checked = os.path.join(mdir, _CHECKED)
-    try:
-        with open(checked, encoding="utf-8") as f:
-            if f.read() == stamp:
-                return True
-    except OSError:
-        pass
+    #  the archive checked last (expected SHA-256, file, size, time): not
+    #  hashed again while they do not change
+    stamp = f"{expected} {tarsrc} {st.st_size} {st.st_mtime_ns}"
+    states = builder.states
+    if states.module(module).archive.checked == stamp:
+        return True
     actual = file_sha256(path)
     if actual == expected:
         with contextlib.suppress(OSError):
-            os.makedirs(mdir, exist_ok=True)
-            with open(checked, "w", encoding="utf-8", newline="\n") as f:
-                f.write(stamp)
+            states.update_module(module, lambda s: setattr(s.archive, "checked", stamp))
         return True
     elog("archive", *words(tarsrc), "SHA-256", "mismatch", f"(expected {expected},", f"got {actual})")
     if downloadable:
         #  not used again: downloaded at the next run
         with contextlib.suppress(OSError):
             os.replace(path, f"{path}.bad")
-    for name in (STAMP, "archive-src", "archive", "archive-sha1", _CHECKED):
+    states.update_module(module, lambda s: setattr(s, "archive", state.Archive()))
+    for name in ("archive-src", "archive", "archive-sha1"):
         _rm_rf(os.path.join(mdir, name))
     return False
 

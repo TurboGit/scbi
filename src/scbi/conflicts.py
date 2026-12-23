@@ -7,7 +7,7 @@ already in that directory with another size or time-stamp than the one
 to be copied (a copy keeps them: an identical one is the module's
 previous copy) was put there by someone else: the module owning it is
 looked for in the manifests of the other modules installed in the same
-directory (``$SCBI_BDIR/<module>/install-<target>-id``). Without such a
+directory (scbi.state). Without such a
 file no manifest is read: the cost is a ``stat`` per file installed.
 
 The ``pre-install`` step of a module removes the files of its previous
@@ -28,28 +28,20 @@ import glob
 import os
 import stat
 
+from scbi import state
 from scbi.bashcompat import read_lines_escaped
 from scbi.winexec import posix_sep
 
 
 def install_ids(driver) -> dict[str, tuple[str, str]]:
     """module -> (variant, global install directory) of the modules of
-    the sandbox installed globally (``install-<target>-id``)."""
-    bdir, target = driver.get("SCBI_BDIR"), driver.get("SCBI_TARGET")
+    the sandbox installed globally."""
+    states, target = state.of(driver), driver.get("SCBI_TARGET")
     out: dict[str, tuple[str, str]] = {}
-    try:
-        modules = sorted(os.listdir(bdir))
-    except OSError:
-        return out
-    for module in modules:
-        try:
-            with open(os.path.join(bdir, module, f"install-{target}-id"), encoding="utf-8",
-                      errors="surrogateescape") as f:
-                variant, idir = (f.read().splitlines() + ["", ""])[:2]
-        except OSError:
-            continue
-        if idir and idir.upper() != "NONE":
-            out[module] = (variant, idir)
+    for module in states.modules():
+        inst = states.module(module).installs.get(target)
+        if inst is not None and inst.prefix and inst.prefix.upper() != "NONE":
+            out[module] = (inst.variant, inst.prefix)
     return out
 
 

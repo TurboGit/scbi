@@ -152,6 +152,10 @@ YAML environment files only (start-up settings in `src/scbi/setup.py`).
   `module-final-step` in the command language, the final step context
   `steps/final.py`); Bash ones are converted with
   `python3 -m scbi.envconvert`.
+- The build records of the sandbox are the `state.yaml` files of the modules
+  and of their builds, read and written by `src/scbi/state.py` only (the
+  files of the former drivers: `statelegacy.py`, converted by `upgrade`); in
+  the test drivers `t.state(dir, key...)` gives one of their values.
 - The module environment is `steps/modenv.py`, `--check-deps`
   `depcheck.py` (its bwrap isolation `isolate.py`), the OS packages table and
   the distribution detection `ostable.py`, the package queries per family and

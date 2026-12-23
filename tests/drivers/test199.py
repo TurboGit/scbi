@@ -57,5 +57,5 @@ rm -f .root/.store/dltar-src.tar.bz2.sha1
     t.runs('./scbi --tests --update dltar:#0')
     t.runs('grep "invalid SHA-1 file dltar-src.tar.bz2.sha1 removed" .root/builds/.logs/x86_64-linux-gnu-dltar-report.log')
     t.nok('-e .root/.archives/dltar-src.tar.bz2.sha1')
-    t.runs('cat .root/builds/dltar/source-ref')
+    t.state('.root/builds/dltar', 'sources', 'refs')
     t.clean_diff("dltar archive 0 sha-1 NONE\n")

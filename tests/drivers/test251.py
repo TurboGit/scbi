@@ -21,7 +21,7 @@ XEOF''')
 
     t.runs('./scbi ybd:v1')
     t.ok(f'-f {B}/build/configured')
-    t.runs(f'cat {B}/build-ref')
+    t.state(B, 'build-ref')
     t.diff('v1\n')
 
     # rebuilt from the same reference: the build directory is kept
@@ -36,7 +36,7 @@ XEOF''')
     t.grep('build directory removed: built from v1, now v2')
     t.nok(f'-e {B}/build/left-by-v1')
     t.ok(f'-f {B}/build/configured')
-    t.runs(f'cat {B}/build-ref')
+    t.state(B, 'build-ref')
     t.diff('v2\n')
 
     # the configuration not run (--build): the build directory is kept
@@ -50,7 +50,7 @@ XEOF''')
     t.runs('./scbi --force ybd:v2')
     t.ngrep('build directory removed')
     t.ok(f'-f {B}/build/left-by-v2')
-    t.runs(f'cat {B}/build-ref')
+    t.state(B, 'build-ref')
     t.diff('v2\n')
 
     # an in-tree module: no build directory of its own, nothing removed

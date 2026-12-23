@@ -15,7 +15,9 @@ def test(t):
     t.sh("sed -i 's/^out-of-tree: true$/out-of-tree: false/; s/^config: echo config$/config: false/' "
          "scripts.d/rbid.yaml")
     t.nruns('./scbi rbid')
-    t.sh('[[ ! -f $TVDIR/build-id ]] && [[ ! -d $TVDIR/install ]] && echo ok > $TEST_OUTPUT')
+    t.state('$TVDIR', 'steps')
+    t.ngrep('install')
+    t.sh('[[ ! -d $TVDIR/install ]] && echo ok > $TEST_OUTPUT')
     t.diff("ok\n")
 
     # =================== back to the previous plug-in: rebuilt

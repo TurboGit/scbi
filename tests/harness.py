@@ -521,6 +521,27 @@ class Driver:
         """NGREP: ``grep -q args`` does not match."""
         return self._check(self._grep(args) != 0, f"NGREP {' '.join(args)}", self.output[-3000:])
 
+    def state(self, path: str, *keys: str) -> str:
+        """The value ``keys`` of the build records (state.yaml) of the
+        directory ``path`` of a module or of a build, as the output: a list
+        of mappings gives a line per mapping (its values), "" without
+        value."""
+        import yaml
+
+        try:
+            with open(os.path.join(self.cwd, self.value(path), "state.yaml"), encoding="utf-8") as f:
+                data = yaml.safe_load(f)
+        except FileNotFoundError:
+            data = {}
+        for k in keys:
+            data = (data or {}).get(k)
+        if isinstance(data, list):
+            text = "".join(" ".join(i.values()) + "\n" for i in data)
+        else:
+            text = "" if data is None else f"{data}\n"
+        self.output = text
+        return text
+
     def ok(self, test: str) -> bool:
         """OK: ``test <test>`` (Bash words) is true."""
         return self._check(self._bash(f"test {test}").returncode == 0, f"OK {test}")

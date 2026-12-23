@@ -53,6 +53,9 @@ xxxx/xx/xx xx:xx:xx : End metamodule metaagg4 [default] wrapup
     t.ok('-f $MDIR/lib/liblib1.so')
     t.ok('-f $MDIR/include/lib1.h')
 
-    t.ngrep(*t.words('"^metaagg " $ADIR/source-ref'))
-    t.grep(*t.words('"^mainlib " $ADIR/source-ref'))
-    t.grep(*t.words('"^lib1 " $ADIR/source-ref'))
+    t.state('$ADIR', 'sources', 'refs')
+    t.ngrep('^metaagg ')
+    t.state('$ADIR', 'sources', 'refs')
+    t.grep('^mainlib ')
+    t.state('$ADIR', 'sources', 'refs')
+    t.grep('^lib1 ')

@@ -13,7 +13,7 @@ def test(t):
 
     t.ok('-d $PWD/sb')
     t.ok('-d $PWD/sb/lib1')
-    t.ok('-f $PWD/sb/lib1/source-id')
+    t.ok('-f $PWD/sb/lib1/state.yaml')
     t.ok('-d $PWD/sb/install')
 
     t.sh('rm -fr sb')
@@ -22,7 +22,7 @@ def test(t):
 
     t.ok('-d $PWD/sbnew')
     t.ok('-d $PWD/sbnew/lib1')
-    t.ok('-f $PWD/sbnew/lib1/source-id')
+    t.ok('-f $PWD/sbnew/lib1/state.yaml')
     t.nok('-d $PWD/sbnew/install')
     t.ok('-d $PWD/here')
 

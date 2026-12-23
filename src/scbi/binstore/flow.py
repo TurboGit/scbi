@@ -2,7 +2,7 @@
 
 For a module to build: its binary keys are computed (relocatable Kr and
 bound Kb) from its build id, the binary keys of its direct dependencies
-(``<tvdir>/binary-key`` of each, written when it was built or installed),
+(in the state of each, recorded when it was built or installed),
 its environment, the OS... The stores are looked up in order, Kr then Kb.
 A hit is installed (relocated) instead of building, and copied into the
 writable stores before the one it was found in. After a build, the
@@ -20,8 +20,6 @@ import shutil
 import tempfile
 
 from scbi.binstore import blob, key, relocate, stores
-
-KEY_FILE = "binary-key"
 
 
 def entry_path(target: str, module: str, name: str) -> str:
@@ -103,12 +101,10 @@ class Session:
             if _int(level) < max_level or meta == "true" or is_ext == "true":
                 return
             m, v = (d.plan.module_ref(ref, formodule) + ["", ""])[:2]
-            path = (b.host_dir(m, b.host_variant(ref, m, v), KEY_FILE) if b.is_host_dep(ref)
-                    else os.path.join(b.target_dir(m, v), KEY_FILE))
-            try:
-                with open(path, encoding="utf-8") as f:
-                    found[("host@" if b.is_host_dep(ref) else "") + m] = f.read().strip()
-            except OSError:
+            built = b.host_state(m, b.host_variant(ref, m, v)) if b.is_host_dep(ref) else b.states.build(m, v)
+            if built.binary_key:
+                found[("host@" if b.is_host_dep(ref) else "") + m] = built.binary_key
+            else:
                 missing.append(m)
 
         try:
@@ -127,10 +123,8 @@ class Session:
         from scbi.steps.hookenv import hook_environment
 
         d = self.d
-        try:
-            with open(os.path.join(d.get("SCBI_BDIR"), self.module, f"build-id-{self.variant}"), encoding="utf-8") as f:
-                build_id = f.read().strip()
-        except OSError:
+        build_id = self.b.wanted(self.module, self.variant).build_id
+        if not build_id:
             self.reason = "no build id"
             return False
         deps = self.depends_keys()
@@ -152,11 +146,12 @@ class Session:
         """The key of the build, for the modules depending on it, and its
         components (scbi binary-store --show-key)."""
         if self.kr:
-            with open(os.path.join(self.tvdir, KEY_FILE), "w", encoding="utf-8", newline="\n") as f:
-                f.write(self.kr + "\n")
-            if self.comps is not None:
-                with open(os.path.join(self.tvdir, f"{KEY_FILE}.json"), "w", encoding="utf-8", newline="\n") as f:
-                    json.dump(self.comps, f, indent=1, sort_keys=True)
+            def change(s) -> None:
+                s.binary_key = self.kr
+                if self.comps is not None:
+                    s.binary_components = self.comps
+
+            self.b.states.update_build(self.module, self.variant, change)
 
     # ---------------------------------------------------------- lookup
 
@@ -250,13 +245,13 @@ class Session:
             #  nothing installed: nothing to reuse
             return
         d = self.d
-        mdir = os.path.join(d.get("SCBI_BDIR"), self.module)
+        built = self.b.states.build(self.module, self.variant)
         roots = blob.roots(d)
         try:
             tarball, extra = blob.pack(d, self.tvdir, {
-                "source-ref": os.path.join(mdir, "source-ref"),
-                "build-id": os.path.join(self.tvdir, "build-id"),
-                "build-deps": os.path.join(self.tvdir, "build-deps"),
+                "source-ref": "".join(f"{r.line()}\n" for r in built.refs),
+                "build-id": built.build_id,
+                "build-deps": "".join(f"{i} {m}\n" for m, i in built.build_deps),
             }, os.path.join(self.tvdir, "logs"), list(roots.values()), self._workdir())
         except (blob.BlobError, OSError) as e:
             self.b.ilog(self.module, f"warning: binary store: {e}")
@@ -346,21 +341,18 @@ def _origin_length(meta: dict) -> int:
     return max((len(p) for p in meta.get("origin", {}).values()), default=0)
 
 
+def _no_key(s) -> None:
+    s.binary_key, s.binary_components = "", None
+
+
 def record_meta(builder, meta: str, variant: str, tvdir: str) -> None:
     """The binary key of a meta-module: its build id and the binary keys
     of its modules (none when one is not known), for the modules depending
     on it."""
-    d = builder.d
-    for name in (KEY_FILE, f"{KEY_FILE}.json"):
-        try:
-            os.unlink(os.path.join(tvdir, name))
-        except OSError:
-            pass
+    builder.states.update_build(meta, variant, _no_key)
     session = Session(builder, "@root", meta, meta, variant, "", tvdir)
-    try:
-        with open(os.path.join(d.get("SCBI_BDIR"), meta, f"build-id-{variant}"), encoding="utf-8") as f:
-            build_id = f.read().strip()
-    except OSError:
+    build_id = builder.wanted(meta, variant).build_id
+    if not build_id:
         return
     deps = session.depends_keys()
     if deps is None:
@@ -379,12 +371,8 @@ def record_native(builder, formodule: str, modref: str, module: str, variant: st
     from scbi.sources import buildid
 
     d = builder.d
-    for name in (KEY_FILE, f"{KEY_FILE}.json"):
-        try:
-            os.unlink(os.path.join(tvdir, name))
-        except OSError:
-            pass
-    #  computed again: the build-id file of a native variant is the one of
+    builder.states.update_build(module, variant, _no_key)
+    #  computed again: the build id recorded for a native variant is the one of
     #  its first installation (not checked again), the key follows the
     #  plug-in and the OS of this run
     build_id = buildid.build_id(builder, d.get("SCBI_PREFIX"), d.get("SCBI_TARGET"), formodule, modref,

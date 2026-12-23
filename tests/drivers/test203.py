@@ -93,11 +93,7 @@ xxxx/xx/xx xx:xx:xx : End Building hlib [default] (n/a)
 htool for x86_64-linux-gnu
 PATH <pwd>/.root/builds/htool/x86_64-linux-gnu-default/install/bin
 build
-build-id-default
-install-x86_64-linux-gnu-id
-source-id
-source-id-default
-source-ref
+state.yaml
 x86_64-linux-gnu-default
 """)
 

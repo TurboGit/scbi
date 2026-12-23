@@ -19,6 +19,7 @@ import time
 
 from scbi import archives
 from scbi.binstore import relocate
+from scbi.textio import write_text
 
 FORMAT = 1
 #  compression: (suffix, tool, compress args, decompress args); in Python
@@ -63,7 +64,8 @@ def sha256(path: str) -> str:
 def pack(driver, tvdir: str, meta_files: dict[str, str], logs_dir: str, roots: list[str],
          workdir: str) -> tuple[str, dict]:
     """The tarball of the installation (in ``workdir``) and the metadata
-    to complete: (path, {compression, relocations, relocatable})."""
+    to complete: (path, {compression, relocations, relocatable});
+    ``meta_files``: the texts of the files of its ``meta/``."""
     comp = compression(driver.which)
     if comp is None:
         raise BlobError("neither zstd nor xz found")
@@ -73,9 +75,9 @@ def pack(driver, tvdir: str, meta_files: dict[str, str], logs_dir: str, roots: l
     stage = tempfile.mkdtemp(prefix="meta-", dir=workdir)
     meta = os.path.join(stage, "meta")
     os.makedirs(os.path.join(meta, "logs"))
-    for name, src in meta_files.items():
-        if os.path.isfile(src):
-            shutil.copyfile(src, os.path.join(meta, name))
+    for name, text in meta_files.items():
+        if text:
+            write_text(os.path.join(meta, name), text, errors="surrogateescape")
     if os.path.isdir(logs_dir):
         for name in sorted(os.listdir(logs_dir)):
             src = os.path.join(logs_dir, name)

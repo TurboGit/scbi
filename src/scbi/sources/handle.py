@@ -16,31 +16,14 @@ import os
 import shutil
 import time
 
-from scbi.bashcompat import read_lines_escaped, words
+from scbi.bashcompat import words
 from scbi.hooks import sandbox
 from scbi.sources import buildid
-from scbi.sources.archive.fetch import STAMP, check_tool, get_archive, read_stamp, sha1_value, verify_sha256
+from scbi.sources.archive.fetch import check_tool, get_archive, sha1_value, verify_sha256
 from scbi.sources.data import archive_data, archive_exists, display_ref, user_co_dir, uses_archive, vcs_data
 from scbi.sources.run import Run, command_env
 from scbi.sources.vcs import registry
-
-
-def read_content(path: str) -> str:
-    """``read-content VAR FILE``: first line (``read`` without -r)."""
-    try:
-        with open(path, encoding="utf-8", errors="surrogateescape") as f:
-            text = f.read()
-    except OSError:
-        return ""
-    if not text.endswith("\n"):
-        text += "\n"
-    lines = read_lines_escaped(text)
-    return lines[0] if lines else ""
-
-
-def _write(path: str, text: str, mode: str = "w") -> None:
-    with open(path, mode, encoding="utf-8", newline="\n") as f:
-        f.write(text)
+from scbi.state import SourceRef
 
 
 def _basename(path: str, suffix: str = "") -> str:
@@ -58,6 +41,8 @@ class Sources:
         self.modref = modref
         info = (self.d.plan.module_ref(modref, formodule) + [""] * 4)[:4]
         self.module, self.variant, self.kind, self.ref = info
+        #  the ids computed here
+        self.wanted = builder.wanted(self.module, self.variant)
 
     # ------------------------------------------------------------ helpers
 
@@ -175,16 +160,29 @@ class Sources:
             vid = "0"
         return self.build_id(vid)
 
-    def vcs_ref(self, name: str, ref: str, dir: str) -> str:
+    def vcs_ref(self, name: str, ref: str, dir: str) -> SourceRef:
         """``get-vcs-ref NAME REF DIR``."""
         impl = registry.get(name)
-        text = f"{impl.label} {display_ref(name, ref)} {impl.id_kind} " if impl else ""
-        if not os.path.isdir(dir):
-            return text + "\n"
         if impl is None:
-            return text
-        cid = impl.commit_id(False, dir, self.d.base_env())
-        return text + (cid + "\n" if cid else "")
+            return SourceRef(self.module)
+        cid = impl.commit_id(False, dir, self.d.base_env()) if os.path.isdir(dir) else ""
+        return SourceRef(self.module, impl.label, display_ref(name, ref), impl.id_kind, cid or "")
+
+    def record(self, *refs: SourceRef) -> None:
+        """The sources of the module (the ones src points to): their id and
+        their reference."""
+        def change(s) -> None:
+            s.source_id = self.wanted.source_id
+            s.refs = list(refs)
+
+        self.b.states.update_module(self.module, change)
+
+    def clear_archive(self) -> None:
+        """The extraction of the archive is not to be used again."""
+        states = self.b.states
+        if states.module(self.module).archive.file:
+            states.update_module(self.module, lambda s: s.archive.clear())
+        _rm_rf("archive-src")
 
     # ------------------------------------------------------------ main
 
@@ -193,11 +191,12 @@ class Sources:
         lnk = self.get("SCBI_LNK")
 
         if variant == "native":
-            _write(f"source-id-{variant}", f"native-{ref}")
-            _write("source-ref", f"{module} none native revision {ref}\n")
+            #  the source id of the module is the one of its sources (of
+            #  another variant): kept
+            self.wanted.source_id = f"native-{ref}"
+            nref = SourceRef(module, "none", "native", "revision", ref)
+            self.b.states.update_module(module, lambda s: setattr(s, "refs", [nref]))
             return 0
-
-        _rm_f("source-ref")
 
         if kind == "BRANCH" and self.get("ARCHIVE_CACHE") == "yes" and archive_exists(self.b, module, variant, ref):
             kind = "VERSION"
@@ -221,19 +220,16 @@ class Sources:
             if os.path.isdir("archive-src"):
                 abn = os.path.basename(os.path.realpath("archive"))
                 if tarsrc != abn:
-                    for p in (STAMP, f"archive-sha1{lnk}", f"archive{lnk}", "archive-src"):
+                    self.clear_archive()
+                    for p in (f"archive-sha1{lnk}", f"archive{lnk}"):
                         _rm_rf(p)
-            if os.path.isfile(f"source-id-{variant}"):
-                siv = read_content(f"source-id-{variant}")
-                if siv != f"archive-{ref}" or hassrc == "no":
-                    _rm_rf(STAMP)
-                    _rm_rf("archive-src")
-            #  the sources extracted before: complete (the stamp, written
-            #  last) and from this archive file and sub-directory (its content
+            last = self.b.states.module(module).archive
+            if last.version and (last.version != ref or hassrc == "no"):
+                self.clear_archive()
+            #  the sources extracted before: complete (recorded last) and from this archive file and sub-directory (its content
             #  is checked with --update only)
-            if os.path.isdir("archive-src") and (read_stamp(".") or [])[:2] != [tarsrc, tardir]:
-                _rm_rf(STAMP)
-                _rm_rf("archive-src")
+            if os.path.isdir("archive-src") and (last.file, last.directory) != (tarsrc, tardir):
+                self.clear_archive()
             if hassrc == "yes":
                 if (self.get("DO_UPDATE") == "yes" or not os.path.isdir("archive-src")
                         or not os.path.exists(f"archive{lnk}")):
@@ -269,14 +265,13 @@ class Sources:
                                          downloadable=proto.upper() != "NONE" and url.upper() != "NONE"):
                         self.ilog(module, "cannot", "get/find/extract", "archive", "sources")
                         return 1
-                _write(f"source-id-{variant}", f"archive-{ref}")
-                shutil.copyfile(f"source-id-{variant}", "source-id")
+                self.wanted.source_id = f"archive-{ref}"
                 #  not a SHA-1 (an error page saved by a download): none
                 archive_sha1 = "NONE"
                 if os.path.exists(f"archive-sha1{lnk}"):
                     archive_sha1 = sha1_value("archive-sha1") or "NONE"
-                _write("source-ref", f"{module} archive {ref} sha-1 {archive_sha1}\n")
-                _write(f"build-id-{variant}", self.build_id(f"archive-{ref}{archive_sha1}"))
+                self.record(SourceRef(module, "archive", ref, "sha-1", archive_sha1))
+                self.wanted.build_id = self.build_id(f"archive-{ref}{archive_sha1}")
                 self._ln("archive-src", "src")
         else:
             vcs, _ = vcs_data(self.b, module, variant)
@@ -301,20 +296,16 @@ class Sources:
                             impl = registry.get(name)
                             cid = impl.commit_id(True, "vcs", self.d.base_env()) if impl else ""
                             rdev = f"-{cid}"
-                        _write(f"source-id-{variant}", f"{ref}{rdev}")
-                        shutil.copyfile(f"source-id-{variant}", "source-id")
-                        _write(f"build-id-{variant}", self.vcs_build_id("vcs"))
+                        self.wanted.source_id = f"{ref}{rdev}"
+                        self.wanted.build_id = self.vcs_build_id("vcs")
                     else:
                         self.ilog(module, "cannot", "find", "local", "dev", "repository:")
                         self.ilog(module, *words(f"{user_repo}/{repo}"))
                         return 1
                 else:
-                    if self.get("DO_TEST") != "yes-only":
-                        if os.path.isfile("source-id"):
-                            if read_content("source-id") != f"vcs-{ref}":
-                                self.d.set("DO_UPDATE", "yes")
-                        else:
-                            self.d.set("DO_UPDATE", "yes")
+                    if (self.get("DO_TEST") != "yes-only"
+                            and self.b.states.module(module).source_id != f"vcs-{ref}"):
+                        self.d.set("DO_UPDATE", "yes")
                     if self.get("DO_UPDATE") == "yes" or not os.path.isdir(f"../.vcs/{repo}"):
                         v = vcs[0].removeprefix("default")
                         self.ilog(module, "get", "sources", "from", *words(name), *([f"[{v}]"] if v else []))
@@ -322,8 +313,8 @@ class Sources:
                             return 1
                     else:
                         self._ln(f"../.vcs/{repo}", "vcs")
-                    _write(f"source-id-{variant}", f"vcs-{ref}")
-                    _write(f"build-id-{variant}", self.vcs_build_id("vcs"))
+                    self.wanted.source_id = f"vcs-{ref}"
+                    self.wanted.build_id = self.vcs_build_id("vcs")
 
                 if not os.path.exists(f"src{lnk}"):
                     impl = registry.get(name)
@@ -335,21 +326,18 @@ class Sources:
                     else:
                         self._ln("vcs", "src")
 
-                _write("source-ref", f"{module} ")
-                _write("source-ref", self.vcs_ref(name, ref, f"{os.getcwd()}/vcs"), "a")
-                shutil.copyfile(f"source-id-{variant}", "source-id")
+                self.record(self.vcs_ref(name, ref, f"{os.getcwd()}/vcs"))
                 return 0
             hassrc = "no"
 
         if hassrc == "no":
-            _write(f"source-id-{variant}", f"none-{ref}")
-            shutil.copyfile(f"source-id-{variant}", "source-id")
-            _write("source-ref", f"{module} none {variant} revision {ref}\n", "a")
+            self.wanted.source_id = f"none-{ref}"
+            self.record(SourceRef(module, "none", variant, "revision", ref))
             if not os.path.isdir("src"):
                 self.ilog(module, "no sources (vcs or tar)")
-                _write(f"build-id-{variant}", self.build_id(variant))
+                self.wanted.build_id = self.build_id(variant)
             else:
-                _write(f"build-id-{variant}", self.build_id(self.epoch()))
+                self.wanted.build_id = self.build_id(self.epoch())
         return 0
 
     def _ln(self, target: str, name: str) -> int:
@@ -380,16 +368,6 @@ _NULL = _Null()
 
 def handle_sources(builder, formodule: str, modref: str) -> int:
     return Sources(builder, formodule, modref).handle()
-
-
-def _rm_f(path: str) -> None:
-    try:
-        if sandbox.is_link(path):
-            sandbox.remove_link(path)
-        elif not os.path.isdir(path):
-            os.unlink(path)
-    except OSError:
-        pass
 
 
 def _rm_rf(path: str) -> None:

@@ -272,6 +272,19 @@ class Generic:
                 own = dst
         return 0, own
 
+    def record_sources(self) -> None:
+        """The sources of the build: the ones src points to."""
+        source_id = self.b.wanted(self.module, self.variant).source_id
+        if not source_id:
+            return
+
+        def change(s) -> None:
+            s.source_id = source_id
+            s.refs = refs
+
+        refs = self.b.states.module(self.module).refs
+        self.b.states.update_build(self.module, self.variant, change)
+
     def setup(self, prefix: str, target: str, oot: str) -> int:
         """``module-setup`` (run from $SCBI_BDIR/<module>)."""
         cached = self.cached()
@@ -286,8 +299,7 @@ class Generic:
                 res, own = self.assemble(entries, f"{tvdir}/src", prefix, target)
                 if res != 0:
                     return res
-                if os.path.isfile(f"source-id-{self.variant}"):
-                    self.cp(f"source-id-{self.variant}", f"{tvdir}/source-id")
+                self.record_sources()
                 if self.get("DO_PATCH") == "yes":
                     cwd = os.getcwd()
                     #  the patches of the module: in its own sources
@@ -301,7 +313,7 @@ class Generic:
             srcdir = f"{tvdir}/src"
             if not cached:
                 if self.sync_dir("src/.", f"{srcdir}/", "--delete") == 0:
-                    self.cp(f"source-id-{self.variant}", f"{tvdir}/source-id")
+                    self.record_sources()
                 if self.get("DO_PATCH") == "yes":
                     cwd = os.getcwd()
                     #  pushd $SRCDIR &> /dev/null: stays here on failure
@@ -336,8 +348,7 @@ class Generic:
 
     def purge_tvdir(self, tvdir: str) -> None:
         """``module-purge-tvdir TVDIR`` (the manifest is kept)."""
-        for f in ("build-id", "source-id", "build-deps", "binary-key", "binary-key.json"):
-            _rm_f(f"{tvdir}/{f}")
+        self.b.states.remove_build(self.module, self.variant)
         for f in ("build", "install", "src"):
             _rm_rf(f"{tvdir}/{f}")
 
@@ -346,8 +357,6 @@ class Generic:
         tvdir = self.tvdir
         if os.path.isdir(tvdir):
             self.purge_tvdir(tvdir)
-            _rm_rf(f"{prefix}/build-id-{self.variant}")
-            _rm_rf(f"{prefix}/build-deps-{self.variant}")
             _rm_f(f"{prefix}/build")
         return 0
 
@@ -402,7 +411,9 @@ class Generic:
     def install(self, prefix: str, target: str) -> int:
         """``module-install`` (run from $SCBI_BDIR/<module>)."""
         variant = self.variant
-        if not os.path.isfile(f"build-id-{variant}"):
+        wanted = self.b.wanted(self.module, variant)
+        bid = wanted.build_id or self.b.states.build(self.module, variant).build_id
+        if not bid:
             if os.path.isdir("src"):
                 vid = _md5(self._cat_src())
                 bid = buildid.build_id(self.b, prefix, target, self.formodule, self.module, vid)
@@ -412,19 +423,20 @@ class Generic:
                 #  the time, so that a purge does not change it (and
                 #  rebuild the modules depending on it)
                 bid = buildid.build_id(self.b, prefix, target, self.formodule, self.module, "no-sources")
-            with open(f"build-id-{variant}", "w", encoding="utf-8", newline="\n") as f:
-                #  get-build-id prints no newline, md5sum | cut does
-                f.write(bid if os.path.isdir("src") else bid + "\n")
         if os.path.isdir("build/install"):
             #  find . -type f > ../manifest (in build/install)
             with open("build/manifest", "w", encoding="utf-8", newline="\n") as f:
                 f.write("".join(p + "\n" for p in _find_files("build/install", ".")))
         if self.get("DO_BUILD") != "no":
-            tvdir = self.tvdir
-            self.cp(f"build-id-{variant}", f"{tvdir}/build-id")
-            self.cp(f"source-id-{variant}", f"{tvdir}/source-id")
-            if os.path.isfile(f"build-deps-{variant}"):
-                self.cp(f"build-deps-{variant}", f"{tvdir}/build-deps")
+            self.record_sources()
+
+            def built(s) -> None:
+                s.build_id = bid
+                if wanted.build_deps is not None:
+                    s.build_deps = wanted.build_deps
+                s.set_complete()
+
+            self.b.states.update_build(self.module, variant, built)
         return 0
 
     def _cat_src(self) -> bytes:

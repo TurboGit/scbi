@@ -84,14 +84,13 @@ xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (v2)
 """)
 
+    #  the sources of this archive extracted before: not extracted again
     t.runs('./scbi --no-patch --tests --archive lib1:#v1.2')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Building lib1 [default] (v1.2)
 xxxx/xx/xx xx:xx:xx : native x86_64-linux-gnu
 xxxx/xx/xx xx:xx:xx : steps: setup config build install tests wrapup
-xxxx/xx/xx xx:xx:xx : get sources from archive
-xxxx/xx/xx xx:xx:xx : extract archive lib1-v1.2-src.tar.bz2
 xxxx/xx/xx xx:xx:xx : trigger: sources changed
 xxxx/xx/xx xx:xx:xx : build starting
 xxxx/xx/xx xx:xx:xx : build completed

@@ -8,8 +8,10 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from scbi import state
 from scbi.bashcompat import assoc_keys, words
 from scbi.modref import is_host_prefixed, strip_host
+from scbi.state import SourceRef
 
 #  the parent of a module of the command line
 ROOT = "@root"
@@ -42,18 +44,6 @@ class Node:
     def version(self) -> str:
         """The version of the reference (keep: removed)."""
         return self.ref[len("keep:"):] if self.keep else self.ref
-
-
-@dataclass(frozen=True)
-class SourceRef:
-    """A line of the source-ref file of a module (handle-sources):
-    ``<module> <origin> <ref> <id-kind> <id>``; origin is the VCS label
-    (git, mercurial, subversion), archive or none."""
-
-    origin: str
-    ref: str
-    id_kind: str
-    id: str
 
 
 def plan_modules(driver) -> list[str]:
@@ -282,17 +272,10 @@ def _mark_metas(driver, builder, modref: str, metas: set[str]) -> None:
 def source_ref(driver, module: str) -> SourceRef | None:
     """The source reference of the last build of ``module`` in the
     sandbox (None when not built, or without sources: a meta-module)."""
-    path = os.path.join(driver.get("SCBI_BDIR"), module, "source-ref")
-    try:
-        with open(path, encoding="utf-8", errors="surrogateescape") as f:
-            lines = f.read().splitlines()
-    except OSError:
-        return None
-    for line in lines:
-        f = line.split()
-        #  a meta-module aggregating others has their lines, not its own
-        if len(f) >= 3 and f[0] == module:
-            return SourceRef(f[1], f[2], f[3] if len(f) > 3 else "", " ".join(f[4:]))
+    for ref in state.of(driver).module(module).refs:
+        #  a meta-module aggregating others has their references, not its own
+        if ref.module == module and ref.ref:
+            return ref
     return None
 
 

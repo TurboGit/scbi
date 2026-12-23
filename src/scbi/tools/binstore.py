@@ -188,7 +188,7 @@ def explain(driver) -> int:
     """Compares the components of the last build of the module with the
     entries of the stores of the same module and variant."""
     from scbi.bashcompat import words
-    from scbi.binstore import flow, stores
+    from scbi.binstore import stores
     from scbi.build import Builder
 
     modules = words(" ".join(driver.modules))
@@ -199,11 +199,8 @@ def explain(driver) -> int:
     builder = Builder(driver)
     module, variant = (driver.plan.module_ref(modules[0]) + ["", ""])[:2]
     variant = variant or "default"
-    tvdir = builder.target_dir(module, variant)
-    try:
-        with open(os.path.join(tvdir, f"{flow.KEY_FILE}.json"), encoding="utf-8") as f:
-            local = json.load(f)
-    except (OSError, ValueError):
+    local = builder.states.build(module, variant).binary_components
+    if local is None:
         print(f"{module}: no binary key recorded (not built with a binary store)")
         return 1
     found = False
@@ -334,19 +331,11 @@ def show_keys(driver) -> int:
             continue
         seen.add(node.module)
         name = node.module if node.variant == "default" else f"{node.module}/{node.variant}"
-        tvdir = builder.target_dir(node.module, node.variant)
-        try:
-            with open(os.path.join(tvdir, flow.KEY_FILE), encoding="utf-8") as f:
-                kr = f.read().strip()
-        except OSError:
+        built = builder.states.build(node.module, node.variant)
+        kr, comps = built.binary_key, built.binary_components
+        if not kr:
             print(f"{name}: no binary key")
             continue
-        comps = None
-        try:
-            with open(os.path.join(tvdir, f"{flow.KEY_FILE}.json"), encoding="utf-8") as f:
-                comps = json.load(f)
-        except (OSError, ValueError):
-            pass
         keys = [("relocatable", kr)]
         if comps is not None:
             keys.append(("bound", key.keys(driver, comps)[1]))

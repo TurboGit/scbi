@@ -77,11 +77,11 @@ EOF2
     t.is_(",".join(order(t.output)), "==",
           "host@htool,htool,ha,host@hgen,hdep,hgen,hb,hc,hall")
     #  the build ids of the builds for the host recorded for the dependents
-    t.runs('cat .root/builds/hb/build-deps-default')
-    t.grep(" htool$")
-    t.grep(" hgen$")
-    t.runs('cat .root/builds/hc/build-deps-default')
-    t.grep(" hdep$")
+    t.state('.root/builds/hb/x86_64-w64-mingw32-default', 'build-deps')
+    t.grep("^htool ")
+    t.grep("^hgen ")
+    t.state('.root/builds/hc/x86_64-w64-mingw32-default', 'build-deps')
+    t.grep("^hdep ")
     t.runs('cat .root/builds/hdep/x86_64-linux-gnu-default/install/share/hdep-target')
     t.diff("""\
 x86_64-linux-gnu

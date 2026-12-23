@@ -58,11 +58,9 @@ EOF2
 x86_64-linux-gnu
 """)
     #  the build id of the build for the host recorded for its dependents
-    t.runs('cut -d" " -f2 .root/builds/ha/build-deps-default .root/builds/hb/build-deps-default')
-    t.diff("""\
-htool
-htool
-""")
+    for m in ('ha', 'hb'):
+        t.state(f'.root/builds/{m}/x86_64-w64-mingw32-default', 'build-deps')
+        t.grep('^htool ')
 
     #  again: up to date, the build for the host done once
 

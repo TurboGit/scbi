@@ -25,7 +25,8 @@ xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (master)
 """)
 
-    t.grep(*t.words('"lib1 git master sha-1 eb90bc4f3553280d80aef0250dc37ad2fd174636" $REP/source-ref'))
+    t.state('$REP', 'sources', 'refs')
+    t.grep('lib1 git master sha-1 eb90bc4f3553280d80aef0250dc37ad2fd174636')
 
     t.runs('./scbi --no-patch --tests --archive lib1:v1')
 
@@ -47,7 +48,8 @@ xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (v1)
 """)
 
-    t.grep(*t.words('"lib1 git v1 sha-1 494a8908b2a4b6cca336cf39e8f1fa4fd37b370a" $REP/source-ref'))
+    t.state('$REP', 'sources', 'refs')
+    t.grep('lib1 git v1 sha-1 494a8908b2a4b6cca336cf39e8f1fa4fd37b370a')
 
     t.runs('./scbi --no-patch --tests --archive lib1:v2')
 
@@ -69,7 +71,8 @@ xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (v2)
 """)
 
-    t.grep(*t.words('"lib1 git v2 sha-1 4f8776f351fb5eabdd62effe85958472477f371a" $REP/source-ref'))
+    t.state('$REP', 'sources', 'refs')
+    t.grep('lib1 git v2 sha-1 4f8776f351fb5eabdd62effe85958472477f371a')
 
     t.nok('-h $REP/tar')
 
@@ -94,7 +97,8 @@ xxxx/xx/xx xx:xx:xx : copy install into <sandbox>/install
 xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (v1.2)
 """)
 
-    t.grep(*t.words('"lib1 archive v1.2 sha-1 631429bf5f27d5aec4d7e41394e0d2eaa3a8da2d" $REP/source-ref'))
+    t.state('$REP', 'sources', 'refs')
+    t.grep('lib1 archive v1.2 sha-1 631429bf5f27d5aec4d7e41394e0d2eaa3a8da2d')
 
     t.ok('-h $REP/archive')
 

@@ -31,8 +31,8 @@ mainlib:b5113b39430774d426842b291555994da9aaa4b8
     t.clean_diff("""\
 eb90bc4f3553280d80aef0250dc37ad2fd174636""")
     t.runs('./scbi --plan=frozen -d mainlib')
-    t.grep(*t.words('"lib1 git eb90bc4f3553280d80aef0250dc37ad2fd174636 sha-1 '
-                    'eb90bc4f3553280d80aef0250dc37ad2fd174636" .root/builds/lib1/source-ref'))
+    t.state('.root/builds/lib1', 'sources', 'refs')
+    t.grep('lib1 git eb90bc4f3553280d80aef0250dc37ad2fd174636 sha-1 eb90bc4f3553280d80aef0250dc37ad2fd174636')
 
     # a module last built from another reference (lib1 from an archive,
     # mainlib from a commit) is not pinned, an archive

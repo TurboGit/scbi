@@ -81,15 +81,18 @@ def depends_build_id(builder, modref: str) -> str:
                 side = tpkgs if target_side(d, kind) else pkgs
                 out.append((" ".join(words(side.get(m, ""))) + "\n").encode())
             else:
-                path = builder.dep_build_id(m, v)
+                bid = builder.dep_build_id(m, v)
                 if builder.is_host_dep(ref):
                     #  host@ in a cross build: the build for the host (its
                     #  variant in the plan for the host)
                     v = builder.host_variant(ref, m, v)
-                    path = builder.host_dir(m, v, "build-id")
-                if os.path.isfile(path):
-                    with open(path, "rb") as f:
-                        chunk = f.read()
+                    built = builder.host_state(m, v)
+                    bid = built.build_id if built.complete else ""
+                if bid:
+                    #  the content of the file of the former drivers, which
+                    #  had a line end for a native variant: kept, not to
+                    #  change the build ids
+                    chunk = (bid + ("\n" if v == "native" else "")).encode()
                 else:
                     chunk = time.strftime("%c").encode()
                 out.append(chunk + f"env {m} {env_md5(d, m, v)}\n".encode())
