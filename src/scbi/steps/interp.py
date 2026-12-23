@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from scbi import state
 from scbi.bashcompat import words
 from scbi.bashenv import ShellVars
 from scbi.env import Environment
@@ -184,6 +185,23 @@ class Hook:
         walker.walk("for-all-modules-with-meta", callback, self.module)
         return result
 
+    def record(self, modref: str) -> state.BuildState | None:
+        """The records of the build of a module (build-info, source-refs):
+        this one, or another one with its variant in the build plan; None
+        when not built."""
+        from scbi.modref import strip_host
+
+        b, target = self.b, ""
+        if modref in ("", self.module):
+            module, variant = self.module, self.variant
+        else:
+            module, variant = (self.d.plan.module_ref(strip_host(modref), self.module) + ["", ""])[:2]
+            if b.is_host_dep(modref):
+                target, variant = self.d.get("SCBI_HOST"), b.host_variant(modref, module, variant)
+        built = b.states.build(module, variant or "default", target)
+        built.refs = built.refs or b.states.module(module).refs
+        return built if built.build_id or built.refs else None
+
     def hook_values(self, module: str, hook: str, args: list[str]) -> list[str] | None:
         """The values of value hook ``hook`` of ``module`` (all qualifiers,
         as plugin-call-variant-hooks), None when ``hook`` is not a value
@@ -252,6 +270,7 @@ class Hook:
                         functions=self.functions(), trace=trace, all_modules=self.all_modules,
                         hook_function=self.hook_function, hook_values=self.hook_values,
                         refresh_functions=self.functions, module_functions=self.module_functions,
+                        record=self.record,
                         log=log if log is not None else self.log_message,
                         fatal=lambda m: self.d.log.elog_raw(self.module, m))
         state = State(variables, self.environment(), self.cwd, out,

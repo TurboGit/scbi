@@ -61,7 +61,7 @@
       ]
     },
     "builtin-plain": {
-      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|format-line|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|move|export|delete|unset|echo|exit|copy|log|cd)(?=[ \\t;|&<>)]|$)",
+      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|format-line|source-refs|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|move|export|delete|unset|echo|exit|copy|log|cd)(?=[ \\t;|&<>)]|$)",
       "captures": {
         "1": {
           "name": "support.function.builtin.scbi"
@@ -238,7 +238,7 @@
       ]
     },
     "assignment": {
-      "match": "(?:^(?=[ \\t])|\\G)[ \\t]*(?:(export)[ \\t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \\t]+(\\+?=)(?=[ \\t]|$)(?:[ \\t]+(last-modified-directory|function-output|get-build-type|config-options|output-words|command-path|all-variants|get-version|all-modules|hook-output|env-actions|module-name|module-dir|is-enabled|first-line|module-ref|target-dir|timestamp|uppercase|lowercase|basename|dirname|replace|output|format|status|calc|if)(?=[ \\t;|&<>)]|$))?",
+      "match": "(?:^(?=[ \\t])|\\G)[ \\t]*(?:(export)[ \\t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \\t]+(\\+?=)(?=[ \\t]|$)(?:[ \\t]+(last-modified-directory|function-output|build-info|get-build-type|config-options|output-words|command-path|all-variants|get-version|all-modules|hook-output|env-actions|module-name|module-dir|is-enabled|first-line|module-ref|target-dir|timestamp|uppercase|lowercase|basename|dirname|replace|output|format|status|calc|if)(?=[ \\t;|&<>)]|$))?",
       "captures": {
         "1": {
           "name": "storage.modifier.export.scbi"
@@ -266,7 +266,7 @@
       }
     },
     "builtin": {
-      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|format-line|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|move|export|delete|false|unset|echo|exit|true|copy|log|cd|:)(?=[ \\t;|&<>)]|$)",
+      "match": "(?:^(?=[ \\t])|\\G|(?<=&&|\\|\\||\\|))[ \\t]*(check-versions|delete-tree|format-line|source-refs|store-set-key|edit-file|sync-tree|apply-var|make-dir|link-dir|return|move|export|delete|false|unset|echo|exit|true|copy|log|cd|:)(?=[ \\t;|&<>)]|$)",
       "captures": {
         "1": {
           "name": "support.function.builtin.scbi"

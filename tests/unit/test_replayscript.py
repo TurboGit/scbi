@@ -219,6 +219,22 @@ def test_values_written(tmp_path):
     assert inline.count("\n") == 1
 
 
+def test_build_records(tmp_path):
+    #  the values known when the script is generated
+    target = tmp_path / "lib" / "x86_64-linux-gnu-default"
+    target.mkdir(parents=True)
+    (tmp_path / "lib" / "build").symlink_to(target.name)
+    (target / "state.yaml").write_text(
+        "format: 1\nmodule: lib\ntarget: x86_64-linux-gnu\nvariant: default\nsources:\n  source-id: vcs-dev\n"
+        "  refs:\n    - {module: lib, origin: git, ref: dev, id-kind: sha-1, id: db3b}\n")
+    r = make(tmp_path, "echo $(build-info source-id lib)\nsource-refs '%-5s %s' lib nope\nsource-refs lib > o\ncat o")
+    expected = (0, "vcs-dev\nlib   git dev sha-1 db3b\nlib git dev sha-1 db3b\n")
+    assert interpreted(r) == expected
+    assert scripted(r) == expected
+    with pytest.raises(ScriptError, match="source-refs of a module known only"):
+        script(make(tmp_path, "X = output date\nsource-refs $X"))
+
+
 def test_not_available(tmp_path):
     with pytest.raises(ScriptError, match="all-modules"):
         script(make(tmp_path, "for M in $(all-modules):\n    echo $M"))

@@ -37,7 +37,8 @@ Steps:
   one word gives a scalar, several a list;
 - built-in commands: ``cd``, ``echo``, ``return [N]``, ``exit [N]``,
   ``true``, ``false``, ``export NAME``, ``unset NAME``, ``copy``,
-  ``format-line FORMAT FILE...`` and the plug-in functions.
+  ``format-line FORMAT FILE...``, ``source-refs [FORMAT] MODULE...`` and
+  the plug-in functions.
 
 A step ending with a non-zero status stops the body, whose status is the
 status of that step (or of its last step): ``a`` then ``b`` on two lines is
@@ -59,6 +60,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
 
+from scbi import state as state_file
 from scbi.bashcompat import glob_in
 from scbi.bashenv import quote
 from scbi.errors import strerror
@@ -76,6 +78,7 @@ FUNCTIONS = (
     "get-build-type", "config-options", "last-modified-directory", "is-enabled", "get-version",
     "output", "output-words", "first-line", "status", "basename", "dirname", "command-path",
     "all-variants", "uppercase", "lowercase", "replace", "calc", "format", "if", "all-modules",
+    "build-info",
     "hook-output", "function-output",
     #  in the module-final-step of an environment file
     "env-actions", "module-ref", "module-name", "target-dir",
@@ -83,7 +86,7 @@ FUNCTIONS = (
 #  Built-in commands
 COMMANDS = ("cd", "echo", "return", "exit", "true", "false", ":", "export", "unset",
             "check-versions", "copy", "sync-tree", "edit-file", "make-dir", "link-dir", "move", "format-line",
-            "delete", "delete-tree", "store-set-key", "apply-var", "log")
+            "source-refs", "delete", "delete-tree", "store-set-key", "apply-var", "log")
 
 
 def _builtin(argv: list[str], functions) -> bool:
@@ -644,6 +647,9 @@ class Runner:
     #  another module (the ones it inherits by name included): name ->
     #  (params, body)
     module_functions: Callable[[str], dict[str, tuple[tuple[str, ...], tuple]]] = lambda module: {}
+    #  the records of the build of a module ("": the one of the hook), None
+    #  when it is not built (build-info, source-refs)
+    record: Callable[[str], state_file.BuildState | None] = lambda module: None
     #  functions given by the caller (module-final-step of an environment
     #  file: env-actions, module-ref...): name -> callable(args)
     extra: dict[str, Callable[[list[str]], str | list[str]]] = field(default_factory=dict)
@@ -1006,6 +1012,12 @@ class Runner:
             except _builtins.BuiltinError as e:
                 self.error(state, step.line, str(e))
                 raise _Fatal(1, f"{self.where}: line {step.line}: {e}") from None
+        if name == "build-info":
+            if not 1 <= len(args) <= 2 or args[0] not in state_file.FIELDS:
+                message = f"build-info: a field ({', '.join(state_file.FIELDS)}) and a module expected"
+                self.error(state, step.line, message)
+                raise _Fatal(1, f"{self.where}: line {step.line}: {message}")
+            return state_file.info(self.record("".join(args[1:])), args[0])
         if name == "all-modules":
             self.modules_status = dict(self.all_modules())
             return list(self.modules_status)
@@ -1208,6 +1220,8 @@ class Runner:
                 return self.move(args, state, self._reporter(err, line, name))
             if name == "format-line":
                 return self.format_line(args, state, out, self._reporter(err, line, name))
+            if name == "source-refs":
+                return self.source_refs(args, out, self._reporter(err, line, name))
             if name in ("delete", "delete-tree"):
                 return self.delete(args, state, self._reporter(err, line, name),
                                    tree=name == "delete-tree")
@@ -1433,6 +1447,28 @@ class Runner:
                 lines.pop()
             for ln in lines:
                 out(_builtins.format_line(literals, specs, ln) + "\n")
+        return 0
+
+    def source_refs(self, args: list[str], out: Callable[[str], object], error) -> int:
+        """``source-refs [FORMAT] MODULE...``: a line per source reference
+        of the modules (``<module> <origin> <ref> <id-kind> <id>``), laid
+        out by FORMAT (it has a ``%``) as format-line does; nothing for a
+        module not built."""
+        literals, specs = [""], []
+        if args and "%" in args[0]:
+            try:
+                literals, specs = _builtins.parse_line_format(args[0])
+            except _builtins.BuiltinError as e:
+                error(str(e))
+                return 1
+            args = args[1:]
+        if not args or any(a.startswith("-") for a in args):
+            error("module expected")
+            return 1
+        for module in args:
+            built = self.record(module)
+            for ref in built.refs if built is not None else ():
+                out(_builtins.format_line(literals, specs, ref.line()) + "\n")
         return 0
 
     def _sandbox(self) -> list[str]:

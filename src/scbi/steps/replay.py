@@ -13,9 +13,11 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 
 import yaml
 
+from scbi import state
 from scbi.bashenv import ShellVars
 from scbi.env import Environment
 from scbi.hooks.cmdlang import Runner, State, parse
@@ -105,8 +107,10 @@ def context(r: Replay) -> HookContext:
 def runner(r: Replay, ctx: HookContext, trace=None) -> Runner:
     funcs = {name: (tuple(f.get("params") or ()), parse(f.get("run") or "", int(f.get("line") or 1)))
              for name, f in r.functions.items()}
+    driver = SimpleNamespace(get=lambda name: r.driver.get(name, ""))
     return Runner(ctx, f"{Path(r.plugin_file).name}: {r.hook}", config_options=lambda: list(r.config_options),
-                  functions=funcs, trace=trace)
+                  functions=funcs, trace=trace,
+                  record=lambda module: state.States(driver).last_build(module or r.module))
 
 
 def replay(path: str, trace: bool = False) -> int:
@@ -118,6 +122,6 @@ def replay(path: str, trace: bool = False) -> int:
         sys.stdout.write(text)
         sys.stdout.flush()
 
-    state = State(dict(r.variables), dict(r.environment), r.cwd, out, out)
+    variables = State(dict(r.variables), dict(r.environment), r.cwd, out, out)
     run = runner(r, ctx, (lambda line: out(line + "\n")) if trace else None)
-    return run.run(parse(r.run, r.line), state)
+    return run.run(parse(r.run, r.line), variables)

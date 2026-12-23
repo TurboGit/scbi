@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Plug-ins: the function `build-info` and the built-in `source-refs` are
+  highlighted.
+
 ## 0.5.0
 
 - Build plans: the `@replace <module> use <plug-in>` directive is

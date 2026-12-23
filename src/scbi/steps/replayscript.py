@@ -756,6 +756,18 @@ class _Translator:
         elif first == "format-line":
             self.helpers.add("format-line")
             words[0] = "_scbi_format_line"
+        elif first == "source-refs":
+            #  the lines known now: the records are not read by a script
+            text = " ".join(t for w in cmd.words[1:] for t, quote in w.parts if quote != "'")
+            if self.uses_dynamic(text) or "$(" in text:
+                raise ScriptError("source-refs of a module known only when the hook runs is not available")
+            lines: list[str] = []
+            state = self.state()
+            state.out = lines.append
+            if self.runner().simple(Simple(cmd.words, ()), state, 0) != 0:
+                raise ScriptError("source-refs: error")
+            words = ["printf", "%s", q("".join(lines))]
+            return " ".join(words) + self.redirects(cmd)
         elif first == "sync-tree":
             self.helpers.add("sync")
             words[0] = "_scbi_sync_tree"
@@ -788,10 +800,11 @@ class _Translator:
             for k in flagged:
                 words[k] = ("--scbi-G " if first == "delete" else "--scbi-g ") + (words[k] or "''")
             words[n_env] = "_scbi_glob " + words[n_env]
-        out = " ".join(words)
-        for r in cmd.redirects:
-            out += f" {r.op}" + (f" {self.word(r.target)}" if r.target is not None else "")
-        return out
+        return " ".join(words) + self.redirects(cmd)
+
+    def redirects(self, cmd: Simple) -> str:
+        return "".join(f" {r.op}" + (f" {self.word(r.target)}" if r.target is not None else "")
+                       for r in cmd.redirects)
 
     def globbed_var(self, w: Word) -> bool:
         """A word with an unquoted variable or $(...) expanded by the

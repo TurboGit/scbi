@@ -389,3 +389,18 @@ def test_duplicates(text, expected):
     found = [i for i in issues(text)
              if any(s in i[2] for s in ("twice", "also in common", "all the variants"))]
     assert found == expected
+
+
+def test_former_records():
+    #  the files of the sandbox replaced by state.yaml
+    text = """
+plugin: p
+build: |
+  S = output cat ../source-id
+  #  see $SCBI_BDIR/x/source-ref
+  format-line %s $SCBI_BDIR/lib/source-ref
+  echo $(build-info source-id) src/build-id.c
+"""
+    end = "this file of the sandbox no longer exists, use build-info or source-refs"
+    assert [i for i in issues(text) if "sandbox" in i[2]] == [
+        (WARNING, "build", f"line 1: source-id: {end}"), (WARNING, "build", f"line 3: source-ref: {end}")]

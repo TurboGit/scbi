@@ -508,6 +508,11 @@ class Linter:
             self.error(label, f"line {line}: log: level must be an integer >= 1")
         for line, name, opts in _builtin_options(script):
             self.error(label, f"line {line}: {name}: no option supported: {' '.join(opts)}")
+        for n, ln in enumerate(script.split("\n"), 1):
+            m = _FORMER_RECORDS.search(ln)
+            if m and not ln.lstrip().startswith("#"):
+                self.warning(label, f"line {n}: {m.group(1)}: this file of the sandbox no longer exists,"
+                                    " use build-info or source-refs")
         for line, tool, builtin in _builtin_candidates(script):
             self.warning(label, f"line {line}: {tool} could be the built-in {builtin}"
                                 " (restricted to the sandbox)")
@@ -665,9 +670,13 @@ def _builtin_candidates(script: str) -> list[tuple[int, str, str]]:
     return found
 
 
+#  the files of the sandbox replaced by state.yaml (scbi.state), in a path
+_FORMER_RECORDS = re.compile(r"/(source-ref|source-id|build-id|build-deps)(?![\w./-])")
+
 #  the built-ins without options (an argument starting with - is refused
 #  when the hook runs: scbi.hooks.cmdlang)
-NO_OPTION_BUILTINS = ("copy", "delete", "delete-tree", "move", "make-dir", "link-dir", "format-line")
+NO_OPTION_BUILTINS = ("copy", "delete", "delete-tree", "move", "make-dir", "link-dir", "format-line",
+                      "source-refs")
 
 
 def _builtin_options(script: str) -> list[tuple[int, str, list[str]]]:

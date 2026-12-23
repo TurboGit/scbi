@@ -859,6 +859,36 @@ def test_format_line(tmp_path):
         assert status == 0 and msg in out and "failed" in out and "[a" not in out, text
 
 
+def test_build_records(tmp_path):
+    from scbi.state import BuildState, SourceRef
+
+    built = {"": BuildState("m", "x86_64", "default", source_id="vcs-dev", build_id="1234"),
+             "lib": BuildState("lib", "x86_64", "default", source_id="vcs-NONE", build_id="abcd",
+                               refs=[SourceRef("lib", "git", "master", "sha-1", "db3b")]),
+             #  an aggregate meta-module: the sources of its modules
+             "agg": BuildState("agg", "x86_64", "default", build_id="ef",
+                               refs=[SourceRef("a", "git", "v1", "sha-1", "11"), SourceRef("b", "archive", "2.0")])}
+
+    def go(text):
+        return run(tmp_path, text, record=built.get)[:2]
+
+    assert go("echo $(build-info source-id) $(build-info build-id)") == (0, "vcs-dev 1234\n")
+    assert go("for F in source-id source-origin source-ref source-revision:\n    echo $(build-info $F lib)") == (
+        0, "vcs-NONE\ngit\nmaster\ndb3b\n")
+    #  not built, several sources: empty
+    assert go("echo [$(build-info build-id nope)$(build-info source-ref agg)]") == (0, "[]\n")
+    for text in ("build-info", "build-info nofield", "build-info build-id lib agg"):
+        status, out = go(f"echo $({text})\necho never")
+        assert status == 1 and "build-info: a field (source-id, " in out and "never" not in out, text
+
+    assert go("source-refs agg nope lib") == (0, "a git v1 sha-1 11\nb archive 2.0\nlib git master sha-1 db3b\n")
+    assert go("source-refs '%-4s|%s' lib > f\ncat f") == (0, "lib |git master sha-1 db3b\n")
+    for text, msg in (("source-refs", "module expected"), ("source-refs %s", "module expected"),
+                      ("source-refs -x lib", "module expected"), ("source-refs %d lib", "unsupported conversion")):
+        status, out = go(f"{text} || echo failed")
+        assert status == 0 and msg in out and "failed" in out, text
+
+
 def test_link_dir_windows_fallbacks(tmp_path, monkeypatch):
     from scbi.hooks import sandbox
 

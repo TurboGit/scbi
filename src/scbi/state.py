@@ -161,6 +161,21 @@ class Wanted:
     build_deps: list[tuple[str, str]] | None = None
 
 
+#  the fields of the function build-info
+FIELDS = ("source-id", "build-id", "source-origin", "source-ref", "source-revision")
+
+
+def info(s: BuildState | None, name: str) -> str:
+    """The field ``name`` (FIELDS) of a build, "" when it is not known (not
+    built; the source of an aggregate meta-module, which has several)."""
+    if s is None:
+        return ""
+    if name in ("source-id", "build-id"):
+        return s.source_id if name == "source-id" else s.build_id
+    ref = next((r for r in s.refs if r.module == s.module), SourceRef(s.module))
+    return {"source-origin": ref.origin, "source-ref": ref.ref, "source-revision": ref.id}[name]
+
+
 # ------------------------------------------------------------- YAML data
 
 
@@ -418,6 +433,16 @@ class States:
         """The sources of a build, else the last ones used by the module
         (a build of a former driver did not record its own)."""
         return self.build(module, variant, target).refs or self.module(module).refs
+
+    def last_build(self, module: str) -> BuildState | None:
+        """The last build of the module (the link ``build``), None without
+        one: for a replay, where the build plan is not known."""
+        path = f"{self.module_dir(module)}/build"
+        s = self._read(module, f"{path}/{FILE}", lambda data: build_state(
+            module, _str(data, "target"), _str(data, "variant"), data))
+        if s is not None and not s.refs:
+            s.refs = self.module(module).refs
+        return s
 
     # ------------------------------------------------------------ upgrade
 

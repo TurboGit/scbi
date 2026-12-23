@@ -1443,6 +1443,25 @@ their own: \code{if depends-kind(\$M) == default and not
 is-aggregated(\$M):}.
 \end{refcard}
 
+\begin{refcard}[\label{func:build-info}\index{function!build-info}]{build-info}{<field> [<module>]}{function (commands)}
+\index{build-info}A record of the last build of a module (its variant is
+the one of the build plan), of the module of the hook by default. Empty
+when the module is not built or the field not known.
+\cardfields{%
+	\item[source-id] the id of the sources (\code{dev-690153},
+	\code{vcs-master}, \code{archive-2.17}...)
+	\item[build-id] the build id
+	\item[source-origin] \code{git}, \code{mercurial}, \code{subversion},
+	\code{archive} or \code{none}
+	\item[source-ref] the branch, tag or version
+	\item[source-revision] the revision (the SHA-1 with Git)}
+\end{refcard}
+
+The hooks must not read the files \file{state.yaml} of the sandbox
+(\seeref{sandbox}): their format may change. An aggregate meta-module has
+several sources, given by \code{source-refs}
+(\seeref{builtin:source-refs}).
+
 \begin{refcard}[\label{func:hook-output}\index{function!hook-output}]{hook-output}{<module> <hook> [<args>]}{function (commands)}
 \index{hook-output}The output of a hook of another module (its variant is
 the one of the build plan), called with the arguments. Empty when the
@@ -2077,6 +2096,22 @@ gives for the line \code{c-aws-lib git master sha-1 db3b4969}:
 
 \begin{lstlisting}
 c-aws-lib                 git         master               sha-1     db3b4969
+\end{lstlisting}
+
+\begin{refcard}[\label{builtin:source-refs}\index{source-refs}]{source-refs}{[<format>] <module>...}{built-in}
+Prints a line for each source reference of the modules, as last built:
+\code{<module> <origin> <ref> <id-kind> <id>}. An aggregate meta-module
+gives a line per module; a module not built gives none. A first argument
+with a \code{\%} is the layout of the lines, as in \code{format-line}. It
+has no option.
+\end{refcard}
+
+For example, to keep the sources of all the modules of a build:
+
+\begin{lstlisting}[language={yaml}]
+wrapup: |-
+  for M in $(all-modules):
+      source-refs "%-25s %-11s %-20s %-9s" $M >> source-refs.txt
 \end{lstlisting}
 
 \begin{refcard}[\label{builtin:delete}\index{delete}]{delete}{<path>...}{built-in}
@@ -4093,7 +4128,9 @@ failing step stops the script as it stops the hook. The variables of the user's 
 (\code{SCBI\_*}, \code{DO\_*}) are not exported by the script: the ones of
 the shell running it are used. The script can be edited and run with
 \code{bash step.sh}. \code{all-modules}, \code{hook-output} and
-\code{function-output} are not available in a replay; \code{log} writes its message indented, without
+\code{function-output} are not available in a replay; \code{build-info}
+and \code{source-refs} give the last build of the module, whatever its
+variant, and are written in the script as their values; \code{log} writes its message indented, without
 time-stamp (as \code{scbi replay}). A command with an unquoted variable
 set by the hook (or a \code{\$(...)} known only when it runs) in its
 arguments is run by the helper \code{\_scbi\_glob}, which expands
@@ -4397,7 +4434,7 @@ All the problems found are reported:
 	literal level of \code{log} which is not an integer >= 1, an option
 	given to a built-in which has none (\code{copy}, \code{delete},
 	\code{delete-tree}, \code{move}, \code{make-dir}, \code{link-dir},
-	\code{format-line}: \code{make-dir -p} fails when the hook runs);
+	\code{format-line}, \code{source-refs}: \code{make-dir -p} fails when the hook runs);
 	\item in \code{source-tree}: an entry whose \code{from} is not a
 	dependency (\code{depends}, \code{build-depends}), two entries with the
 	same target (errors); an entry replaced by a later one, no entry for
@@ -4439,7 +4476,10 @@ All the problems found are reported:
 	pipe nor redirection, \code{cp} with no option but \code{-r},
 	\code{rm} with no option but \code{-f} and \code{-r}) which the
 	built-ins \code{copy}, \code{delete}, \code{delete-tree}, \code{sync-tree} (for \code{rsync -a} with \ddash{}delete and \ddash{}exclude only) \code{edit-file} (for \code{sed -i} with scripts and files only), \code{make-dir} (for \code{mkdir} with no option but \code{-p}), \code{link-dir} (for \code{ln -s} with targets and a link or a directory, no option but \code{-f} and \code{-n}) and \code{move} (for \code{mv} with no option),
-	restricted to the sandbox, can replace.
+	restricted to the sandbox, can replace; the files of the sandbox read by
+	a hook which no longer exist (\file{source-ref}, \file{source-id},
+	\file{build-id}, \file{build-deps}), replaced by \code{build-info} and
+	\code{source-refs}.
 \end{itemize}
 
 The option \code{\ddash{}error} only reports the errors. The exit status is 1 when an error is found.
