@@ -3,3 +3,10 @@ debian_13 zlib1g-dev zlib
 debian_13 uuid-dev util-linux
 debian_13 libarchive-dev libarchive
 debian_13 libgmic-dev gmic
+debian_13 python3-jinja2 jinja2-misnamed
+rocky_9 python3-jinja2 python:jinja2
+debian_13 python3-attr python:attrs
+debian_12 python3-future python:future
+debian_13 python3-sklearn python:scikit-learn
+fedora_45 python3-scikit-learn python:scikit-learn
+ubuntu_24_04 python3-jinja2 jinja2-misnamed

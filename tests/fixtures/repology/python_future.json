@@ -1,0 +1,70 @@
+[
+ {
+  "repo": "msys2_ucrt64",
+  "srcname": "mingw-w64-python-future",
+  "binname": "mingw-w64-ucrt-x86_64-python-future",
+  "visiblename": "mingw-w64-ucrt-x86_64-python-future",
+  "version": "1.0.0",
+  "status": "newest"
+ },
+ {
+  "repo": "debian_11",
+  "subrepo": "bullseye/main",
+  "srcname": "python-future",
+  "binnames": [
+   "python3-future",
+   "python-future-doc"
+  ],
+  "visiblename": "python-future",
+  "version": "0.18.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_12",
+  "subrepo": "bookworm/main",
+  "srcname": "python-future",
+  "binnames": [
+   "python3-future",
+   "python-future-doc"
+  ],
+  "visiblename": "python-future",
+  "version": "0.18.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_22_04",
+  "subrepo": "jammy-updates/main",
+  "srcname": "python-future",
+  "binnames": [
+   "python3-future",
+   "python-future-doc"
+  ],
+  "visiblename": "python-future",
+  "version": "0.18.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_22_04",
+  "subrepo": "jammy/main",
+  "srcname": "python-future",
+  "binnames": [
+   "python3-future",
+   "python-future-doc"
+  ],
+  "visiblename": "python-future",
+  "version": "0.18.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_24_04",
+  "subrepo": "noble/universe",
+  "srcname": "python-future",
+  "binnames": [
+   "python3-future",
+   "python-future-doc"
+  ],
+  "visiblename": "python-future",
+  "version": "0.18.2",
+  "status": "outdated"
+ }
+]

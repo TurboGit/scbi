@@ -638,10 +638,10 @@ class Builder:
         d = self.d
         bdir = self.get("SCBI_BDIR")
         tvdir = self.target_dir(module, variant)
-        os.makedirs(f"{tvdir}/logs", exist_ok=True)
-        if self.get("DO_FLAT") == "yes":
-            os.makedirs(f"{bdir}/{module}", exist_ok=True)
         if self.get("DRY_RUN") != "yes":
+            os.makedirs(f"{tvdir}/logs", exist_ok=True)
+            if self.get("DO_FLAT") == "yes":
+                os.makedirs(f"{bdir}/{module}", exist_ok=True)
             self.states.upgrade(module)
 
         if d.registry.loaded.get(f"{module}.{variant}") == "meta":
@@ -778,7 +778,9 @@ class Builder:
             PlanLoader(d.plan, Path(self.get("SCBI_PLUGINS")), d.discriminants, Path.cwd(),
                        d.is_built).load(first)
 
-        self.record_build_plan(meta, variant)
+        dry = self.get("DRY_RUN") == "yes"
+        if not dry:
+            self.record_build_plan(meta, variant)
 
         fct_setup = get_hook(reg, meta, variant, "setup", cross)
         fct_wrapup = get_hook(reg, meta, variant, "wrapup", cross)
@@ -803,6 +805,18 @@ class Builder:
             for dmodule in self.get_all_depends(meta, variant, "build-depends"):
                 if self.handle_depends(meta, dmodule, "build", "no") != 0:
                     return 1
+
+        if dry:
+            #  the modules listed only: no hook run, the installation of an
+            #  aggregate and the records kept
+            if self.get("DEPS") == "yes" or (not fct_setup and not fct_wrapup):
+                for m in words("\n".join(d.runner().variant_values(
+                        meta, variant, "modules", [self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), variant],
+                        d.plan, self.modules_list))):
+                    self.handle_module(meta, m, "default", agg_mode)
+            self.progress_next(meta, variant)
+            self.out(meta if variant == "default" else f"{meta}/{variant}")
+            return 0
 
         def internal_wrapper(fct: str) -> int:
             if not fct:

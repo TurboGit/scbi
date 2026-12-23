@@ -10,9 +10,15 @@ package with the same role (development files, Python module, other) and
 the closest name is chosen; the entry is factored per family
 (ostable.factor) and printed ready to be pasted in a table.
 
-Network: one request to the Repology API (its redirections are not
-counted in its rate limit), with a User-Agent naming SCBI; no user data
-is sent. In the testsuite (SCBI_TESTSUITE=yes) SCBI_TEST_REPOLOGY names a
+A Python module may be in a project of its own in some distributions
+(Debian's python3-jinja2 in jinja2-misnamed, the other ones in
+python:jinja2): these projects are looked up together. A package not in
+the running version of the distribution is looked up in its previous
+versions, then in the other distributions of the family.
+
+Network: a few requests to the Repology API, one per second at most (its
+limit; sent again later when it answers "too many requests"), with a
+User-Agent naming SCBI; no user data is sent. In the testsuite (SCBI_TESTSUITE=yes) SCBI_TEST_REPOLOGY names a
 directory of recorded answers: ``project-by.txt`` (lines ``repo name
 project``) and ``<project>.json``.
 """
@@ -23,6 +29,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +44,10 @@ from scbi.plugin import yamlwrite
 API = "https://repology.org"
 USER_AGENT = "scbi/{version} (+https://github.com/TurboGit/scbi)"
 TIMEOUT = 30
+#  seconds between two requests, and before a request refused is sent again
+INTERVAL = 1.0
+RETRY_DELAYS = (5, 15, 30)
+MAX_DELAY = 60
 
 USAGE = """
 SCBI-PACKAGE {version}
@@ -66,18 +77,39 @@ class PackageError(Exception):
 # ------------------------------------------------------------ Repology
 
 
+_last_request = 0.0
+
+
+def _retry_delay(error: urllib.error.HTTPError, default: int) -> int:
+    """The delay asked for by the answer (Retry-After, in seconds)."""
+    value = (error.headers.get("Retry-After") or "").strip() if error.headers else ""
+    return min(int(value), MAX_DELAY) if value.isdigit() else default
+
+
 def _get(url: str, version: str) -> tuple[str, bytes]:
     """The final URL and the body of a GET (redirections followed)."""
+    global _last_request
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT.format(version=version or "dev")})
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            return resp.geturl(), resp.read()
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return "", b""
-        raise PackageError(f"Repology: {url}: HTTP {e.code}") from None
-    except (urllib.error.URLError, OSError) as e:
-        raise PackageError(f"Repology: cannot reach {API}: {getattr(e, 'reason', e)}") from None
+    for delay in (*RETRY_DELAYS, None):
+        wait = _last_request + INTERVAL - time.monotonic()
+        if _last_request and wait > 0:
+            time.sleep(wait)
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                return resp.geturl(), resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return "", b""
+            if e.code != 429:
+                raise PackageError(f"Repology: {url}: HTTP {e.code}") from None
+            if delay is None:
+                raise PackageError("Repology: too many requests (HTTP 429), try again later") from None
+            time.sleep(_retry_delay(e, delay))
+        except (urllib.error.URLError, OSError) as e:
+            raise PackageError(f"Repology: cannot reach {API}: {getattr(e, 'reason', e)}") from None
+        finally:
+            _last_request = time.monotonic()
+    raise AssertionError
 
 
 class Repology:
@@ -107,7 +139,7 @@ class Repology:
     def packages(self, project: str) -> list[dict]:
         """The packages of a project (the entries of the API)."""
         if self.recorded is not None:
-            f = self.recorded / f"{project}.json"
+            f = self.recorded / f"{project.replace(':', '_')}.json"
             body = f.read_bytes() if f.is_file() else b""
         else:
             _, body = _get(f"{API}/api/v1/project/{urllib.parse.quote(project)}", self.version)
@@ -141,7 +173,7 @@ def role(name: str) -> str:
     """dev (development files), python (a module) or other."""
     if name.endswith(("-dev", "-devel")):
         return "dev"
-    if name.startswith(("python3-", "python-")):
+    if MSYS2_PREFIX.sub("", name).startswith(("python3-", "python-")):
         return "python"
     return "other"
 
@@ -154,6 +186,16 @@ def normalized(name: str) -> str:
     n = re.sub(r"-(dev|devel)$", "", n)
     n = n.removeprefix("lib")
     return re.sub(r"(?<=[a-z+])[0-9][0-9.]*(t64|g)?(?=-|$)", "", n)
+
+
+PYTHON = "python:"
+
+
+def python_module(name: str) -> str:
+    """The module of a Python package (python3-jinja2: jinja2), else ""."""
+    if role(name) != "python":
+        return ""
+    return re.sub(r"^python3?-", "", MSYS2_PREFIX.sub("", name))
 
 
 def _fits(cand: str, wanted_role: str, family: str) -> bool:
@@ -179,17 +221,22 @@ def _version_rank(cand: str) -> tuple:
     return (1,) + tuple(-int(x) for x in m.group(1).split("."))
 
 
-def _score(cand: str, name: str, stem: str) -> int | None:
+def _score(cand: str, name: str, stem: str, project: str = "") -> int | None:
     """0 the same name, 1 the same normalized name, 2 one prefix of the
-    other; None: not a match."""
+    other; None: not a match. With the ``project`` of a Python module
+    (python:scikit-learn) also 1 its name (python3-scikit-learn for
+    python3-sklearn), 3 any other module of this project."""
     if cand == name:
         return 0
     n = normalized(cand)
     if n == stem:
         return 1
+    module = project.removeprefix(PYTHON) if project.startswith(PYTHON) else ""
+    if module and n == normalized(f"python-{module}"):
+        return 1
     if n.startswith(stem + "-") or stem.startswith(n + "-"):
         return 2
-    return None
+    return 3 if module and role(cand) == "python" else None
 
 
 @dataclass
@@ -213,7 +260,7 @@ def choose(name: str, repos: list[str], entries: list[dict], family: str) -> Cho
         for cand in binnames(entry):
             if not _fits(cand, wanted, family):
                 continue
-            score = _score(cand, name, stem)
+            score = _score(cand, name, stem, entry.get("project", "") if wanted == "python" else "")
             if score is None:
                 continue
             key = (score, repos.index(repo), _version_rank(cand), len(cand), cand)
@@ -244,8 +291,35 @@ def repositories(dist: ostable.Distribution, version: str) -> list[str]:
     return out
 
 
+def lookup_repositories(table: ostable.OsTable, os_name: str, version: str) -> list[str]:
+    """Where a package of ``os_name`` is looked up: the repositories of
+    its version, of the two previous ones, then of the other distributions
+    of the family."""
+    dist = table.distributions[os_name]
+    out = repositories(dist, version)
+    m = re.match(r"([0-9]+)(.*)", version or "") or re.match(r"([0-9]+)(.*)", dist.repology_version or "")
+    if m:
+        for back in (1, 2):
+            if int(m.group(1)) > back:
+                out += repositories(dist, f"{int(m.group(1)) - back}{m.group(2)}")
+    for name, d in table.distributions.items():
+        if name != os_name and d.family == dist.family:
+            out += repositories(d, "")
+    return list(dict.fromkeys(out))
+
+
 def default_alias(name: str) -> str:
     return "os@-" + name.removeprefix("lib")
+
+
+def _entries(repology: Repology, project: str, optional: bool = False) -> list[dict]:
+    """The packages of a project, with its name."""
+    try:
+        return [{**e, "project": project} for e in repology.packages(project)]
+    except PackageError:
+        if optional:
+            return []
+        raise
 
 
 def draft(table: ostable.OsTable, name: str, os_name: str, os_version: str, repology: Repology,
@@ -257,35 +331,74 @@ def draft(table: ostable.OsTable, name: str, os_name: str, os_version: str, repo
     own = repositories(dist, os_version)
     if not own:
         raise PackageError(f"no Repology repository for {os_name} (repology in the OS packages table)")
+    module = python_module(name)
+    found_in = ""
     if not project:
-        project = repology.project_of(own[0], name)
-        if not project:
-            raise PackageError(f"package {name} not found in {own[0]} (Repology)")
-    entries = repology.packages(project)
+        repos = lookup_repositories(table, os_name, os_version)
+        for repo in repos:
+            project = repology.project_of(repo, name)
+            if project:
+                found_in = repo
+                break
+        else:
+            raise PackageError(f"package {name} not found in {own[0]}, nor in the other"
+                               f" {dist.family} repositories (Repology)")
+    projects = [project]
+    entries = _entries(repology, project)
+    if module and not project.startswith(PYTHON):
+        more = _entries(repology, PYTHON + module, optional=True)
+        if more:
+            projects.append(PYTHON + module)
+            entries += more
     alias = alias or default_alias(name)
 
-    values: dict[str, str] = {}
-    others: dict[str, list[str]] = {}
-    missing: list[str] = []
-    for dname, d in table.distributions.items():
-        if dname == os_name:
-            values[dname] = name
-            continue
-        repos = repositories(d, "")
-        choice = choose(name, repos, entries, d.family) if repos else Choice()
-        if choice.value:
-            values[dname] = choice.value
-            if choice.others:
-                others[dname] = choice.others
-        else:
-            #  no package (a family value must not apply to it)
-            values[dname] = ""
-            missing.append(dname)
+    #  the package of another distribution of the family only
+    foreign = found_in and found_in not in own and not any(
+        r.split("{")[0] and found_in.startswith(r.split("{")[0]) for r in dist.repology)
+
+    def choices() -> dict[str, Choice]:
+        out = {}
+        for dname, d in table.distributions.items():
+            if dname == os_name and not foreign:
+                out[dname] = Choice(name)
+                continue
+            repos = repositories(d, "")
+            out[dname] = choose(name, repos, entries, d.family) if repos else Choice()
+        return out
+
+    chosen = choices()
+    if module:
+        #  a family without package (but the one given): the name of a
+        #  module is mostly the same in all of them, its project there added
+        for family in ("dpkg", "rpm"):
+            dists = [n for n, d in table.distributions.items() if d.family == family and n != os_name]
+            if any(chosen[n].value for n in dists):
+                continue
+            other = ""
+            for repo in dict.fromkeys(r for n in dists for r in repositories(table.distributions[n], "")):
+                other = repology.project_of(repo, f"python3-{module}")
+                if other:
+                    break
+            if other and other not in projects:
+                projects.append(other)
+                entries += _entries(repology, other, optional=True)
+        chosen = choices()
+
+    values = {n: c.value for n, c in chosen.items()}
+    others = {n: c.others for n, c in chosen.items() if c.others}
+    #  no package: a family value must not apply to it
+    missing = [n for n, c in chosen.items() if not c.value]
     entry = ostable.factor(values, table)
 
     comments = yamlwrite.Comments()
-    comments.header = [f"# Repology project {project} (check the packages before use)"]
-    for key in entry:
+    comments.header = [f"# Repology project{'s' if len(projects) > 1 else ''} {', '.join(projects)}"
+                       " (check the packages before use)"]
+    if found_in and found_in not in own:
+        comments.header.append(f"# {name}: not in {', '.join(own)}, found in {found_in}")
+    for key, value in entry.items():
+        if not value:
+            comments.inline[("packages", alias, key)] = "# not found"
+            continue
         alts = sorted({o for d, o_list in others.items() for o in o_list
                        if d == key or (key in table.families() and table.family(d) == key and d not in entry)})
         if alts:
