@@ -948,7 +948,8 @@ The following options are supported:
 
 	\label{purge-prefix}\index{purge prefix}To purge some modules only, give them on the command line with the \code{purge@} prefix: \code{scbi \ddash{}deps purge@c-gmp c-mpfr} purges \code{c-gmp} (all its variants handled, or the one given: \code{purge@c-gmp/shared}) and builds both modules, \code{c-mpfr} not purged. The module is purged the first time it is handled, also when it is reached as a dependency of another module of the command line. With \ddash{}purge:only, only the \code{purge@} modules are purged and no module is built; with \ddash{}purge, all the modules are purged.
 
-	\item[\ddash{}dry-run] Only lists the modules to handle.
+	\item[\ddash{}dry-run] Only lists the modules to handle. Nothing is built, no hook of a
+		meta-module is run and the build directory is not changed.
 
 	\item[\ddash{}progress:{[}bar|line|no{]}] \index{progress}How the progress of
 	the build is shown on a terminal (\code{bar} without argument and by
