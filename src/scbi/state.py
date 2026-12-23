@@ -38,7 +38,8 @@ FORMAT = 1
 #  the steps of a build, in order (tests is not one: a failing testsuite
 #  does not change what is built)
 STEPS = ("setup", "config", "build", "install", "wrapup")
-DONE, FAILED = "done", "failed"
+#  SKIPPED: not run, by an option (--no-wrapup...) or without hook
+DONE, FAILED, SKIPPED = "done", "failed", "skipped"
 
 _LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
@@ -118,17 +119,31 @@ class BuildState:
     build_ref: str = ""
     #  the id of the build, also when it is not complete
     build_id: str = ""
+    #  the same without the hooks run from the install on: unchanged, the
+    #  build directory can be installed again
+    compile_id: str = ""
     #  the build ids of the dependencies: (module, build id)
     build_deps: list[tuple[str, str]] = field(default_factory=list)
-    #  step -> DONE or FAILED
+    #  step -> DONE, FAILED or SKIPPED; the steps not listed are to be run
     steps: dict[str, str] = field(default_factory=dict)
+    #  the build directory is enough to install again: nothing was already
+    #  in the install directory when the build step ended
+    resumable: bool = False
     binary_key: str = ""
     binary_components: dict | None = None
 
     @property
     def complete(self) -> bool:
         """All the steps of this build id are done."""
-        return bool(self.build_id) and all(self.steps.get(s) == DONE for s in STEPS)
+        return bool(self.build_id) and all(self.steps.get(s) in (DONE, SKIPPED) for s in STEPS)
+
+    def end_step(self, step: str, ok: bool) -> None:
+        """Records the end of a step: done only when the ones before it
+        are, otherwise what it worked on is not known."""
+        if not ok:
+            self.steps[step] = FAILED
+        elif all(self.steps.get(s) in (DONE, SKIPPED) for s in STEPS[:STEPS.index(step)]):
+            self.steps[step] = DONE
 
     def set_complete(self) -> None:
         self.steps = dict.fromkeys(STEPS, DONE)
@@ -141,6 +156,7 @@ class Wanted:
 
     source_id: str = ""
     build_id: str = ""
+    compile_id: str = ""
     #  None: not computed (without --deps)
     build_deps: list[tuple[str, str]] | None = None
 
@@ -216,13 +232,15 @@ def build_data(s: BuildState) -> dict:
     sources = _refs_data(s.source_id, s.refs)
     if sources:
         data["sources"] = sources
-    for key, value in (("build-ref", s.build_ref), ("build-id", s.build_id)):
+    for key, value in (("build-ref", s.build_ref), ("build-id", s.build_id), ("compile-id", s.compile_id)):
         if value:
             data[key] = value
     if s.build_deps:
         data["build-deps"] = [{"module": m, "build-id": i} for m, i in s.build_deps]
     if s.steps:
         data["steps"] = {k: s.steps[k] for k in STEPS if k in s.steps}
+    if s.resumable:
+        data["resumable"] = True
     if s.binary_key:
         data["binary-store"] = {"key": s.binary_key}
         if s.binary_components is not None:
@@ -235,9 +253,10 @@ def build_state(module: str, target: str, variant: str, data: dict) -> BuildStat
     store = _map(data, "binary-store")
     return BuildState(
         module, target, variant, _str(sources, "source-id"), _refs(sources),
-        _str(data, "build-ref"), _str(data, "build-id"),
+        _str(data, "build-ref"), _str(data, "build-id"), _str(data, "compile-id"),
         [(_str(i, "module"), _str(i, "build-id")) for i in _list(data, "build-deps")],
         {str(k): str(v) for k, v in _map(data, "steps").items()},
+        data.get("resumable") is True,
         _str(store, "key"), store.get("components"))
 
 

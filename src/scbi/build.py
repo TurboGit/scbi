@@ -355,12 +355,62 @@ class Builder:
 
     # ------------------------------------------------------------ records
 
-    def start_build(self, module: str, variant: str) -> None:
-        """The records of a build starting: its ids, no step done."""
+    def has_step(self, module: str, variant: str, step: str) -> bool:
+        """The module has something to run for the step (its pre- and post-
+        hooks included)."""
+        for hook in (f"pre-{step}", step, f"post-{step}"):
+            fct = get_hook(self.d.registry, module, variant, hook, self.d.runner().cross)
+            if fct and not step_wrapper.is_nop(self.d.registry.functions.get(fct)):
+                return True
+        return False
+
+    def restart_step(self, module: str, variant: str, tvdir: str) -> tuple[str, str]:
+        """For a module not up to date, the step to restart from when what
+        its build made can be kept: (install or wrapup, message), ("", "")
+        for a full build. Only when all the steps are asked for; not with
+        --check-deps (it needs all the steps)."""
+        from scbi import depcheck
+
+        wanted, built = self.wanted(module, variant), self.states.build(module, variant)
+        if (variant == "native" or built.complete and built.build_id == wanted.build_id
+                or not self.binary_store_upload() or built.source_id != wanted.source_id
+                or depcheck.modes(self.d)):
+            return "", ""
+        same = bool(wanted.build_id) and built.build_id == wanted.build_id
+        if same and built.steps.get("install") == state.DONE:
+            return "wrapup", "trigger: wrapup not completed"
+        if (wanted.compile_id and built.compile_id == wanted.compile_id and built.resumable
+                and all(built.steps.get(s) == state.DONE for s in ("setup", "config", "build"))
+                and os.path.isdir(f"{tvdir}/build")):
+            return "install", "trigger: install not completed" if same else "trigger: install hooks changed"
+        return "", ""
+
+    def start_build(self, module: str, variant: str, restart: str = "") -> None:
+        """The records of a build starting (from the step ``restart``): its
+        ids; the steps to run are no more done, the ones before them are
+        only if they were for the same ids."""
         wanted = self.wanted(module, variant)
+        steps = words(self.get("STEPS"))
+        wrapup = self.has_step(module, variant, "wrapup")
 
         def start(s: state.BuildState) -> None:
-            s.steps.clear()
+            same = bool(restart) or wanted.build_id in ("", s.build_id)
+            before, s.steps = s.steps, {}
+            for step in state.STEPS:
+                if step in steps:
+                    break
+                if same and before.get(step) == state.DONE:
+                    s.steps[step] = state.DONE
+            #  the steps not run by choice
+            if "build" in steps:
+                for step in ("setup", "config"):
+                    if step not in steps:
+                        s.steps.setdefault(step, state.SKIPPED)
+                s.resumable = False
+            if not wrapup or "wrapup" not in steps and ("install" in steps or restart):
+                s.steps["wrapup"] = state.SKIPPED
+            if wanted.compile_id:
+                s.compile_id = wanted.compile_id
             s.binary_key, s.binary_components = "", None
             #  none for a native variant: the one of its first installation
             if wanted.build_id:
@@ -1287,6 +1337,17 @@ class Builder:
         else:
             msg = f"unknown status {status}"
 
+        restart = ""
+        if is_uptodate == "no":
+            restart, why = self.restart_step(module, variant, tvdir)
+            if restart:
+                msg = why
+                d.set("SCBI_CHECK_BUILD_CACHE", "no")
+                steps = words(self.get("STEPS"))
+                #  the testsuite is run before the wrapup
+                first = "tests" if restart == "wrapup" and "tests" in steps else restart
+                d.set("STEPS", " ".join(steps[steps.index(first):]) if first in steps else "")
+
         d.set("SCBI_IS_FROM_CACHE", "no")
         #  set for a build installed from a binary store (one module)
         d.registry.functions.pop(f"{module}-cached", None)
@@ -1343,26 +1404,29 @@ class Builder:
             d.set("STEPS", "tests" if self.get("DO_TEST") != "no" else "")
         else:
             #  The sandbox is about to change: the steps of the previous
-            #  build are no more done, the generic install sets the build
-            #  complete. An interrupted or failed build is then redone at
-            #  the next run, even with the same build id.
+            #  build are no more done, each one is recorded when it ends. An
+            #  interrupted or failed build is then redone at the next run,
+            #  even with the same build id: all of it, or from the install
+            #  or the wrapup when they are the only ones to redo.
             built = self.states.build(module, variant)
-            self.start_build(module, variant)
+            self.start_build(module, variant, restart)
             if msg:
                 self.ilog(module, *msg.split(" "))
-            if status == B_NOT_UPTODATE:
+            if status == B_NOT_UPTODATE and not restart:
                 self.triggered_by(module, variant, built)
             self.record_build_plan(module, variant)
             self.record_module_env(module, variant)
             self.write_env_cmd(module, variant, envtmp)
-            if self.get("DO_INSTALL") != "no" and self.get("SCBI_IS_FROM_CACHE") == "no":
+            if (self.get("DO_INSTALL") != "no" and restart != "wrapup"
+                    and self.get("SCBI_IS_FROM_CACHE") == "no"):
                 shutil.rmtree(f"{tvdir}/install", ignore_errors=True)
                 target = self.get("SCBI_TARGET")
                 self.states.update_module(module, lambda s: s.installs.pop(target, None))
             if (self.get("SAFE_MODE") == "yes" and self.get("SCBI_ISOOT") == "true"
-                    and self.get("DO_BUILD") == "yes"):
+                    and self.get("DO_BUILD") == "yes" and not restart):
                 _rm(f"{tvdir}/build{lnk}")
-            self.fresh_build_dir(module, variant, ref, tvdir)
+            if not restart:
+                self.fresh_build_dir(module, variant, ref, tvdir)
         envtmp.unlink(missing_ok=True)
 
         if session is not None and session.hit is not None:
@@ -1393,6 +1457,20 @@ class Builder:
                 return 1
             fct = tfct or fct
             return step_wrapper.StepWrapper(self, module, variant).internal(f"{tvdir}/install", fct)
+
+        def end_step(step: str, res: int) -> None:
+            """The status of the step recorded (not the testsuite: it does
+            not change what is built)."""
+            if step not in state.STEPS or is_uptodate == "yes":
+                return
+            clean = not os.path.isdir(f"{tvdir}/install") or not os.listdir(f"{tvdir}/install")
+
+            def change(s: state.BuildState) -> None:
+                s.end_step(step, res == 0)
+                if step == "build":
+                    s.resumable = clean
+
+            self.states.update_build(module, variant, change)
 
         def run_step(step: str) -> int:
             """The pre-, hook and post- parts of a step: its status."""
@@ -1454,6 +1532,7 @@ class Builder:
                     finally:
                         depcheck.stop_trace()
                     steptime.record(d, module, variant, step, begin, res)
+                    end_step(step, res)
                 if res != 0:
                     if iso is not None and trace:
                         depcheck.check(self, formodule, modref, module, variant, tvdir, failed=True,

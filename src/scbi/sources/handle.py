@@ -68,9 +68,10 @@ class Sources:
             subprocess.run(["mail", "-s", msg, *words(self.get("SCBI_EMAIL"))],
                            input=time.strftime("%c") + "\n", text=True, env=self.d.base_env())
 
-    def build_id(self, vid: str) -> str:
-        return buildid.build_id(self.b, self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"),
-                                self.formodule, self.modref, vid)
+    def set_build_id(self, vid: str) -> None:
+        """The ids of the module for its sources id ``vid``."""
+        self.wanted.build_id, self.wanted.compile_id = buildid.build_ids(
+            self.b, self.get("SCBI_PREFIX"), self.get("SCBI_TARGET"), self.formodule, self.modref, vid)
 
     def epoch(self) -> str:
         return str(int(time.time()))
@@ -142,10 +143,11 @@ class Sources:
         return self.internal_get_branch(name, proxy, options, self.kind, self.ref, dir, quiet=True,
                                         fetch=False)
 
-    def vcs_build_id(self, vcsdir: str) -> str:
+    def set_vcs_build_id(self, vcsdir: str) -> None:
         """``vcs-build-id PREFIX TARGET FORMODULE MODREF DIR``."""
         if not os.path.isdir(vcsdir):
-            return buildid.string_md5(self.modref)
+            self.wanted.build_id = self.wanted.compile_id = buildid.string_md5(self.modref)
+            return
         vid = ""
         if self.get("DO_UPDATE") == "no" and self.get_branch() == 1:
             vid = buildid.string_md5(self.epoch())
@@ -158,7 +160,7 @@ class Sources:
                 vid += impl.source_id(r)
         else:
             vid = "0"
-        return self.build_id(vid)
+        self.set_build_id(vid)
 
     def vcs_ref(self, name: str, ref: str, dir: str) -> SourceRef:
         """``get-vcs-ref NAME REF DIR``."""
@@ -226,8 +228,9 @@ class Sources:
             last = self.b.states.module(module).archive
             if last.version and (last.version != ref or hassrc == "no"):
                 self.clear_archive()
-            #  the sources extracted before: complete (recorded last) and from this archive file and sub-directory (its content
-            #  is checked with --update only)
+            #  the sources extracted before: complete (recorded last) and
+            #  from this archive file and sub-directory (its content is
+            #  checked with --update only)
             if os.path.isdir("archive-src") and (last.file, last.directory) != (tarsrc, tardir):
                 self.clear_archive()
             if hassrc == "yes":
@@ -271,7 +274,7 @@ class Sources:
                 if os.path.exists(f"archive-sha1{lnk}"):
                     archive_sha1 = sha1_value("archive-sha1") or "NONE"
                 self.record(SourceRef(module, "archive", ref, "sha-1", archive_sha1))
-                self.wanted.build_id = self.build_id(f"archive-{ref}{archive_sha1}")
+                self.set_build_id(f"archive-{ref}{archive_sha1}")
                 self._ln("archive-src", "src")
         else:
             vcs, _ = vcs_data(self.b, module, variant)
@@ -297,7 +300,7 @@ class Sources:
                             cid = impl.commit_id(True, "vcs", self.d.base_env()) if impl else ""
                             rdev = f"-{cid}"
                         self.wanted.source_id = f"{ref}{rdev}"
-                        self.wanted.build_id = self.vcs_build_id("vcs")
+                        self.set_vcs_build_id("vcs")
                     else:
                         self.ilog(module, "cannot", "find", "local", "dev", "repository:")
                         self.ilog(module, *words(f"{user_repo}/{repo}"))
@@ -314,7 +317,7 @@ class Sources:
                     else:
                         self._ln(f"../.vcs/{repo}", "vcs")
                     self.wanted.source_id = f"vcs-{ref}"
-                    self.wanted.build_id = self.vcs_build_id("vcs")
+                    self.set_vcs_build_id("vcs")
 
                 if not os.path.exists(f"src{lnk}"):
                     impl = registry.get(name)
@@ -335,9 +338,9 @@ class Sources:
             self.record(SourceRef(module, "none", variant, "revision", ref))
             if not os.path.isdir("src"):
                 self.ilog(module, "no sources (vcs or tar)")
-                self.wanted.build_id = self.build_id(variant)
+                self.set_build_id(variant)
             else:
-                self.wanted.build_id = self.build_id(self.epoch())
+                self.set_build_id(self.epoch())
         return 0
 
     def _ln(self, target: str, name: str) -> int:

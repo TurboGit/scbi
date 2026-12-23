@@ -53,7 +53,7 @@ def hashes(tmp_path, mod: str, base: str = BASE, variant: str = "default") -> tu
     (plugins / "base.yaml").write_text(base)
     (plugins / "mod.yaml").write_text(mod)
     d = driver(plugins)
-    return resolved_md5(d, "mod", variant, "NONE", "NONE"), env_md5(d, "mod", variant)
+    return resolved_md5(d, "mod", variant, "NONE", "NONE")[0], env_md5(d, "mod", variant)
 
 
 def test_resolve_module(tmp_path):
@@ -88,6 +88,21 @@ def test_env_md5(tmp_path):
     assert changed[0] == ref[0] and changed[1] != ref[1]
     #  ... an item for another variant changes nothing
     assert hashes(tmp_path, MOD + "  - if variant == other: set-var MOD_X 1\n") == ref
+
+
+def test_resolved_md5_install(tmp_path):
+    #  the second md5 is not changed by the hooks of the install
+    def md5s(text):
+        (tmp_path / "mod.yaml").write_text(text)
+        return resolved_md5(driver(tmp_path), "mod", "default", "NONE", "NONE")
+
+    (tmp_path / "base.yaml").write_text(BASE)
+    ref = md5s(MOD)
+    for hook in ("pre-install", "post-install", "wrapup", "post-wrapup"):
+        new = md5s(MOD + f"{hook}: echo other\n")
+        assert (new[0] != ref[0], new[1] == ref[1]) == (True, True), hook
+    new = md5s(MOD + "post-build: echo other\n")
+    assert new[0] != ref[0] and new[1] != ref[1]
 
 
 def test_resolved_md5_else(tmp_path):

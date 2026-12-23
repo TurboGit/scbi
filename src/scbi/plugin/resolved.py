@@ -48,6 +48,10 @@ class ResolveError(Exception):
 NOT_IN_BUILD_ID = ("env", "license", "archive-sha256", "isolate",
                    "tests", "pre-tests", "post-tests", "tests-env", "tests-depends", "run")
 
+#  the hooks run from the install on: a change of only these does not
+#  compile the module again
+INSTALL_HOOKS = ("pre-install", "install", "post-install", "pre-wrapup", "wrapup", "post-wrapup")
+
 
 def _select(items, ctx: HookContext) -> list:
     """The items whose guards are true (flattened); the local variables
@@ -190,15 +194,16 @@ def _cache(driver, name: str) -> dict:
     return caches.setdefault((name, id(driver.plan)), {})
 
 
-def resolved_md5(driver, module: str, variant: str, kind: str, ref: str) -> str:
+def resolved_md5(driver, module: str, variant: str, kind: str, ref: str) -> tuple[str, str]:
     """md5 of the canonical text of the resolved plug-in without the
     hooks not used by the build of the module (NOT_IN_BUILD_ID: its
     ``env`` hook, see env_md5, its testsuite...). The functions and
-    variables are all kept, also the ones used by these hooks only."""
+    variables are all kept, also the ones used by these hooks only. The
+    second one is the same without INSTALL_HOOKS."""
     target = driver.get("SCBI_TARGET")
-    key = (module, variant, kind, ref, target)
+    ckey = (module, variant, kind, ref, target)
     cache = _cache(driver, "plugin")
-    if key not in cache:
+    if ckey not in cache:
         pdef = resolve_module(driver, module, variant, kind, ref)
         for key in [k for k in pdef.hooks if k.hook in NOT_IN_BUILD_ID]:
             del pdef.hooks[key]
@@ -214,9 +219,16 @@ def resolved_md5(driver, module: str, variant: str, kind: str, ref: str) -> str:
             if isinstance(body, Values) and not any(isinstance(i, LocalAssign) for i in body.items):
                 pdef.hooks[HookKey(hook)] = Values(tuple(sorted(
                     body.items, key=lambda i: json.dumps(yamlfmt._dump_items([i])))))
-        text = yamlwrite.write(yamlfmt.to_data(pdef))
-        cache[key] = hashlib.md5(text.encode(errors="surrogateescape")).hexdigest()
-    return cache[key]
+        full = _md5(pdef)
+        for key in [k for k in pdef.hooks if k.hook in INSTALL_HOOKS]:
+            del pdef.hooks[key]
+        cache[ckey] = (full, _md5(pdef))
+    return cache[ckey]
+
+
+def _md5(pdef: PluginDef) -> str:
+    text = yamlwrite.write(yamlfmt.to_data(pdef))
+    return hashlib.md5(text.encode(errors="surrogateescape")).hexdigest()
 
 
 def env_md5(driver, module: str, variant: str) -> str:

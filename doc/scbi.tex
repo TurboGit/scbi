@@ -937,6 +937,13 @@ The following options are supported:
 
 	\index{build id}\label{build-id}A module is rebuilt only when its build id changes. The build id is computed from the sources (the revision of the checkout, the archive), the module reference, the target and the OS, the build types, the patches, the values of the \code{external-env} hook, the build ids of the direct dependencies (of their builds for the target: in a cross build, a module built for the host too has two), and the plug-in \emph{resolved} for the module reference (as displayed by \code{scbi show \ddash{}resolved}, \seeref{show}). So a comment, a change of formatting or of the order of the keys (hooks, variables, functions, qualifiers) or of the dependencies (\code{depends}, \code{build-depends}: the \code{env} hooks of two dependencies setting the same variable are applied in this order, use \ddash{}force after swapping them), a hook of another variant or a guarded item or a branch (\code{elif}, \code{else}) not selected do not rebuild the module, while a change of a hook it uses, of a function or of a variable does, in its plug-in or in the ones it inherits, with or without a name (\seeref{inheritance}; or, for the functions and variables, in a meta-module aggregating it, \seeref{yaml-scope}). The \code{env} hook of a module is not part of its own build id: it sets the environment of the modules depending on it, so a change rebuilds these modules (it is part of their build id), not the module itself. The hooks not run by the build are not part of the build id either: the ones of the testsuite (\code{tests}, \code{pre-tests}, \code{post-tests}, \code{tests-env}, \code{tests-depends}; \ddash{}tests runs the testsuite of a module up to date too), \code{run}, \code{license}, \code{isolate} and \code{archive-sha256}. The functions and variables of the plug-in are, even when only these hooks use them. The build is recorded as complete once its steps are done (\seeref{state-file}): an interrupted or failed build is redone at the next run (\code{trigger: not yet built}), even when the build id is the one of the previous build (a change of the plug-in reverted). The same holds for the wrapup of a meta-module.
 
+	\index{restart at the install}\label{install-restart}The build directory is kept when only the end of the build is to be redone:
+	\begin{itemize}
+		\item an install which failed or was interrupted, its \code{pre-install} and \code{post-install} hooks included (\code{trigger: install not completed}), or a change of the hooks \code{install}, \code{wrapup}, and their \code{pre-} and \code{post-} hooks only (\code{trigger: install hooks changed}): the module is installed again, not built. The functions and variables of the plug-in are part of the build: a change of them, even when only these hooks use them, builds the module again;
+		\item a wrapup which failed or was interrupted (\code{trigger: wrapup not completed}): only the wrapup is run again.
+	\end{itemize}
+	The module is built again in full with \ddash{}force or \ddash{}check-deps, and when files were already in the install directory at the end of the \code{build} step (they would be lost).
+
 	\item[-p | \ddash{}purge{[:only]}] Removes the build directory of the module, then builds it unless \code{only} is given. With \ddash{}deps all the modules handled (the dependencies too) are purged.
 
 	\label{purge-prefix}\index{purge prefix}To purge some modules only, give them on the command line with the \code{purge@} prefix: \code{scbi \ddash{}deps purge@c-gmp c-mpfr} purges \code{c-gmp} (all its variants handled, or the one given: \code{purge@c-gmp/shared}) and builds both modules, \code{c-mpfr} not purged. The module is purged the first time it is handled, also when it is reached as a dependency of another module of the command line. With \ddash{}purge:only, only the \code{purge@} modules are purged and no module is built; with \ddash{}purge, all the modules are purged.
@@ -5122,15 +5129,17 @@ variant: default
 sources: ...             # the sources built (source-id, refs)
 build-ref: '2.16'        # the reference the build directory is for
 build-id: 899b10b6372747d5f7046597470cc057
+compile-id: 41ae2acccd138f3807d6497f381a8ee5   # without the install hooks
 build-deps:              # the build ids of the dependencies
 - module: c-cmake
   build-id: 6ca1457c3283409af58de4113b2b519a
-steps:                   # done or failed
+steps:                   # done, failed or skipped (none: to be run)
   setup: done
   config: done
   build: done
   install: done
-  wrapup: done
+  wrapup: skipped        # no such hook
+resumable: true          # can be installed again without building
 binary-store: ...        # the key in the binary stores
 \end{lstlisting}
 

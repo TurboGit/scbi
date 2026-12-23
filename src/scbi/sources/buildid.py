@@ -109,6 +109,12 @@ def depends_build_id(builder, modref: str) -> str:
 def build_id(builder, prefix: str, target: str, formodule: str, modref: str, vid: str) -> str:
     """``get-build-id PREFIX TARGET FORMODULE MODREF VID`` (output, no
     newline)."""
+    return build_ids(builder, prefix, target, formodule, modref, vid)[0]
+
+
+def build_ids(builder, prefix: str, target: str, formodule: str, modref: str, vid: str) -> tuple[str, str]:
+    """The build id and the compile id: the build id without the hooks run
+    from the install on (scbi.plugin.resolved.INSTALL_HOOKS)."""
     from scbi.plugin.resolved import resolved_md5
 
     d = builder.d
@@ -116,9 +122,9 @@ def build_id(builder, prefix: str, target: str, formodule: str, modref: str, vid
     mid = f"{variant}:{ref},{target},{d.get('SCBI_OS_VERSION')},{d.get('SCBI_OS_CODENAME')}"
     #  the plug-in resolved for the module reference (its inherited
     #  plug-ins included), without its env hook
-    hid = ""
+    hid = cid = ""
     if d.registry.plugin_file(module) is not None:
-        hid = resolved_md5(d, module, variant, kind, ref)
+        hid, cid = resolved_md5(d, module, variant, kind, ref)
 
     value = d.get(f"SCBI_{module.replace('-', '_')}_BUILD_TYPE")
     if value:
@@ -143,7 +149,8 @@ def build_id(builder, prefix: str, target: str, formodule: str, modref: str, vid
     for e in words("\n".join(extenv)):
         eid += f",{e}"
 
-    return string_md5(f"{vid},{mid},{hid},{pid},{did}{eid}")
+    return (string_md5(f"{vid},{mid},{hid},{pid},{did}{eid}"),
+            string_md5(f"{vid},{mid},{cid},{pid},{did}{eid}"))
 
 
 def _int(value: str) -> int:

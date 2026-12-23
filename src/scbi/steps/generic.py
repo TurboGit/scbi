@@ -434,7 +434,6 @@ class Generic:
                 s.build_id = bid
                 if wanted.build_deps is not None:
                     s.build_deps = wanted.build_deps
-                s.set_complete()
 
             self.b.states.update_build(self.module, variant, built)
         return 0

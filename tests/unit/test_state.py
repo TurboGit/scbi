@@ -59,7 +59,8 @@ def test_build_round_trip(states):
     states.update_build("m", "a.b", change)
     s = states.build("m", "a.b")
     assert not s.complete
-    states.update_build("m", "a.b", lambda s: s.set_complete())
+    for step in state.STEPS:
+        states.update_build("m", "a.b", lambda s, step=step: s.end_step(step, True))
     s = states.build("m", "a.b")
     assert s.complete
     assert s.build_id == "12345678901234567890123456789012"
@@ -114,6 +115,19 @@ def test_concurrent_updates(tmp_path):
         assert p.exitcode == 0
     assert len(state.States(Driver(tmp_path)).module("m").installs) == 60
     assert sorted(os.listdir(tmp_path / "m")) == [state.FILE]
+
+
+def test_steps():
+    s = state.BuildState("m", HOST, "default", build_id="b")
+    #  not done when a step before it is not
+    s.end_step("build", True)
+    assert s.steps == {}
+    s.steps = {"setup": state.SKIPPED, "config": state.SKIPPED, "wrapup": state.SKIPPED}
+    s.end_step("build", True)
+    s.end_step("install", False)
+    assert (s.steps["build"], s.steps["install"], s.complete) == (state.DONE, state.FAILED, False)
+    s.end_step("install", True)
+    assert s.complete
 
 
 # --------------------------------------------------- the former records
