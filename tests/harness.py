@@ -528,8 +528,12 @@ class Driver:
         value."""
         import yaml
 
+        path = self.value(path)
+        if path.startswith("/"):
+            #  Windows: an MSYS2 path ($PWD/x expanded by bash)
+            path = native(path)
         try:
-            with open(os.path.join(self.cwd, self.value(path), "state.yaml"), encoding="utf-8") as f:
+            with open(os.path.join(self.cwd, path, "state.yaml"), encoding="utf-8") as f:
                 data = yaml.safe_load(f)
         except FileNotFoundError:
             data = {}

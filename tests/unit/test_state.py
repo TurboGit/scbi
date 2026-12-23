@@ -148,8 +148,9 @@ def legacy(tmp_path):
     put(tmp_path / "1", build_id="b1", build_deps="d1 dep\n", source_id="vcs-v2", build_ref="v2\n",
         binary_key="k1\n", manifest="./a\n")
     (tmp_path / "1" / "binary-key.json").write_text('{"env": {"A": "1"}}')
-    os.symlink("../1", m / f"{HOST}-all.x")
-    os.symlink(f"{HOST}-all.x", m / "build")
+    #  (Windows: no / in the target of a link)
+    os.symlink(os.path.join("..", "1"), m / f"{HOST}-all.x", target_is_directory=True)
+    os.symlink(f"{HOST}-all.x", m / "build", target_is_directory=True)
     #  a native build which failed; the build of another target
     put(m / f"{HOST}-native", source_id="native-NONE")
     put(m / "x86_64-w64-mingw32-all.x", build_id="b2")
