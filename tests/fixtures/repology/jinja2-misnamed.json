@@ -1,0 +1,100 @@
+[
+ {
+  "repo": "debian_11",
+  "subrepo": "bullseye/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2",
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "2.11.3",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_11",
+  "subrepo": "bullseye-security/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2",
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "2.11.3",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_12",
+  "subrepo": "bookworm/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "3.1.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_13",
+  "subrepo": "trixie/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "3.1.6",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_22_04",
+  "subrepo": "jammy-updates/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "3.0.3",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_22_04",
+  "subrepo": "jammy/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "3.0.3",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_24_04",
+  "subrepo": "noble/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "3.1.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_24_04",
+  "subrepo": "noble-updates/main",
+  "srcname": "jinja2",
+  "binnames": [
+   "python-jinja2-doc",
+   "python3-jinja2"
+  ],
+  "visiblename": "jinja2",
+  "version": "3.1.2",
+  "status": "outdated"
+ }
+]

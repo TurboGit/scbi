@@ -1,0 +1,100 @@
+[
+ {
+  "repo": "epel_10",
+  "srcname": "python-scikit-learn",
+  "binnames": [
+   "python3-scikit-learn",
+   "python-scikit-learn-debuginfo",
+   "python-scikit-learn-debugsource"
+  ],
+  "visiblename": "python-scikit-learn",
+  "version": "1.6.1",
+  "status": "outdated"
+ },
+ {
+  "repo": "fedora_45",
+  "subrepo": "release",
+  "srcname": "python-scikit-learn",
+  "binnames": [
+   "python3-scikit-learn",
+   "python-scikit-learn-debuginfo",
+   "python-scikit-learn-debugsource"
+  ],
+  "visiblename": "python-scikit-learn",
+  "version": "1.8.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "msys2_ucrt64",
+  "srcname": "mingw-w64-python-scikit-learn",
+  "binname": "mingw-w64-ucrt-x86_64-python-scikit-learn",
+  "visiblename": "mingw-w64-ucrt-x86_64-python-scikit-learn",
+  "version": "1.10.0",
+  "status": "newest"
+ },
+ {
+  "repo": "debian_11",
+  "subrepo": "bullseye/main",
+  "srcname": "scikit-learn",
+  "binnames": [
+   "python3-sklearn",
+   "python3-sklearn-lib",
+   "python-sklearn-doc"
+  ],
+  "visiblename": "scikit-learn",
+  "version": "0.23.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_12",
+  "subrepo": "bookworm/main",
+  "srcname": "scikit-learn",
+  "binnames": [
+   "python3-sklearn",
+   "python3-sklearn-lib",
+   "python-sklearn-doc"
+  ],
+  "visiblename": "scikit-learn",
+  "version": "1.2.1",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_13",
+  "subrepo": "trixie/main",
+  "srcname": "scikit-learn",
+  "binnames": [
+   "python3-sklearn",
+   "python3-sklearn-lib",
+   "python-sklearn-doc"
+  ],
+  "visiblename": "scikit-learn",
+  "version": "1.4.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_22_04",
+  "subrepo": "jammy/universe",
+  "srcname": "scikit-learn",
+  "binnames": [
+   "python3-sklearn",
+   "python3-sklearn-lib",
+   "python-sklearn-doc"
+  ],
+  "visiblename": "scikit-learn",
+  "version": "0.23.2",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_24_04",
+  "subrepo": "noble/universe",
+  "srcname": "scikit-learn",
+  "binnames": [
+   "python3-sklearn",
+   "python3-sklearn-lib",
+   "python-sklearn-doc"
+  ],
+  "visiblename": "scikit-learn",
+  "version": "1.4.1.post1",
+  "status": "outdated"
+ }
+]

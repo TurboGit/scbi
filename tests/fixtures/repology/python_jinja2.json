@@ -1,0 +1,96 @@
+[
+ {
+  "repo": "centos_stream_10",
+  "subrepo": "AppStream",
+  "srcname": "python-jinja2",
+  "binnames": [
+   "python3-jinja2",
+   "python3-jinja2+i18n"
+  ],
+  "visiblename": "python-jinja2",
+  "version": "3.1.6",
+  "status": "newest"
+ },
+ {
+  "repo": "fedora_45",
+  "subrepo": "release",
+  "srcname": "python-jinja2",
+  "binnames": [
+   "python3-jinja2",
+   "python3-jinja2+i18n"
+  ],
+  "visiblename": "python-jinja2",
+  "version": "3.1.6",
+  "status": "newest"
+ },
+ {
+  "repo": "fedora_45",
+  "subrepo": "release",
+  "srcname": "mingw-python-jinja2",
+  "binnames": [
+   "mingw32-python3-jinja2",
+   "mingw64-python3-jinja2"
+  ],
+  "visiblename": "mingw-python-jinja2",
+  "version": "3.1.6",
+  "status": "newest"
+ },
+ {
+  "repo": "almalinux_9",
+  "subrepo": "AppStream",
+  "srcname": "python-jinja2",
+  "binnames": [
+   "python3-jinja2"
+  ],
+  "visiblename": "python-jinja2",
+  "version": "2.11.3",
+  "status": "outdated"
+ },
+ {
+  "repo": "centos_stream_10",
+  "subrepo": "AppStream",
+  "srcname": "python-jinja2",
+  "binnames": [
+   "python3-jinja2",
+   "python3-jinja2+i18n"
+  ],
+  "visiblename": "python-jinja2",
+  "version": "3.1.4",
+  "status": "legacy"
+ },
+ {
+  "repo": "centos_stream_10",
+  "subrepo": "AppStream",
+  "srcname": "python-jinja2",
+  "binnames": [
+   "python3-jinja2",
+   "python3-jinja2+i18n"
+  ],
+  "visiblename": "python-jinja2",
+  "version": "3.1.4",
+  "status": "legacy"
+ },
+ {
+  "repo": "centos_stream_10",
+  "subrepo": "AppStream",
+  "srcname": "python-jinja2",
+  "binnames": [
+   "python3-jinja2",
+   "python3-jinja2+i18n"
+  ],
+  "visiblename": "python-jinja2",
+  "version": "3.1.5",
+  "status": "legacy"
+ },
+ {
+  "repo": "rocky_9",
+  "subrepo": "AppStream",
+  "srcname": "python-jinja2",
+  "binnames": [
+   "python3-jinja2"
+  ],
+  "visiblename": "python-jinja2",
+  "version": "2.11.3",
+  "status": "outdated"
+ }
+]

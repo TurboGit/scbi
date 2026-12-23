@@ -1,0 +1,170 @@
+[
+ {
+  "repo": "almalinux_9",
+  "subrepo": "AppStream",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attrs"
+  ],
+  "visiblename": "python-attrs",
+  "version": "20.3.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "almalinux_9",
+  "subrepo": "CRB",
+  "srcname": "python3.11-attrs",
+  "binnames": [
+   "python3.11-attrs"
+  ],
+  "visiblename": "python3.11-attrs",
+  "version": "22.1.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "centos_stream_10",
+  "subrepo": "AppStream",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attrs"
+  ],
+  "visiblename": "python-attrs",
+  "version": "23.2.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "centos_stream_10",
+  "subrepo": "AppStream",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attrs"
+  ],
+  "visiblename": "python-attrs",
+  "version": "23.2.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "centos_stream_10",
+  "subrepo": "BaseOS",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attrs"
+  ],
+  "visiblename": "python-attrs",
+  "version": "23.2.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_11",
+  "subrepo": "bullseye/main",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attr",
+   "python-attr-doc"
+  ],
+  "visiblename": "python-attrs",
+  "version": "20.3.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_12",
+  "subrepo": "bookworm/main",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attr",
+   "python-attr-doc"
+  ],
+  "visiblename": "python-attrs",
+  "version": "22.2.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "debian_13",
+  "subrepo": "trixie/main",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attr",
+   "python-attr-doc"
+  ],
+  "visiblename": "python-attrs",
+  "version": "25.3.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "fedora_45",
+  "subrepo": "release",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attrs"
+  ],
+  "visiblename": "python-attrs",
+  "version": "26.1.0",
+  "status": "newest"
+ },
+ {
+  "repo": "msys2_ucrt64",
+  "srcname": "mingw-w64-python-attrs",
+  "binname": "mingw-w64-ucrt-x86_64-python-attrs",
+  "visiblename": "mingw-w64-ucrt-x86_64-python-attrs",
+  "version": "26.1.0",
+  "status": "newest"
+ },
+ {
+  "repo": "rocky_9",
+  "subrepo": "AppStream",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attrs"
+  ],
+  "visiblename": "python-attrs",
+  "version": "20.3.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "rocky_9",
+  "subrepo": "CRB",
+  "srcname": "python3.11-attrs",
+  "binnames": [
+   "python3.11-attrs"
+  ],
+  "visiblename": "python3.11-attrs",
+  "version": "22.1.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_22_04",
+  "subrepo": "jammy-updates/main",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attr",
+   "python-attr-doc"
+  ],
+  "visiblename": "python-attrs",
+  "version": "21.2.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_22_04",
+  "subrepo": "jammy/main",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attr",
+   "python-attr-doc"
+  ],
+  "visiblename": "python-attrs",
+  "version": "21.2.0",
+  "status": "outdated"
+ },
+ {
+  "repo": "ubuntu_24_04",
+  "subrepo": "noble/main",
+  "srcname": "python-attrs",
+  "binnames": [
+   "python3-attr",
+   "python-attr-doc"
+  ],
+  "visiblename": "python-attrs",
+  "version": "23.2.0",
+  "status": "outdated"
+ }
+]

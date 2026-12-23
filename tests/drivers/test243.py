@@ -40,11 +40,30 @@ packages:
 
     t.grep('rpm: boost-devel  # or: boost1.78-devel')
 
+    # a Python module: its projects in Debian and in the other distributions
+    t.runs('./scbi package python3-jinja2 os@-newjinja2')
+
+    t.clean_diff("""\
+# Repology projects jinja2-misnamed, python:jinja2 (check the packages before use)
+
+packages:
+  os@-newjinja2:
+    dpkg: python3-jinja2
+    rpm: python3-jinja2
+
+# not found: mgw
+""")
+
+    # not in this version of the distribution
+    t.runs('./scbi package python3-future os@-newfuture')
+
+    t.grep('# python3-future: not in debian_13, found in debian_12')
+
     # not found
     t.nruns('./scbi package no-such-package')
 
     t.clean_diff("""\
-error: package no-such-package not found in debian_13 (Repology)
+error: package no-such-package not found in debian_13, nor in the other dpkg repositories (Repology)
 """)
 
     # a bad alias

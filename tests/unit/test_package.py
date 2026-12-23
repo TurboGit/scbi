@@ -1,6 +1,9 @@
 """scbi package (scbi/tools/package.py): the entry of the OS packages
 table drafted from Repology (recorded answers, no network)."""
 
+import io
+import urllib.error
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -96,6 +99,79 @@ def test_draft_project_and_alternatives():
     text = draft("libboost-all-dev")
     assert "  os@-boost-all-dev:\n    dpkg: libboost-all-dev\n" in text
     assert "# not found: rhl cos rky fed mgw" in text
+
+
+def entry(text):
+    (value,) = ostable.load_data(text)["packages"].values()
+    return value
+
+
+def test_draft_python_projects():
+    #  Debian and Ubuntu in a project, the others in python:jinja2
+    text = draft("python3-jinja2")
+    assert "# Repology projects jinja2-misnamed, python:jinja2 (" in text
+    assert entry(text) == {"dpkg": "python3-jinja2", "rpm": "python3-jinja2"}
+    assert entry(draft("python3-jinja2", project="python:jinja2")) == entry(text)
+    #  from a distribution of the other family
+    text = package.draft(TABLE, "python3-jinja2", "rky", "9", package.Repology("", str(RECORDED)))
+    assert entry(text) == {"dpkg": "python3-jinja2", "rpm": "python3-jinja2"}
+
+
+def test_draft_python_other_names():
+    assert entry(draft("python3-attr")) == {
+        "dpkg": "python3-attr", "rpm": "python3-attrs", "mgw": "mingw-w64-ucrt-x86_64-python-attrs"}
+    #  no package in RHEL 9 and Rocky Linux 9
+    assert entry(draft("python3-sklearn")) == {
+        "dpkg": "python3-sklearn", "cos": "python3-scikit-learn", "fed": "python3-scikit-learn",
+        "mgw": "mingw-w64-ucrt-x86_64-python-scikit-learn"}
+    text = package.draft(TABLE, "python3-scikit-learn", "fed", "45", package.Repology("", str(RECORDED)))
+    assert entry(text)["dpkg"] == "python3-sklearn"
+
+
+def test_draft_previous_version():
+    text = draft("python3-future")
+    assert "# python3-future: not in debian_13, found in debian_12\n" in text
+    assert entry(text) == {"dpkg": "python3-future", "mgw": "mingw-w64-ucrt-x86_64-python-future"}
+
+
+def test_draft_empty_values_are_said_not_found():
+    assert "    cos: ''  # not found\n" in draft("zlib1g-dev")
+
+
+def test_lookup_repositories():
+    assert package.lookup_repositories(TABLE, "deb", "") == ["debian_13", "debian_12", "debian_11", "ubuntu_24_04"]
+    assert package.lookup_repositories(TABLE, "mgw", "") == ["msys2_ucrt64"]
+
+
+def test_too_many_requests(monkeypatch):
+    answers, sleeps = [], []
+
+    def urlopen(req, timeout):
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        r = io.BytesIO(a)
+        r.geturl = lambda: req.full_url
+        return r
+
+    def refused(after=""):
+        headers = Message()
+        if after:
+            headers["Retry-After"] = after
+        return urllib.error.HTTPError("u", 429, "Too Many Requests", headers, None)
+
+    monkeypatch.setattr(package.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(package.time, "sleep", sleeps.append)
+    monkeypatch.setattr(package.time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(package, "_last_request", 0.0)
+
+    #  the delay of the answer, else ours; a second between two requests
+    answers[:] = [refused("7"), refused(), b"[]"]
+    assert package.Repology("1").packages("x") == []
+    assert sleeps == [7, 1.0, 15, 1.0]
+    answers[:] = [refused()] * 4
+    with pytest.raises(package.PackageError, match="too many requests"):
+        package.Repology("1").packages("x")
 
 
 def test_draft_errors():
