@@ -137,6 +137,7 @@ distributions:
 packages:
   os@-afterimage-dev:
     dpkg: libafterimage-dev
+    rky~9: libAfterImage-devel
     fed: libAfterImage-devel
   os@-archive-dev:
     dpkg: libarchive-dev
