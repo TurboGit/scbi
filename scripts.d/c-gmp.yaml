@@ -5,8 +5,12 @@ with-variants:
     packages:
       - os@-gmp-dev:[v]
     env:
-      - set-var GMP_INCLUDE_DIR /usr/include
-      - set-var GMP_LIBRARY_DIR /usr/lib/$SCBI_TARGET
+      - if target =~ mingw:
+          - set-var GMP_INCLUDE_DIR ${SCBI_SYSROOT_PREFIX:-$MINGW_PREFIX}/include
+          - set-var GMP_LIBRARY_DIR ${SCBI_SYSROOT_PREFIX:-$MINGW_PREFIX}/lib
+      - if not (target =~ mingw):
+          - set-var GMP_INCLUDE_DIR ${SCBI_SYSROOT_PREFIX:-/usr}/include
+          - set-var GMP_LIBRARY_DIR ${SCBI_SYSROOT_PREFIX:-/usr}/lib/$SCBI_TARGET
 
 vcs:
   proxy: default
