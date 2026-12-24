@@ -25,21 +25,28 @@ archive:
   url: https://gmplib.org/download/gmp
   file: gmp-$VERSION.tar.xz
 
-depends:
+build-depends:
+  common:
+    - c-sandbox
   vcs:
     - os@-automake
     - os@-autotools-dev
     - os@-libtool
 
-build-depends:
-  - c-sandbox
-
 env:
-  - add-to-var C_INCLUDE_PATH $PREFIX/include
-  - add-to-var CXX_INCLUDE_PATH $PREFIX/include
-  - add-to-var LD_LIBRARY_PATH $PREFIX/lib
-  - add-to-var LIBRARY_PATH $PREFIX/lib
-  - add-to-var PKG_CONFIG_PATH $PREFIX/lib/pkgconfig
+  - if not cross:
+      - set-var GMP_INCLUDE_DIR $PREFIX/include
+      - set-var GMP_LIBRARY_DIR $PREFIX/lib
+      - add-to-var C_INCLUDE_PATH $PREFIX/include
+      - add-to-var CXX_INCLUDE_PATH $PREFIX/include
+      - add-to-var LD_LIBRARY_PATH $PREFIX/lib
+      - add-to-var LIBRARY_PATH $PREFIX/lib
+      - add-to-var PKG_CONFIG_PATH $PREFIX/lib/pkgconfig
+  #  no compiler paths, used by the compiler of the host too (c-sandbox)
+  - if cross:
+      - set-var GMP_INCLUDE_DIR $PREFIX/$TARGET/include
+      - set-var GMP_LIBRARY_DIR $PREFIX/$TARGET/lib
+      - add-to-var PKG_CONFIG_PATH $PREFIX/$TARGET/lib/pkgconfig
 
 out-of-tree: false
 
@@ -53,9 +60,10 @@ pre-config:
 config:
   _: ./configure --prefix=$PREFIX "CC=gcc -std=gnu17"
   vcs: ./configure --enable-maintainer-mode --prefix=$PREFIX "CC=gcc -std=gnu17"
+  #  static libraries for Windows: a DLL would exclude them
   cross:
-    _: ./configure --prefix=$PREFIX/$TARGET --build=$SCBI_HOST --host=$TARGET "CC=$TARGET-gcc -std=gnu17"
-    vcs: ./configure --enable-maintainer-mode --prefix=$PREFIX/$TARGET --build=$SCBI_HOST --host=$TARGET "CC=$TARGET-gcc -std=gnu17"
+    _: ./configure --prefix=$PREFIX/$TARGET --build=$SCBI_HOST --host=$TARGET $(if target =~ mingw then --disable-shared --enable-static) "CC=$TARGET-gcc -std=gnu17"
+    vcs: ./configure --enable-maintainer-mode --prefix=$PREFIX/$TARGET --build=$SCBI_HOST --host=$TARGET $(if target =~ mingw then --disable-shared --enable-static) "CC=$TARGET-gcc -std=gnu17"
 
 build: make -j$SCBI_JOBS
 
