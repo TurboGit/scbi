@@ -103,6 +103,10 @@ class Builder:
         #  innermost first (Registry.agg_scope); for a worker, the ones
         #  aggregating its module
         self.agg_metas: tuple[str, ...] = parallel.worker_agg_metas(driver)
+        #  the modules (module+variant+ref) which are a default dependency
+        #  of a module of a sequential build (scbi.walker, default_modules),
+        #  for the final step
+        self.default_modules: set[str] = set()
 
     # ------------------------------------------------------------ helpers
 
@@ -932,7 +936,8 @@ class Builder:
             mmode = "aggregate" if agg_mode != "no" else "yes"
             self.ilog(meta, "final", "step", "starting")
             self.final_step(final, FinalStep(self, f"{tvmdir}/install", self.get("SCBI_TARGET"), variant, meta,
-                                             formodule, meta, depends_kind, mmode, is_aggregated, is_utd))
+                                             formodule, meta, self.final_kind(meta, variant, ref, depends_kind),
+                                             mmode, is_aggregated, is_utd))
             self.ilog(meta, "final", "step", "completed")
 
         secs = int(time.monotonic() - start)
@@ -943,6 +948,12 @@ class Builder:
         return 0
 
     # -------------------------------------------------------- dependencies
+
+    def final_kind(self, module: str, variant: str, ref: str, depends_kind: str) -> str:
+        """The depends kind given to the final step: ``depends_kind``, the
+        one of the first dependency on the module met, but ``default``
+        when the module is also a default dependency (as all-modules)."""
+        return "default" if f"{module}+{variant}+{ref}" in self.default_modules else depends_kind
 
     def get_all_depends(self, module: str, variant: str, hook: str) -> list[str]:
         """Port of ``get-all-depends``."""
@@ -1582,7 +1593,8 @@ class Builder:
         if final is not None:
             self.ilog(module, "final", "step", "starting")
             self.final_step(final, FinalStep(self, f"{tvdir}/install", self.get("SCBI_TARGET"), variant, module,
-                                             formodule, modref, depends_kind, "no", is_aggregated, is_uptodate))
+                                             formodule, modref, self.final_kind(module, variant, ref, depends_kind),
+                                             "no", is_aggregated, is_uptodate))
             self.ilog(module, "final", "step", "completed")
         return 0, is_uptodate
 

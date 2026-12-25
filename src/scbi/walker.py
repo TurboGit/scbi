@@ -24,6 +24,7 @@ from typing import Callable, Optional
 
 from scbi.bashcompat import words
 from scbi.errors import Exit
+from scbi.plugin.resolve import get_hook
 
 #  Optional: a runtime alias, X | None needs Python 3.10
 Callback = Callable[[list[str]], Optional[int]]
@@ -303,6 +304,61 @@ def _int(value: str) -> int:
         return int(value)
     except ValueError:
         return 0
+
+
+def default_modules(builder, modrefs: list[str]) -> set[str]:
+    """The modules (``module+variant+ref``) which are a default dependency
+    (``depends``, ``modules`` or the command line) of a module of a build
+    with --deps of ``modrefs``: for the final step, run once per module
+    when it is first reached, maybe as a build or tests dependency.
+    Same walk as the build (Builder.handle_all_depends, scbi.parallel); the
+    modules of a meta-module with a plan hook, resolved with another build
+    plan, are not walked."""
+    d = builder.d
+    reg = d.registry
+    found: set[str] = set()
+    seen: set[str] = set()
+    hooks = [("build-depends", "build"), ("depends", "default")]
+    if d.get("DO_TEST") != "no":
+        hooks.append(("tests-depends", "tests"))
+    args = [d.get("SCBI_PREFIX"), d.get("SCBI_TARGET")]
+
+    def visit(formodule: str, modref: str, kind: str) -> None:
+        module, variant, _kind, ref = (d.plan.module_ref(modref, formodule) + [""] * 4)[:4]
+        if ref == "skip" or reg.plugin_file(module) is None or builder.is_host_dep(modref):
+            return
+        key = f"{module}+{variant}+{ref}"
+        if kind == "default":
+            found.add(key)
+        if key in seen:
+            return
+        seen.add(key)
+        builder.load_module(module, variant)
+        runner = d.runner()
+        if formodule != "@root" and (runner.hook_value(
+                module, variant, "only-explicit-build", [*args, variant], d.plan,
+                builder.modules_list) or "").upper() in ("TRUE", "YES"):
+            return
+        if reg.loaded.get(f"{module}.{variant}") == "meta":
+            for m in builder.get_all_depends(module, variant, "build-depends"):
+                visit(module, m, "build")
+            if get_hook(reg, module, variant, "plan", runner.cross):
+                return
+            for m in words("\n".join(runner.variant_values(
+                    module, variant, "modules", [*args, variant], d.plan, builder.modules_list))):
+                visit(module, m, "default")
+            return
+        for hook, dkind in hooks:
+            for m in builder.get_all_depends(module, variant, hook):
+                visit(module, m, dkind)
+
+    try:
+        for m in modrefs:
+            visit("@root", m, "default")
+    except Exit:
+        #  reported when the module is built
+        pass
+    return found
 
 
 def build_order(builder, modrefs: list[str]) -> list[str]:

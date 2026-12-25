@@ -2828,7 +2828,7 @@ language (\seeref{yaml-command-language}), with these variables:
 	\item [MODULE] The name of the module.
 	\item [FORMODULE] The module depending on this one, \code{@root} for a module of the command line.
 	\item [MODREF] The module reference, as found in the dependencies.
-	\item [DEPENDS\_KIND] The kind of dependency: \code{default}, \code{build} or \code{tests}.
+	\item [DEPENDS\_KIND] The kind of dependency: \code{default}, \code{build} or \code{tests}. The final step is run once per module: a module needed in several ways is \code{default} when it is in the \code{depends} of a module of the build (or in the \code{modules} of a meta-module, or on the command line), as with \code{all-modules}; otherwise the first one met. Only the direct dependency counts: the \code{depends} of a module which is itself only a build dependency are \code{default}.
 	\item [IS\_META] \code{no}, \code{yes} (a meta-module) or \code{aggregate} (an aggregate meta-module).
 	\item [IS\_AGGREGATED] The aggregate mode of the meta-module aggregating the module (\code{direct} or \code{recursive}), else \code{no}. In a \code{direct} aggregate only the modules of the meta-module are aggregated, their dependencies are not (\code{no}); in a \code{recursive} one the dependencies are aggregated too. The build dependencies of a meta-module (its \code{build-depends}) are never aggregated.
 	\item [IS\_UP\_TO\_DATE] \code{yes} when the module was up-to-date (not rebuilt), else \code{no}.

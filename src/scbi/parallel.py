@@ -422,6 +422,12 @@ def build_graph(driver, builder) -> list[Job]:
             return host_job(modref, module, variant)
         key = f"{module}+{variant}+{ref}"
         if key in jobs:
+            if kind_of_dep == "default":
+                #  reached as a build or tests dependency first: a default
+                #  dependency wins (scbi.walker, default_modules)
+                for k in (key, f"{key}@setup"):
+                    if k in jobs:
+                        jobs[k].depends_kind = kind_of_dep
             return key
         if key in active:
             raise Unsupported(f"{module}: recursive dependencies")

@@ -1310,6 +1310,11 @@ class Driver:
             ran, ok = parallel.run(self, builder)
             if not ran:
                 self.start_prefetch(builder)
+                if (self.envfile.hook("module_final_step") is not None and self.get("DEPS") == "yes"
+                        and self.get("DRY_RUN") != "yes" and not parallel.is_worker(self)):
+                    from scbi.walker import default_modules
+
+                    builder.default_modules = default_modules(builder, self.modules)
                 kind, aggregated = parallel.worker_kind(self)
                 for module in self.modules:
                     if parallel.is_worker(self) and builder.is_host_dep(module):
