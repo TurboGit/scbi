@@ -221,6 +221,10 @@ class Linter:
             if hook in data:
                 self.check_duplicates(hook)
 
+        for hook in ("build-depends", "tests-depends"):
+            if hook in data and "depends" in data:
+                self.check_also_depends(hook)
+
         if "source-tree" in data:
             self.check_source_tree()
 
@@ -294,6 +298,65 @@ class Linter:
                 todo = "move it to common" if "common" in bodies else "add a common hook with it"
                 where = f"{hook}.cross" if cross else hook
                 self.warning(where, f"{m} is in all the variants ({', '.join(variants)}): {todo}")
+
+    def _dep_bodies(self, hook: str) -> dict[bool, dict[str, dict[str, str]]]:
+        """The modules of a dependency hook: cross -> qualifier -> {the
+        module with its variant, without version: its name}. The guarded
+        items and the computed names are left out, as the native hooks."""
+        result: dict[bool, dict[str, dict[str, str]]] = {False: {}, True: {}}
+        try:
+            pdef = yamlfmt.from_data(self.name, {hook: self.data[hook]}, self.name)
+        except yamlfmt.FormatError:
+            return result
+        for key, body in pdef.hooks.items():
+            q = key.qualifier or yamlfmt.PLAIN_KEY
+            if q == "native" or not isinstance(body, Values):
+                continue
+            result[key.cross][q] = {w.split(":", 1)[0]: re.split(r"[/:]", w, maxsplit=1)[0]
+                                    for item in body.items if isinstance(item, str)
+                                    for w in item.split() if "$" not in w}
+        return result
+
+    def check_also_depends(self, hook: str) -> None:
+        """A module of ``hook`` (build-depends, tests-depends) always in
+        depends too: the environment of the build and of the tests has the
+        one of depends. Only reported when sure, whatever the variant and
+        the target. Not reported for build-depends: an OS package (the one
+        of the host, in depends the one of the target) and the modules of a
+        plug-in with a version hook (run without the environment of
+        depends)."""
+        build = hook == "build-depends"
+        if build and "version" in self.data:
+            return
+        #  the hooks used by a native build and by a cross build (a cross
+        #  hook replaces the one of the same qualifier)
+        items, deps = self._dep_bodies(hook), self._dep_bodies("depends")
+        used = {c: {**items[False], **(items[True] if c else {})} for c in (False, True)}
+        dused = {c: {**deps[False], **(deps[True] if c else {})} for c in (False, True)}
+
+        def named(bodies: dict) -> set[str]:
+            return set(bodies) - {"common", "default", yamlfmt.PLAIN_KEY}
+
+        def covered(q: str, m: str, cross: bool) -> bool:
+            d = dused[cross]
+            #  the plain hook is used when there is none for the variants
+            plain = not named(d) or (q == yamlfmt.PLAIN_KEY and named(d) <= named(used[cross]))
+            return m in d.get("common", ()) or m in d.get(q, ()) and q != yamlfmt.PLAIN_KEY or \
+                plain and m in d.get(yamlfmt.PLAIN_KEY, ())
+
+        what = "build" if build else "tests"
+        for cross in (False, True):
+            for q, found in items[cross].items():
+                #  a cross hook: cross builds only; the others: native
+                #  builds, and cross ones unless replaced
+                builds = [True] if cross else [False] + ([True] if q not in items[True] else [])
+                for m, name in found.items():
+                    if build and (name.startswith("os@") or
+                                  self.find is not None and self.find(strip_host(name)) is None):
+                        continue
+                    if all(covered(q, m, c) for c in builds):
+                        self.warning(_qualified(hook, self.data[hook], q, cross),
+                                     f"{m} is also in depends, used by the {what} too: not needed here")
 
     def check_inherit(self, pdef) -> None:
         """The custom hooks of an inheritance are hooks, its functions are

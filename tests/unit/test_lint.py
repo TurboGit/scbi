@@ -391,6 +391,60 @@ def test_duplicates(text, expected):
     assert found == expected
 
 
+NOT_NEEDED = "is also in depends, used by the {} too: not needed here"
+BUILD, TESTS = NOT_NEEDED.format("build"), NOT_NEEDED.format("tests")
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("depends: [a, b]\nbuild-depends: [a, c]\n", [("build-depends", f"a {BUILD}")]),
+    ("depends: [a]\ntests-depends: ['a:2.0']\n", [("tests-depends", f"a {TESTS}")]),
+    #  needed by the build and by the tests: two different needs
+    ("build-depends: [a]\ntests-depends: [a]\n", []),
+    #  the package of the host and the one of the target; the tests use the
+    #  ones of the target, as depends
+    ("depends: [os@-a]\nbuild-depends: [os@-a]\n", []),
+    ("depends: [os@-a]\ntests-depends: [os@-a]\n", [("tests-depends", f"os@-a {TESTS}")]),
+    #  other builds of the module
+    ("depends: [a]\nbuild-depends: [host@a]\n", []),
+    ("depends: [a/shared]\nbuild-depends: [a/static]\n", []),
+    #  a guarded item, a computed name
+    ("depends:\n  - if variant == gui: a\nbuild-depends: [a]\n", []),
+    ("depends: [a]\nbuild-depends:\n  - if variant == gui: a\n", []),
+    #  the version hook has the environment of build-depends only
+    ("depends: [a]\nbuild-depends: [a]\nversion: a --version\n", []),
+    #  the qualifiers: only when always used together
+    ("depends:\n  common: [a]\nbuild-depends:\n  gui: [a]\n", [("build-depends.gui", f"a {BUILD}")]),
+    ("depends:\n  gui: [a]\nbuild-depends:\n  gui: [a]\n", [("build-depends.gui", f"a {BUILD}")]),
+    ("depends:\n  gui: [a]\nbuild-depends:\n  common: [a]\n", []),
+    ("depends:\n  default: [a]\nbuild-depends:\n  _: [a]\n", []),
+    ("depends: [a]\nbuild-depends:\n  gui: [a]\n", [("build-depends.gui", f"a {BUILD}")]),
+    ("depends:\n  _: [a]\n  gui: [b]\nbuild-depends: [a]\n", []),
+    ("depends:\n  _: [a]\n  gui: [b]\nbuild-depends:\n  _: [a]\n  gui: [c]\n",
+     [("build-depends._", f"a {BUILD}")]),
+    ("depends:\n  native: [a]\nbuild-depends: [a]\n", []),
+    #  a cross hook replaces the hook of the same qualifier
+    ("depends:\n  _: [a]\n  cross: [b]\nbuild-depends: [a]\n", []),
+    ("depends:\n  _: [a]\n  cross: [b]\nbuild-depends:\n  _: [a]\n  cross: [c]\n",
+     [("build-depends._", f"a {BUILD}")]),
+    ("depends: [a]\nbuild-depends:\n  cross: [a]\n", [("build-depends.cross", f"a {BUILD}")]),
+])
+def test_also_in_depends(text, expected):
+    assert [(w, m) for _, w, m in issues(text) if "also in depends" in m] == expected
+
+
+def test_also_in_depends_package(tmp_path):
+    #  not a plug-in: a package of the distribution, of the host in
+    #  build-depends and of the target in depends
+    (tmp_path / "a.yaml").write_text("plugin: a\n")
+
+    def find(name):
+        path = tmp_path / f"{name}.yaml"
+        return path if path.is_file() else None
+
+    text = "depends: [a, liba-dev]\nbuild-depends: [a, liba-dev]\n"
+    assert [i.message for i in lint_text("p", text, find=find) if "also in depends" in i.message] == [f"a {BUILD}"]
+
+
 def test_former_records():
     #  the files of the sandbox replaced by state.yaml
     text = """

@@ -4453,7 +4453,20 @@ All the problems found are reported:
 	(\code{default} or \code{\_} and each variant, not \code{native}): to
 	move to \code{common}, or to put in a new \code{common} hook (not
 	reported when \code{\_} is one of them and the plug-in has no
-	\code{native} hook: \code{native}, without \code{common}, uses it);
+	\code{native} hook: \code{native}, without \code{common}, uses it); a
+	module (with the same variant) of \code{build-depends} or
+	\code{tests-depends} which is always in \code{depends} too, already
+	part of the environment of the build and of the tests: not needed
+	twice. This one is reported only when it is true for all the
+	variants, in a native and in a cross build, and never in
+	\code{build-depends} for the packages of the distribution
+	(\code{os@-...}: the one of the host there, of the target in
+	\code{depends}) or in a plug-in with a \code{version} hook, which is run
+	without the environment of \code{depends}. A module in both
+	\code{build-depends} and \code{tests-depends} is not reported. The
+	environment of \code{build-depends} is set first, then the one of
+	\code{depends}: check this order, when it matters, before removing a
+	dependency;
 	\item warnings: empty hooks, \code{out-of-tree} in a meta-module
 	(\code{modules} and no sources: it is not built), and variables used by a hook (shell code,
 	values, environment actions; not the text of the \code{write-raw}
