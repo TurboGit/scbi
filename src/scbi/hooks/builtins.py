@@ -85,7 +85,7 @@ def get_build_type(ctx: HookContext, kind: str = "", default: str = "") -> str:
 
 def is_enabled(ctx: HookContext, feature: str, then: str = "", other: str = "") -> tuple[bool, str]:
     """Port of ``is-enabled FEATURE [THEN] [ELSE]``: (status, output)."""
-    feat = feature.replace("-", "_", 1)
+    feat = feature.replace("-", "_")
     value = ctx.env.get(f"SCBI_{feat}_SET")
     if not value:
         generic = ctx.env.get(f"SCBI_{feat}_FEATURE")
