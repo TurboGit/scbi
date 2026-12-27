@@ -68,7 +68,7 @@ from pathlib import Path
 from scbi.errors import Exit
 from scbi.log import StatusBar
 from scbi.plugin.resolve import get_hook
-from scbi.textio import write_text
+from scbi.textio import home_text, write_text
 
 try:
     import fcntl
@@ -1025,9 +1025,7 @@ def summary_lines(total: float, modules: int, width: int, running_time: dict[int
     lines.append(f"  free place, no module ready: {hms(blocked)} ({pct(blocked)})")
     lines.append(f"  build and tests waiting for a build slot (SCBI_BUILD_SLOTS={slots}): {hms(slot_wait)}")
     if timeline is not None:
-        if home and timeline.startswith(home.rstrip("/") + "/"):
-            timeline = "~" + timeline[len(home.rstrip("/")):]
-        lines.append(f"  timeline: {timeline}")
+        lines.append(f"  timeline: {home_text(timeline, home)}")
     return lines
 
 
