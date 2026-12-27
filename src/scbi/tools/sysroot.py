@@ -26,7 +26,7 @@ SCBI-SYSROOT {version}
 Installs in the sysroot of the target distribution of a cross build
 ($SCBI_SYSROOT) the packages needed by the modules (the os@ dependencies
 of their depends and tests-depends, for the target distribution) which are
-not installed, with their dependencies. This command is experimental.
+not installed, with their dependencies.
 
 The list of the installed packages and their versions, the lock list, is
 then written in $SCBI_SYSROOT/packages.lock: give it to --lock to install

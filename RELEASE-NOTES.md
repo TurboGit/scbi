@@ -176,7 +176,7 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
   longer applies).
 - The environment of a `with-variant` is given in cross builds.
 - A `host@` module is no longer listed as a missing OS package.
-- **Target distribution** (experimental): in a cross build, the `os@`
+- **Target distribution**: in a cross build, the `os@`
   dependencies of the `depends` and `tests-depends` are packages of a
   distribution of the target (`SCBI_TARGET_OS_NAME`, else the new field
   `targets` of the OS packages table: `mgw` for
@@ -214,8 +214,8 @@ the reference manual (`doc/scbi.tex`) describes every feature in detail.
 
 ## Sub-commands
 
-- **`scbi sysroot [--list|--upgrade|--lock=<file>] <modules>`** (new,
-  experimental): installs in the sysroot of a cross build the packages of
+- **`scbi sysroot [--list|--upgrade|--lock=<file>] <modules>`** (new):
+  installs in the sysroot of a cross build the packages of
   the target distribution needed by the modules (pacman distributions:
   MSYS2), with a lock list to install the same versions again; writes the
   CMake toolchain file of the cross build. The install scripts of the
