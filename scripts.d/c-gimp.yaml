@@ -12,7 +12,7 @@ depends:
   - c-libgegl:dev
   - gtk-doc-tools
   - libbabl-dev
-  - c-libgegl-dev
+  - libgegl-dev
   - libgexiv2-dev
   - libpoppler-glib-dev
   - python-gtk2-dev
