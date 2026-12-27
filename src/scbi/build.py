@@ -130,6 +130,13 @@ class Builder:
     def elog(self, module: str, *msg: str) -> None:
         self.d.log.elog(module, *msg)
 
+    def chdir_root(self) -> None:
+        """The plug-ins are loaded in $SCBI_ROOT, or in $SCBI_BDIR (created
+        by the driver) when the build directory is not under the root
+        directory and this one does not exist."""
+        root = self.get("SCBI_ROOT")
+        os.chdir(root if os.path.isdir(root) else self.get("SCBI_BDIR"))
+
     def ctx(self, module: str, variant: str, hook: str = "config") -> HookContext:
         """Context of the driver shell: the driver variables are the
         environment (changes are applied back by env_code)."""
@@ -605,7 +612,7 @@ class Builder:
         #  the VCS and generic commands): one file per module and day
         log = d.log.report(module).as_posix()
         d.set("log", log)
-        os.chdir(self.get("SCBI_ROOT"))
+        self.chdir_root()
 
         if d.registry.plugin_file(module) is None:
             self.out(f"error: no description for module {module}")
@@ -1210,7 +1217,7 @@ class Builder:
             self.record_dref(module, variant, wanted)
             return 0
 
-        os.chdir(self.get("SCBI_ROOT"))
+        self.chdir_root()
 
         if not is_module:
             from scbi.walker import target_side
