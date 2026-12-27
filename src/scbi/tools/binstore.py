@@ -32,6 +32,19 @@ SCBI-BINARY-STORE {version}
 
 {argv0} binary-store [options] [plug-in...]
 
+Inspects and maintains the binary stores. A binary store keeps the
+installations of the modules built with --binary-store, for another build
+of the same module to install them instead of building again. An entry is
+found by its binary key, computed from what the build depends on (sources,
+plug-in, dependencies, environment, OS...).
+
+This command displays the keys of the modules and the entries of the
+stores, explains why a module is built instead of installed from a store,
+removes the old entries and handles the writes still queued. The stores
+are the binary-stores of the environment file, or the built-in local one.
+
+Options:
+
    -h | --help             this help message
       | --binary-store:pull|:no  the stores read only, or none (the stores
                            are used by this sub-command without --binary-store)
@@ -49,7 +62,13 @@ SCBI-BINARY-STORE {version}
       | --dry-run          with --gc and --rm: display, do not remove
       | --pending          the writes queued for the asynchronous stores
       | --push             do the queued writes now (waits for the uploader)
-      | --retry-failed     with --push: the failed writes queued again"""
+      | --retry-failed     with --push: the failed writes queued again
+
+Examples:
+
+   {argv0} binary-store --list c-gmp         the entries of c-gmp
+   {argv0} binary-store --explain c-gmp      why c-gmp is built again
+   {argv0} binary-store --gc --dry-run       what a clean-up would remove"""
 
 
 def main(driver, args: list[str]) -> int:
@@ -88,7 +107,7 @@ def main(driver, args: list[str]) -> int:
             break
         i += 1
     if driver.get("DO_HELP") == "yes" or not action:
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 0
     if action in ("list", "gc", "rm", "explain"):
         from scbi.binstore import stores
@@ -147,7 +166,7 @@ def list_entries(driver, opts: dict[str, str]) -> int:
     target = driver.get("SCBI_TARGET")
     modules = words(" ".join(driver.modules))
     for store in stores.stores(driver):
-        print(f"{store.url} ({store.mode}):")
+        print(driver.home_text(f"{store.url} ({store.mode}):"))
         names = [m.split("/", 1)[0].split(":", 1)[0] for m in modules] or store.list(target)
         for module in names:
             for meta in sorted(_entries(driver, store, module),
@@ -163,7 +182,7 @@ def list_entries(driver, opts: dict[str, str]) -> int:
                 ref = meta.get("ref") or "NONE"
                 last = "-" if used is None else gc.days(now - used)
                 print(f"  {name:<30} {ref:<12} {meta.get('kind', ''):<11} {size / 1048576:8.1f} MB  "
-                      f"{meta.get('date', '')} {last:>5}  {meta.get('origin', {}).get('bdir', '')}  "
+                      f"{meta.get('date', '')} {last:>5}  {driver.home_text(meta.get('origin', {}).get('bdir', ''))}  "
                       f"{meta.get('key', '')[:16]}")
     return 0
 
@@ -212,8 +231,8 @@ def explain(driver) -> int:
             comps = dict(meta.get("components", {}))
             bound = comps.pop("location", None)
             diffs = _differences(local, comps)
-            head = f"{store.url}: {meta.get('key', '')[:16]} ({meta.get('kind', '')}, {meta.get('date', '')}, " \
-                   f"{meta.get('origin', {}).get('bdir', '')})"
+            head = f"{driver.home_text(store.url)}: {meta.get('key', '')[:16]} ({meta.get('kind', '')}, " \
+                   f"{meta.get('date', '')}, {driver.home_text(meta.get('origin', {}).get('bdir', ''))})"
             if not diffs:
                 print(f"{head}: same components" + (", bound to its sandbox" if bound else ""))
             else:
@@ -259,7 +278,7 @@ def garbage_collect(driver, opts: dict[str, str]) -> int:
         removed, kept = gc.collect(store, max_size=max_size, older_than=older,
                                    age_unknown_use=explicit_age, all_entries=everything)
         removed += gc.orphans(store)
-        print(f"{store.url}: {len(removed)} entr{'y' if len(removed) == 1 else 'ies'} "
+        print(f"{driver.home_text(store.url)}: {len(removed)} entr{'y' if len(removed) == 1 else 'ies'} "
               f"{'to remove' if dry else 'removed'} ({sum(e.size for e in removed) / 1048576:.1f} MB), "
               f"{len(kept)} kept ({sum(e.size for e in kept) / 1048576:.1f} MB)")
         if not explicit_age and older != math.inf and any(not e.use_known for e in everything):
@@ -294,7 +313,7 @@ def remove_keys(driver, opts: dict[str, str]) -> int:
         for e in gc.entries(store):
             if any(e.key.startswith(k) for k in keys):
                 found += 1
-                print(f"{store.url}: {'to remove' if dry else 'removed'} {_describe(e)}")
+                print(f"{driver.home_text(store.url)}: {'to remove' if dry else 'removed'} {_describe(e)}")
                 if not dry:
                     gc.remove(store, e)
     if not found:
@@ -343,7 +362,7 @@ def show_keys(driver) -> int:
         for kind, k in keys:
             where = [s.url for s in all_stores
                      if _has(s, flow.entry_path(target, node.module, f"{k}.json"))]
-            print(f"  {kind:<11} {k}  {', '.join(where) if where else 'not in a store'}")
+            print(f"  {kind:<11} {k}  {driver.home_text(', '.join(where)) if where else 'not in a store'}")
     return 0
 
 
@@ -362,7 +381,7 @@ def list_pending(driver) -> int:
                     f" ({job.get('size', 0) // 1024} KiB, {age // 60} min ago")
             if job.get("attempts"):
                 line += f", {job['attempts']} attempt(s): {job.get('error', '')}"
-            print(line + ")")
+            print(driver.home_text(line + ")"))
     if not any(entries.values()):
         print("no write queued")
     elif uploader.is_running(driver):

@@ -54,6 +54,18 @@ SCBI-PACKAGE {version}
 
 {argv0} package [options] <package> [os@-<name>]
 
+Drafts the entry of the OS packages table (.os-packages.yaml) for
+<package>, a package of the running distribution, from the packages of the
+other distributions known by Repology (repology.org, queried over the
+network).
+
+The alias is os@-<name> when given, else os@- and the package name without
+a leading "lib". The entry is printed ready to be pasted under
+"packages:"; check it: the choice of a package is a guess when several
+match (the others are given in a comment).
+
+Options:
+
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --plugins=<dir>    specify the plugins' directory
@@ -61,13 +73,9 @@ SCBI-PACKAGE {version}
                            of <package> in the running distribution)
       | --stat             display some status of current setup
 
-Drafts the entry of the OS packages table (.os-packages.yaml) for
-<package>, a package of the running distribution (Linux), from the
-packages of the other distributions known by Repology (repology.org,
-queried over the network). The alias is os@-<name> when given, else
-os@- and the package name without a leading "lib". The entry is printed
-ready to be pasted under "packages:"; check it: the choice of a package
-is a guess when several match (the others are given in a comment)."""
+Examples:
+
+   {argv0} package libgmic-dev os@-gmic-dev"""
 
 
 class PackageError(Exception):
@@ -421,7 +429,7 @@ def draft(table: ostable.OsTable, name: str, os_name: str, os_version: str, repo
 def main(driver, args: list[str]) -> int:
     opts, _ = getopt(words(" ".join(args)), "hv", "help,version,plugins:,project:")
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 1
     project = ""
     for i, o in enumerate(opts):
@@ -431,7 +439,7 @@ def main(driver, args: list[str]) -> int:
             project = o.split("=", 1)[1]
     names = words(" ".join(driver.modules))
     if not 1 <= len(names) <= 2 or (len(names) == 2 and not names[1].startswith("os@-")):
-        print(f"usage: {driver.argv0} package [--project=<name>] <package> [os@-<name>]", file=sys.stderr)
+        print(f"usage: {driver.prog} package [--project=<name>] <package> [os@-<name>]", file=sys.stderr)
         return 1
     recorded = os.environ.get("SCBI_TEST_REPOLOGY", "") if driver.testsuite else ""
     try:

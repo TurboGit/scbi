@@ -500,9 +500,9 @@ class Builder:
             return True, idir
         if (ref.split(":", 1)[0] != "keep" and self.get("DO_INSTALL") != "no"
                 and os.path.isdir(f"{tvdir}/install")):
-            bdir, home = self.get("SCBI_BDIR"), self.get("HOME")
+            bdir = self.get("SCBI_BDIR")
             idest = idir.replace(bdir, "<sandbox>", 1) if bdir else idir
-            idest = idest.replace(home, "$HOME", 1) if home else idest
+            idest = self.d.home_text(idest)
             self.ilog(module, "copy install into", idest)
             target = self.get("SCBI_TARGET")
             self.states.update_module(

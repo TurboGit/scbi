@@ -808,6 +808,10 @@ The SCBI command line:
 
 For a description of the module reference, \seeref{modref}.
 
+Running \code{scbi} without argument lists the sub-commands with a short description (also when an ini file sets \code{stat}: the setup is then displayed by the builds and the sub-commands). \code{scbi \ddash{}help} lists the options of the builds too, and \code{scbi <command> \ddash{}help} describes a sub-command: what it is for, its options and some examples.
+
+In the messages and the help, the home directory is written \code{\textasciitilde}; the outputs read by programs (JSON, build plans, scripts...) keep the full paths.
+
 Running \code{scbi} with \code{\ddash{}stat} and no module lists the available modules and build plans; with the completion activated, the \code{[TAB]} key lists them too (\seeref{completion}).
 
 \subsubsection{Commands}
@@ -835,6 +839,10 @@ The following sub-commands are available:
 	\item[replay] Reruns a step of a module from its replay file, or displays a script to run it by hand (\seeref{replay}).
 
 	\item[source-archive] Creates a source archive from the VCS of a plug-in (\seeref{createsourcearchive}).
+
+	\item[package] Drafts an entry of the OS packages table (\seeref{package}).
+
+	\item[sysroot] Installs the packages of the target distribution needed by a cross build (\seeref{sysroot}).
 \end{description}
 
 \subsubsection{Options}
@@ -843,7 +851,7 @@ The following sub-commands are available:
 The following options are supported:
 
 \begin{description}[font=\texttt]
-	\item[-h | \ddash{}help] Displays the usage and the options.
+	\item[-h | \ddash{}help] Displays the sub-commands and the options; after a sub-command, its description and its options.
 
 	\item[-v | \ddash{}version] Displays the version of the SCBI driver and of the plug-in distributions\footnote{A plug-in distribution gives its version with a file \file{.scbi*version.txt} installed next to the plug-ins.}.
 
@@ -3919,7 +3927,7 @@ parallel build: 212 modules in 0:42:17, 8 at a time
   share of time     4%   6%   5%   7%   9%  12%  21%  36%
   free place, no module ready: 0:05:12 (12%)
   build and tests waiting for a build slot (SCBI_BUILD_SLOTS=4): 0:03:40
-  timeline: $HOME/dev/builds/.logs/20261202/x86_64-linux-gnu-parallel.log
+  timeline: ~/dev/builds/.logs/20261202/x86_64-linux-gnu-parallel.log
 	\end{lstlisting}
 
 	\item On a failure, no new module is started; the modules in progress finish, then the build fails.

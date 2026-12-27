@@ -31,19 +31,19 @@ XEOF''')
 1
 """)
     t.runs('./scbi --binary-store --build-dir=$ROOTDIR/.root/m bsmod')
-    t.grep('trigger: from binary store file://.*/home/.cache/scbi/binaries')
+    t.grep('trigger: from binary store file://~/.cache/scbi/binaries')
     # the ini key binary-store = yes, as --binary-store
     t.sh('printf "binary-store = yes\\n" > bs.ini')
     t.set('SCBI_INI_FILE', '$ROOTDIR/bs.ini')
     t.runs('./scbi --build-dir=$ROOTDIR/.root/o bsmod')
-    t.grep('trigger: from binary store file://.*/home/.cache/scbi/binaries')
+    t.grep('trigger: from binary store file://~/.cache/scbi/binaries')
     #  --binary-store:no over the ini key
     t.runs('./scbi --binary-store:no --build-dir=$ROOTDIR/.root/o2 bsmod')
     t.ngrep('binary store')
     t.unset('SCBI_INI_FILE')
     # the sub-command uses the stores without --binary-store
     t.runs('./scbi binary-store --list bsmod')
-    t.grep('^file://.*/home/.cache/scbi/binaries (rw):')
+    t.grep('^file://~/.cache/scbi/binaries (rw):')
     t.grep('bsmod .* relocatable')
 
     # binary-stores defined in the environment file: not used without

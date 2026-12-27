@@ -22,5 +22,22 @@ TOOLS = {
     "sysroot": "scbi.tools.sysroot",
 }
 
+#  the sub-commands as listed by scbi and scbi --help, in this order, with a
+#  short description (the long one is in the USAGE of the tool)
+COMMANDS = {
+    "show": "display the build plan, dependencies and module references",
+    "shell": "start a shell or run a command in the environment of modules",
+    "lint": "check plug-ins and report the errors",
+    "format": "write plug-ins in their canonical form",
+    "schema": "display the JSON Schema of the plug-ins, for the editors",
+    "ini": "list the sections of the ini files",
+    "store": "handle the private store (license keys...)",
+    "binary-store": "inspect and clean the binary stores",
+    "replay": "rerun a step of a module, to debug it",
+    "source-archive": "create a source archive from the repository of a module",
+    "package": "draft an entry of the OS packages table",
+    "sysroot": "install the target packages needed by a cross build",
+}
+
 #  sub-commands without a Bash script (scbi-<sub-command>)
 PYTHON_ONLY = ("replay", "schema", "ini", "binary-store", "package", "sysroot")

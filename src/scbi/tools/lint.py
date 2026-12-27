@@ -26,6 +26,19 @@ SCBI-LINT {version}
 {argv0} lint [options] plug-in1 [plug-in2...]
 {argv0} lint [options] .os-packages.yaml
 
+Checks YAML plug-ins (<name>.yaml), given by name or by path: unknown
+hooks and keys, structure and values, conditions, environment actions;
+warnings for empty hooks and variables not known in a hook. Checks the OS
+packages tables (.os-packages[-<id>].yaml, .scbi-os-packages[-<id>].yaml):
+keys, families, distributions; warnings for a value repeating the one of
+its family.
+
+The exit status is 1 when an error is found. With --json the output is a
+JSON list of the issues, each one an object with the keys file, line,
+column (1-based), level (error or warning), hook and message.
+
+Options:
+
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --plugins=<dir>    specify the plugins' directory
@@ -35,15 +48,10 @@ SCBI-LINT {version}
                            standard input (e.g. an unsaved buffer)
       | --stat             display some status of current setup
 
-Checks YAML plug-ins (<name>.yaml): unknown hooks and keys, structure and
-values, conditions, environment actions; warnings for empty hooks and
-variables not known in a hook. Checks the OS packages tables
-(.os-packages[-<id>].yaml, .scbi-os-packages[-<id>].yaml): keys, families,
-distributions; warnings for a value repeating the one of its family.
+Examples:
 
-With --json the output is a JSON list of the issues, each one an object
-with the keys file, line, column (1-based), level (error or warning),
-hook and message."""
+   {argv0} lint c-gmp                        check an installed plug-in
+   {argv0} lint --error ./c-*.yaml           only the errors of some files"""
 
 
 def main(driver, args: list[str]) -> int:
@@ -53,7 +61,7 @@ def main(driver, args: list[str]) -> int:
     stdin = "--stdin" in opts
 
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 1
 
     names = words(" ".join(driver.modules))
@@ -73,7 +81,7 @@ def main(driver, args: list[str]) -> int:
                               "message": f"skipped: {reason}"})
             else:
                 print()
-                print(f"========== Skip {name}: {reason}")
+                print(driver.home_text(f"========== Skip {name}: {reason}"))
             if reason != "not found":
                 status = 1
             continue

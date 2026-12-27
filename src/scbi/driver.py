@@ -35,7 +35,7 @@ from scbi.log import Logger
 from scbi.modref import parse_module_ref
 from scbi.plan import PlanError, PlanLoader, PlanState, load_ref
 from scbi.plugin import formats
-from scbi.textio import write_text
+from scbi.textio import home_text, write_text
 from scbi.winexec import native_path, posix_sep, which
 
 #  Replaced by the installation (as in the Bash driver)
@@ -202,8 +202,17 @@ class Driver:
         if export:
             self.sv.exported.add(name)
 
+    def home_text(self, text: str) -> str:
+        """``text`` to be displayed: the home directory as ``~``."""
+        return home_text(text, self.get("HOME"))
+
+    @property
+    def prog(self) -> str:
+        """The name of the program (``argv0``) in the messages."""
+        return self.home_text(self.argv0)
+
     def echo(self, *text: str) -> None:
-        sys.stdout.write(" ".join(text) + "\n")
+        sys.stdout.write(self.home_text(" ".join(text)) + "\n")
         sys.stdout.flush()
 
     def base_env(self) -> dict[str, str]:
@@ -370,7 +379,7 @@ class Driver:
         if o in ("yes", "pull", "no"):
             self.set("DO_BINARY_STORE", o)
         elif o:
-            self.echo(f"{self.argv0}: ini key binary-store: {o!r} is not yes, pull or no")
+            self.echo(f"{self.prog}: ini key binary-store: {o!r} is not yes, pull or no")
             raise Exit(1)
         o = self.ini_get(section, "run")
         if o:
@@ -448,7 +457,7 @@ class Driver:
                 val = a.split("=", 1)[1] if "=" in a else a
                 c["SCBI_PLUGINS"] = val
                 if not is_plugins_dir(val):
-                    self.echo(f"{self.argv0}: no plugins found in {val}")
+                    self.echo(f"{self.prog}: no plugins found in {val}")
                     raise Exit(1)
             elif a.startswith("--enable-"):
                 var = a[len("--enable-"):]
@@ -626,7 +635,7 @@ class Driver:
                                            "SCBI_CGREEN", "SCBI_CBLUE", "SCBI_CCLEAR")}
         return Logger(Path(self.get("SCBI_LOGS")), self.get("TODAY"), self.get("SCBI_TARGET"),
                       Path(self.get("SCBI_LINE_SEP") or os.devnull), quiet=self.get("DO_QUIET") == "yes",
-                      colors=c)
+                      colors=c, home=self.get("HOME"))
 
     def load_runtime(self) -> None:
         """The start-up settings of the runtime files (scbi.setup: the
@@ -803,18 +812,33 @@ class Driver:
 
     # ----------------------------------------------------------- displays
 
-    def usage(self) -> None:
+    def usage(self, options: bool) -> None:
+        """The commands, with the ``options`` of the builds (--help) or
+        how to get them."""
+        from scbi.tools import COMMANDS
+
         self.echo()
         self.echo(f"SCBI {self.get('SCBI_VERSION')}")
         self.echo()
-        self.echo(f"{self.argv0} [options] module1 [module2 ... modulen]")
-        self.echo(USAGE_OPTIONS.format(target=self.get("SCBI_TARGET")))
+        self.echo(f"{self.prog} [options] module1 [module2 ... modulen]")
+        self.echo(f"{self.prog} <command> [options] [arguments]")
+        self.echo()
+        self.echo("Builds the modules, or runs one of the commands:")
+        self.echo()
+        for name, summary in COMMANDS.items():
+            self.echo(f"   {name:<15} {summary}")
+        self.echo()
+        self.echo(f"{self.prog} <command> --help describes a command and its options.")
+        if options:
+            self.echo()
+            self.echo("Options of the builds:")
+            self.echo(USAGE_OPTIONS.format(target=self.get("SCBI_TARGET")))
+        else:
+            self.echo(f"{self.prog} --help lists the options of the builds.")
 
     def display_stat(self) -> None:
-        home = self.get("HOME")
-
         def d(v: str) -> str:
-            return " ".join(words(v.replace(home, "~"))) if home else v
+            return " ".join(words(self.home_text(v)))
 
         def row(name: str, value: str) -> None:
             self.echo(f"{name:<21} : {value}")
@@ -901,7 +925,7 @@ class Driver:
         if not is_plugins_dir(plugins):
             self.set("SCBI_PLUGINS", f"{self.get('HOME')}/.config/scbi", export=True)
         if not os.path.isdir(self.get("SCBI_PLUGINS")):
-            self.echo(f"{self.argv0}: cannot find module definition files")
+            self.echo(f"{self.prog}: cannot find module definition files")
             raise Exit(1)
 
         #  the environment file (ENV_NAME as given, see load-module-env): a
@@ -999,11 +1023,13 @@ class Driver:
         subcmd = self.get("DO_SUBCMD") == "yes"
         stat = self.get("DO_STAT")
         if not subcmd:
-            if not self.modules and stat == "no":
-                self.usage()
-                raise Exit(0)
             if self.get("DO_HELP") == "yes":
-                self.usage()
+                self.usage(options=True)
+                raise Exit(0)
+            #  without module the setup is displayed for --stat only, not
+            #  for the stat key of an ini file
+            if not self.modules and "DO_STAT" not in self.cmdline:
+                self.usage(options=False)
                 raise Exit(0)
 
         if stat != "no":

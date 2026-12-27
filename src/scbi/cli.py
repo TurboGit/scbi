@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         return 130
     except (LegacyPluginError, PluginFormatError, PluginError) as e:
         sys.stdout.flush()
-        print(f"error: {e}", file=sys.stderr)
+        print(driver.home_text(f"error: {e}"), file=sys.stderr)
         return 1
     except NotImplementedYet as e:
         sys.stdout.flush()

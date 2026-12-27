@@ -14,6 +14,17 @@ SCBI-REPLAY {version}
 
 {argv0} replay [options] <step>.cmd
 
+Reruns a step of a module (config, build, install...) from its replay
+file, without the driver going through the whole build again: to find why
+a step fails, or to try a change.
+
+The replay file is written by each step in the logs directory of the
+module: <step>.cmd. It holds the directory, the environment and the
+commands of the step, and can be edited. When a step fails the build
+displays the replay command to use.
+
+Options:
+
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --trace            display each command before running it
@@ -21,13 +32,16 @@ SCBI-REPLAY {version}
                            (environment, commands), run nothing; inline:
                            on a single line, in a sub-shell
 
-Reruns a step from its replay file (in the logs directory of the module)."""
+Examples:
+
+   {argv0} replay --trace <logs>/build.cmd
+   {argv0} replay --script <logs>/build.cmd > step.sh"""
 
 
 def main(driver, args: list[str]) -> int:
     argv = words(" ".join(args))
     if driver.get("DO_HELP") == "yes" or "-h" in argv or "--help" in argv:
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 0
     trace = "--trace" in argv
     files = [a for a in argv if not a.startswith("-")]
@@ -41,10 +55,10 @@ def main(driver, args: list[str]) -> int:
             try:
                 sys.stdout.write(script(replay.load(files[0]), inline="--script:inline" in argv))
             except ScriptError as e:
-                sys.stderr.write(f"scbi replay: {e}\n")
+                sys.stderr.write(driver.home_text(f"scbi replay: {e}\n"))
                 return 1
             return 0
         return replay.replay(files[0], trace=trace)
     except (OSError, ValueError, KeyError) as e:
-        sys.stderr.write(f"scbi replay: {e}\n")
+        sys.stderr.write(driver.home_text(f"scbi replay: {e}\n"))
         return 1

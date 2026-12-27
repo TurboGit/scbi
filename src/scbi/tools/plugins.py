@@ -25,7 +25,5 @@ def resolve(driver, name: str) -> tuple[Path | None, str]:
 
 
 def display(driver, path: Path) -> str:
-    home = driver.get("HOME")
     #  with / (the same on Windows)
-    text = path.as_posix()
-    return text.replace(home, "$HOME", 1) if home and text.startswith(home) else text
+    return driver.home_text(path.as_posix())

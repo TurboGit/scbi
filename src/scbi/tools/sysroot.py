@@ -23,11 +23,25 @@ SCBI-SYSROOT {version}
 
 {argv0} sysroot [options] [modules...]
 
+Installs in the sysroot of the target distribution of a cross build
+($SCBI_SYSROOT) the packages needed by the modules (the os@ dependencies
+of their depends and tests-depends, for the target distribution) which are
+not installed, with their dependencies. This command is experimental.
+
+The list of the installed packages and their versions, the lock list, is
+then written in $SCBI_SYSROOT/packages.lock: give it to --lock to install
+the same packages again. The install scriptlets of the packages not run
+yet are interpreted, their programs run by the emulator of the target
+($SCBI_SYSROOT_EMULATOR, default wine for Windows). The CMake toolchain
+file of the cross build is written in $SCBI_SYSROOT/toolchain.cmake.
+
+Options:
+
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --plugins=<dir>    specify the plugins' directory
       | --target=<target>  the target of the cross build (mandatory)
-      | --env=<name>       the environment file to use
+   -e | --env=<name>       the environment file to use
       | --list             list the packages of the target distribution
                            needed by the modules and their installed
                            version (- not installed)
@@ -36,16 +50,10 @@ SCBI-SYSROOT {version}
                            version
       | --stat             display some status of current setup
 
-Installs in the sysroot of the target distribution ($SCBI_SYSROOT) the
-packages needed by the modules (the os@ dependencies of their depends and
-tests-depends, for the target distribution) which are not installed,
-with their dependencies. The list of the installed packages and their
-versions, the lock list, is then written in $SCBI_SYSROOT/packages.lock:
-give it to --lock to install the same packages again. The install
-scriptlets of the packages not run yet are interpreted, their programs
-run by the emulator of the target ($SCBI_SYSROOT_EMULATOR, default wine
-for Windows). The CMake toolchain file of the cross build is written in
-$SCBI_SYSROOT/toolchain.cmake."""
+Examples:
+
+   {argv0} --target=x86_64-w64-mingw32ucrt sysroot --list c-gmp
+   {argv0} --target=x86_64-w64-mingw32ucrt sysroot c-gmp"""
 
 
 def needed_packages(driver, modules: list[str]) -> dict[str, list[str]]:
@@ -122,7 +130,7 @@ def main(driver, args: list[str]) -> int:
 
     opts, _ = getopt(words(" ".join(args)), "hv", "help,version,plugins:,list,upgrade,lock:")
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 0
     do_list, do_upgrade, lock = False, False, ""
     for i, o in enumerate(opts):
@@ -136,7 +144,7 @@ def main(driver, args: list[str]) -> int:
             lock = o.split("=", 1)[1]
     modules = words(" ".join(driver.modules))
     if not modules and not do_upgrade and not lock:
-        print(f"usage: {driver.argv0} sysroot [--list|--upgrade|--lock=<file>] [modules...]", file=sys.stderr)
+        print(f"usage: {driver.prog} sysroot [--list|--upgrade|--lock=<file>] [modules...]", file=sys.stderr)
         return 1
 
     try:
@@ -165,10 +173,10 @@ def main(driver, args: list[str]) -> int:
         toolchain = sysroot.write_toolchain()
         sysroot.write_lock()
         count = len(sysroot.installed())
-        print(f"CMake toolchain file: {toolchain.as_posix()}")
-        print(f"{count} packages in {driver.get('SCBI_SYSROOT')} (packages.lock)")
+        print(driver.home_text(f"CMake toolchain file: {toolchain.as_posix()}"))
+        print(driver.home_text(f"{count} packages in {driver.get('SCBI_SYSROOT')} (packages.lock)"))
         return 1 if status else 0
     except SysrootError as e:
         sys.stdout.flush()
-        print(f"error: {e}", file=sys.stderr)
+        print(driver.home_text(f"error: {e}"), file=sys.stderr)
         return 1

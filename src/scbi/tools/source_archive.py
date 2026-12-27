@@ -26,16 +26,31 @@ SCBI-SOURCE-ARCHIVE {version}
 
 {argv0} source-archive [options] plug-in1 [plug-in2...]
 
+Creates a source archive of modules from their repository (the vcs hook of
+the plug-in), for example to build them later without access to this
+repository, from an archive put on a safe server.
+
+The archive is named after the template of the archive hook of the
+plug-in, else <repository>-<version>.tar.gz. The formats are .tar,
+.tar.gz, .tar.bz2, .tar.zst, .tar.xz and .zip. The files of the version
+control system are left out.
+
+Options:
+
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --plugins=<dir>    specify the plugins' directory
-   -e | --env=<name>       environment file ~/.scbi-<name>
+   -e | --env=<name>       environment file .env-<name>.yaml
       | --plan=<name>      a build plan for modules
    -c | --clean-version    use only numbers/dots in version
       | --md5              create a md5 for the archive
       | --sha1             create a sha-1 for the archive
       | --sha256           create a sha-256 for the archive
-   -l | --lower-case       for lower-case archive name"""
+   -l | --lower-case       for lower-case archive name
+
+Examples:
+
+   {argv0} source-archive --sha256 c-lcms2:2.12"""
 
 #  (pattern suffix, compressor or None, FILE: basename suffix removed)
 FORMATS = [
@@ -73,7 +88,7 @@ def main(driver, args: list[str]) -> int:
 
     modules = words(" ".join(driver.modules))
     if driver.get("DO_HELP") == "yes" or not modules:
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 0
 
     from scbi.build import Builder

@@ -22,28 +22,51 @@ from scbi.plugin import formats
 USAGE = """
 SCBI-SHOW {version}
 
-{argv0} show [options] plug-in1 [plug-in2...]
+{argv0} show [options] [plug-in1 plug-in2...]
+
+Displays information about modules without building anything: the build
+plan once resolved, the dependencies of a module and the modules depending
+on it, the variant and version selected, or the plug-in as the driver uses
+it. The build of a plan can also be compared with the one of another plan,
+frozen to the sources last built, or exported as JSON or as a software
+bill of materials.
+
+The option selects what is displayed. The plan and the target are the ones
+of the build: give --plan=<name> or --target=<name> to use others.
+
+Options:
 
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --plugins=<dir>    specify the plugins' directory
-   -e | --env=<name>       environment file ~/.scbi-<name>
-      | --depends:n        list module's dependencies (direct, full)
-   -r | --rdepends:n       list module's reverse dependencies (direct, full,
-                           plugins)
-      | --externals:n      list module's external dependencies
+   -e | --env=<name>       environment file .env-<name>.yaml
+      | --depends[:n]      list module's dependencies: direct (default), full
+      | --rdepends[:n]     list module's reverse dependencies: direct
+                           (default), full, plugins (search the plug-ins
+                           instead of the build plan)
+      | --externals[:only] list module's external dependencies
       | --no-version       do not display modules/externals version
-      | --filter:n         filter depends/external for dev or runtime
-      | --build-plan:n     list current plan
+      | --filter:n         filter depends/external: all, dev or run
+      | --build-plan[:history][=<modules>]
+                           list current plan, with the origin of each
+                           setting, for some modules (comma-separated)
       | --plan-diff=<plan> differences between the builds of the current
                            plan and of <plan>
-      | --module-ref:n     display variant/version of specific module
+      | --module-ref[:n]   display the reference of the modules: version,
+                           variant or full (default)
       | --resolved         display the plug-in resolved for the module
       | --freeze           build plan pinned to the sources last built
       | --json             modules and dependencies graph (JSON)
       | --sbom             software bill of materials (CycloneDX JSON)
       | --archive-sha256   archive-sha256 lines of the archives
-      | --stat             display some status of current setup"""
+      | --stat             display some status of current setup
+
+Examples:
+
+   {argv0} show --build-plan                 the current build plan
+   {argv0} show --depends:full c-gmp         all the dependencies of c-gmp
+   {argv0} show --rdepends c-gmp             the modules using c-gmp
+   {argv0} show --plan=ver --freeze mysoft   a plan to redo this build"""
 
 
 def main(driver, args: list[str]) -> int | None:
@@ -105,7 +128,7 @@ def main(driver, args: list[str]) -> int | None:
         i += 1
 
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 0
 
     if do_ext != "no" and do_deps == "no":
@@ -180,7 +203,7 @@ def main(driver, args: list[str]) -> int | None:
             print(line)
         return 0
 
-    print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+    print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
     return 0
 
 

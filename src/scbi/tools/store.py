@@ -62,16 +62,32 @@ class Store:
 USAGE = """
 SCBI-STORE {version}
 
-{argv0} store [options]
+{argv0} store [options] [<key> [<value>]]
+
+Handles the private store: keys and their values, such as license keys,
+kept out of the plug-ins as these may be public. The store is the file
+.store in the plug-ins' directory, the values are not encrypted.
+
+With a key and a value, records the key. With a key only, displays its
+value (the exit status is 1 when it is not found). A plug-in reads a key
+with $(store-key <key>).
+
+Options:
 
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --plugins=<dir>    specify the plugins' directory
-   -e | --env=<name>       environment file ~/.scbi-<name>
-      | --list-keys        list all stored keys
-   -l | --list[:full]      list stored keys possibly with values
-   -d | --delete           remove a key
-      | --stat             display some status of current setup"""
+   -e | --env=<name>       environment file .env-<name>.yaml
+   -k | --list-keys        list all stored keys
+   -l | --list[:full]      list stored keys, with :full their values too
+   -d | --delete           remove the given keys
+      | --stat             display some status of current setup
+
+Examples:
+
+   {argv0} store LICKEY 89AXCDPPP6BGG        record a key
+   {argv0} store LICKEY                      display its value
+   {argv0} store --delete LICKEY             remove it"""
 
 
 def main(driver, args: list[str]) -> int:
@@ -98,7 +114,7 @@ def main(driver, args: list[str]) -> int:
             keys.append(a)
 
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 0
 
     store = Store(Path(driver.get("SCBI_PLUGINS")) / ".store")
@@ -148,5 +164,5 @@ def main(driver, args: list[str]) -> int:
         sys.stdout.flush()
         return 0 if found else 1
 
-    print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+    print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
     return 0

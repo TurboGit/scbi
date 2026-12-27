@@ -24,6 +24,18 @@ USAGE = """
 SCBI-FORMAT {version}
 
 {argv0} format [options] plug-in1 [plug-in2...]
+{argv0} format [options] .os-packages.yaml
+
+Formats YAML plug-ins (<name>.yaml) and the OS packages tables
+(.os-packages.yaml...) in the canonical form: the hooks and their
+qualifiers in a fixed order, the OS packages first in the dependencies,
+the same indentation and quoting everywhere. The comments are kept.
+
+The formatted text is displayed, the file is changed only with --replace.
+A plug-in is given by name or by path; an invalid one is not formatted
+(see {argv0} lint).
+
+Options:
 
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
@@ -34,8 +46,10 @@ SCBI-FORMAT {version}
                            the standard output (e.g. an unsaved buffer)
       | --stat             display some status of current setup
 
-Formats YAML plug-ins (<name>.yaml) and the OS packages tables
-(.os-packages.yaml...) in the canonical form."""
+Examples:
+
+   {argv0} format c-gmp                      display c-gmp formatted
+   {argv0} format --replace ./c-gmp.yaml     format the file in place"""
 
 
 def _format(driver, path: Path, text: str) -> str:
@@ -57,7 +71,7 @@ def main(driver, args: list[str]) -> int:
     stdin = "--stdin" in opts
 
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 1
 
     if stdin:
@@ -81,7 +95,7 @@ def main(driver, args: list[str]) -> int:
         path, reason = resolve(driver, name)
         if path is None:
             print()
-            print(f"========== Skip {name}: {reason}")
+            print(driver.home_text(f"========== Skip {name}: {reason}"))
             if reason != "not found":
                 status = 1
             continue
@@ -92,7 +106,7 @@ def main(driver, args: list[str]) -> int:
             status = 1
             continue
         if replace:
-            print(f"========== Reformat {name}")
+            print(driver.home_text(f"========== Reformat {name}"))
             if text != path.read_text():
                 write_text(path, text)
         else:

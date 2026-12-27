@@ -1026,7 +1026,7 @@ def summary_lines(total: float, modules: int, width: int, running_time: dict[int
     lines.append(f"  build and tests waiting for a build slot (SCBI_BUILD_SLOTS={slots}): {hms(slot_wait)}")
     if timeline is not None:
         if home and timeline.startswith(home.rstrip("/") + "/"):
-            timeline = "$HOME" + timeline[len(home.rstrip("/")):]
+            timeline = "~" + timeline[len(home.rstrip("/")):]
         lines.append(f"  timeline: {timeline}")
     return lines
 

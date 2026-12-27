@@ -23,15 +23,39 @@ SCBI-SHELL {version}
 
 {argv0} shell [options] plug-in1 [plug-in2...]
 
+Starts a shell ($SHELL), or runs a command, in the environment SCBI sets
+for the modules: to use a program or a library of the sandbox, or to
+build, test and debug a module by hand.
+
+The mode gives the environment and the directory of the shell:
+
+   use      the environment needed to use the modules, in the current
+            directory (default)
+   build    the environment of the config, build and install steps, in the
+            build directory of the module
+   tests    the environment of the tests step, in the build directory of
+            the module
+
+With the version dev (<module>:dev) the build and tests modes go to the
+user's checkout of the module.
+
+Options:
+
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --plugins=<dir>    specify the plugins' directory
-   -e | --env=<name>       environment file ~/.scbi-<name>
-      | --build-dir=<dir>  the root build directory.
-      | --mode:m           the environment (and directory) of the shell,
-                           m is build, tests or use (default)
-      | --run="cmd arg"    run command in module's environment
-      | --stat             display some status of current setup"""
+   -e | --env=<name>       environment file .env-<name>.yaml
+      | --build-dir=<dir>  the root build directory
+      | --mode:n           the mode: use, build or tests
+      | --run[="cmd arg"]  run a command instead of a shell; without a
+                           command, the run hook of the module
+      | --stat             display some status of current setup
+
+Examples:
+
+   {argv0} shell c-gmp                       a shell to use c-gmp
+   {argv0} shell --mode:build c-gmp          a shell to debug its build
+   {argv0} shell --run="app --version" app   run a program of a module"""
 
 #  --mode:<m>: (mode, letter of $SCBI_SHELL)
 MODES = {"--mode:build": ("build", "b"), "--mode:tests": ("tests", "t"), "--mode:use": ("use", "u")}
@@ -80,7 +104,7 @@ def main(driver, args: list[str]) -> int:
             mode, letter = MODES[a]
 
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 0
 
     modules = words(" ".join(driver.modules))
@@ -156,7 +180,7 @@ def main(driver, args: list[str]) -> int:
             else:
                 #  cd fails, the shell starts in the current directory
                 sys.stdout.flush()
-                print(f"cd: {tdir}: No such file or directory", file=sys.stderr)
+                print(driver.home_text(f"cd: {tdir}: No such file or directory"), file=sys.stderr)
     return _spawn([shell], environ, cwd)
 
 

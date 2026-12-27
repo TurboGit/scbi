@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TextIO
 
-from scbi.textio import write_text
+from scbi.textio import home_text, write_text
 
 COLOR_CODES = {"%B": "CBOLD", "%t": "CTEXT", "%r": "CRED", "%g": "CGREEN", "%b": "CBLUE", "%c": "CCLEAR"}
 
@@ -132,6 +132,8 @@ class Logger:
     clock: Callable[[], float] = time.time
     #  the errors are not reported (a walk whose failures are ignored)
     muted: bool = False
+    #  written ~ in the messages
+    home: str = ""
 
     def report(self, module: str) -> Path:
         return self.logs / self.today / f"{self.target}-{module}-report.log"
@@ -157,7 +159,7 @@ class Logger:
     def message(self, *words: str, colors: bool = True) -> str:
         """Port of ``c-log-message``: color codes replaced (by nothing
         without ``colors``, for the log files)."""
-        msg = " ".join(words)
+        msg = home_text(" ".join(words), self.home)
         for code, name in COLOR_CODES.items():
             msg = msg.replace(code, self.colors.get(name, "") if colors else "")
         return msg
@@ -189,7 +191,7 @@ class Logger:
     def ilog_raw(self, module: str, text: str) -> str:
         """A message as given (no color codes, no printf escapes), to the
         console (unless quiet) and the report log; returns the line."""
-        line = f"{self._ts()} : {text}\n"
+        line = f"{self._ts()} : {home_text(text, self.home)}\n"
         if not self.quiet:
             self.stdout.write(line)
             self.stdout.flush()
@@ -202,6 +204,7 @@ class Logger:
         console without time-stamp (a summary: the stamps would all be the
         same), unless quiet, and to the report log with it."""
         ts = self._ts()
+        lines = [home_text(line, self.home) for line in lines]
         if not self.quiet:
             self.stdout.write("".join(f"{line}\n" for line in lines))
             self.stdout.flush()
@@ -239,7 +242,7 @@ class Logger:
         if self.muted:
             return
         c = self.colors
-        ts = self._ts()
+        ts, text = self._ts(), home_text(text, self.home)
         self.stderr.write(f"{ts} : {c.get('CBOLD', '')}{c.get('CTEXT', '')}{module}{c.get('CCLEAR', '')} "
                           f"{c.get('CRED', '')}(FAILED){c.get('CCLEAR', '')} {text}\n")
         self.stderr.flush()

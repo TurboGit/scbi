@@ -15,7 +15,7 @@ def test_eight_at_a_time():
         "  share of time     4%   6%   5%   7%   9%  12%  21%  36%",
         "  free place, no module ready: 0:05:12 (12%)",
         "  build and tests waiting for a build slot (SCBI_BUILD_SLOTS=4): 0:03:40",
-        "  timeline: $HOME/b/.logs/x86_64-linux-gnu-parallel.log",
+        "  timeline: ~/b/.logs/x86_64-linux-gnu-parallel.log",
     ]
 
 

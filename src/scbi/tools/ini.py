@@ -15,16 +15,24 @@ SCBI-INI {version}
 
 {argv0} ini [options]
 
+Lists the sections of the ini files (~/.scbi, ./.scbi and
+$SCBI_INI_FILE) which can be started with {argv0} --ini=<section>. The
+sections common and scbi-<sub-command>, always used, are not listed.
+
+Each section is displayed with its command to run or its modules. With
+--json the output is a JSON list of objects with the keys name, file,
+modules, run and tests (as written).
+
+Options:
+
    -h | --help             this help message
    -v | --version          display driver & plug-ins versions
       | --json             the sections as JSON (for the editors)
 
-Lists the sections of the ini files (not common nor scbi-<sub-command>,
-always used): the ones started with scbi --ini=<section>, with their file
-and their modules, run and tests keys (as written).
+Examples:
 
-With --json the output is a JSON list of objects with the keys name,
-file, modules, run and tests."""
+   {argv0} ini                               list the sections
+   {argv0} --ini=<section>                   start one of them"""
 
 KEYS = ("modules", "run", "tests")
 
@@ -48,7 +56,7 @@ def main(driver, args: list[str]) -> int:
     opts, _ = getopt(words(" ".join(args)), "hv", "json,help,version")
     as_json = "--json" in opts
     if driver.get("DO_HELP") == "yes":
-        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.argv0))
+        print(USAGE.format(version=driver.get("SCBI_VERSION"), argv0=driver.prog))
         return 1
     found = sections(driver.ini)
     if as_json:
