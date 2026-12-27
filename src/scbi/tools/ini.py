@@ -17,7 +17,8 @@ SCBI-INI {version}
 
 Lists the sections of the ini files (~/.scbi, ./.scbi and
 $SCBI_INI_FILE) which can be started with {argv0} --ini=<section>. The
-sections common and scbi-<sub-command>, always used, are not listed.
+sections common and scbi-<sub-command> are not listed: they are used
+without being named.
 
 Each section is displayed with its command to run or its modules. With
 --json the output is a JSON list of objects with the keys name, file,

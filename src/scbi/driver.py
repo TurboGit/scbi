@@ -361,9 +361,12 @@ class Driver:
             if o:
                 self.set(f"DO_{opt.upper()}", o, export=True)
 
-        for opt in ("safe", "tar", "no-patch", "clear-cache"):
-            if self.ini_get(section, opt).upper() == "YES":
-                self.ini_options.append(f"--{opt}")
+        #  archive is the key of --create-archive, tar the one of --archive
+        for key, opt in (("safe", "--safe"), ("tar", "--archive"), ("no-patch", "--no-patch")):
+            if self.ini_get(section, key).upper() == "YES":
+                self.ini_options.append(opt)
+        if self.ini_get(section, "clear-cache").upper() == "YES":
+            self.set("DO_CLEAR_CACHE", "yes")
 
         o = self.ini_get(section, "deps")
         if o:
