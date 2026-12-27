@@ -140,6 +140,14 @@ def md5_echo(text: str) -> str:
 _WINDOWS = sys.platform == "win32"
 
 
+def ini_level(section: str) -> int:
+    """The level of the values of an ini section: the global settings,
+    ``common``, the section of a sub-command, the one given by --ini."""
+    if section.startswith("scbi-"):
+        return 2
+    return {"": 0, "common": 1}.get(section, 3)
+
+
 def is_plugins_dir(path: str) -> bool:
     """A directory holding plug-in definitions."""
     return os.path.isdir(path) and any(formats.format_of(p) for p in Path(path).iterdir())
@@ -156,7 +164,11 @@ class Driver:
         #  shell variables of the driver; the process environment is the
         #  initial set of exported variables
         self.sv = ShellVars(dict(self.environ), set(self.environ))
+        #  the driver variables given by the command line, and the ones given
+        #  by the ini files with the level of their section (ini_apply_values)
         self.cmdline: dict[str, str] = {}
+        self.ini_values: dict[str, str] = {}
+        self.ini_levels: dict[str, int] = {}
         self.scbiopts: list[str] = []
         self.modules: list[str] = []
         self.ini = IniDB()
@@ -325,24 +337,39 @@ class Driver:
         return self.ini.get_option(section, var, self.sv, self.base_env())
 
     def ini_apply_values(self, section: str) -> None:
-        """Port of ``ini-apply-values``."""
+        """Port of ``ini-apply-values``. The level of a value is the one of
+        its section: a value replaces the ones of the same or of a lower
+        level (the options of the command line replace them all, see
+        ``set_cmdline``)."""
+        keys = []
         for k in assoc_keys(self.ini.db):
-            m = re.fullmatch(r"([^.]+)\.([^.]+)", k)
-            sec, var = (m.group(1), m.group(2)) if m else ("", k)
-            if not ((not sec and not section) or (sec == "common" and section) or section == sec):
+            sec, _, var = k.rpartition(".")
+            if (not sec and not section) or (sec == "common" and section) or section == sec:
+                keys.append((ini_level(sec), k, var))
+        for level, k, var in sorted(keys, key=lambda x: x[0]):
+            driver_var = INI_KV.get(var, "")
+            if driver_var == "SCBI_PREFIX":
+                self.set("SCBI_DEFAULT_PREFIX", "no")
+            name = driver_var or var.replace("-", "_")
+            if f",{name}," in INI_SKIP or level < self.ini_levels.get(name, 0):
                 continue
-            if var in INI_KV:
-                var = INI_KV[var]
-                val = self.ini_get(section, k)
-                if not self.cmdline.get(var):
-                    self.cmdline[var] = val
-                if var == "SCBI_PREFIX":
-                    self.set("SCBI_DEFAULT_PREFIX", "no")
-            else:
-                var = var.replace("-", "_")
-                val = expand_value(self.ini.db[k], self.sv.values.get)
-            if val and f",{var}," not in INI_SKIP:
-                self.set(var, val, export=True)
+            val = expand_value(self.ini.db[k], self.sv.values.get)
+            if val:
+                self.ini_levels[name] = level
+                self.set(name, val, export=True)
+            #  an empty value replaces no other one
+            if (driver_var or name in self.ini_values) and (val or not self.ini_values.get(name)):
+                self.ini_values[name] = val
+
+        def get(key: str) -> str:
+            """The value of ``key`` for the section, an empty one when a
+            section of a higher level has given it."""
+            secs = [s for s in (section, "common") if section and self.ini.db.get(f"{s}.{key}")]
+            level = ini_level(secs[0] if secs else "")
+            val = self.ini_get(section, key) if level >= self.ini_levels.get(key, 0) else ""
+            if val:
+                self.ini_levels[key] = level
+            return val
 
         feat = self.ini_get(section, "enable")
         if feat:
@@ -353,49 +380,49 @@ class Driver:
 
         for opt in ("setup", "config", "build", "install", "wrapup", "color",
                     "quiet", "force", "update", "purge", "archive", "stat"):
-            o = self.ini_get(section, opt)
-            if opt == "update" and o == "prefetch":
+            o = get(opt)
+            if opt == "update" and o:
                 #  update = prefetch: --update:prefetch
-                self.set("DO_PREFETCH", "yes", export=True)
-                o = "yes"
+                self.set("DO_PREFETCH", "yes" if o == "prefetch" else "no", export=True)
+                o = "yes" if o == "prefetch" else o
             if o:
                 self.set(f"DO_{opt.upper()}", o, export=True)
 
         #  archive is the key of --create-archive, tar the one of --archive
         for key, opt in (("safe", "--safe"), ("tar", "--archive"), ("no-patch", "--no-patch")):
-            if self.ini_get(section, key).upper() == "YES":
-                self.ini_options.append(opt)
-        if self.ini_get(section, "clear-cache").upper() == "YES":
-            self.set("DO_CLEAR_CACHE", "yes")
+            o = get(key).upper()
+            if o:
+                self.ini_options = [x for x in self.ini_options if x != opt] + [opt] * (o == "YES")
+        o = get("clear-cache").upper()
+        if o:
+            self.set("DO_CLEAR_CACHE", "yes" if o == "YES" else "no")
 
-        o = self.ini_get(section, "deps")
+        o = get("deps")
         if o:
             self.set("DEPS", o)
-        o = self.ini_get(section, "check-deps")
+        o = get("check-deps")
         if o:
             self.set("DO_CHECK_DEPS", o)
-        o = self.ini_get(section, "parallel")
+        o = get("parallel")
         if o:
             self.set("DO_PARALLEL", o)
         #  binary-store = yes (--binary-store), pull or no
-        o = self.ini_get(section, "binary-store")
+        o = get("binary-store")
         if o in ("yes", "pull", "no"):
             self.set("DO_BINARY_STORE", o)
         elif o:
             self.echo(f"{self.prog}: ini key binary-store: {o!r} is not yes, pull or no")
             raise Exit(1)
-        o = self.ini_get(section, "run")
+        o = get("run")
         if o:
             self.set("DO_RUN", "yes")
             self.set("DO_RUN_CMD", o)
             self.ini_subcmd = "shell"
-        o = self.ini_get(section, "tests")
+        o = get("tests")
         if o:
-            self.set("DO_TEST", "yes")
-            if o == "only":
-                self.do_clear_steps()
-                self.set("DO_TEST", "yes-only")
-        o = self.ini_get(section, "tests-list")
+            #  only: the other steps are cleared by set_cmdline
+            self.set("DO_TEST", {"no": "no", "only": "yes-only"}.get(o, "yes"))
+        o = get("tests-list")
         if o:
             self.set("SCBI_TESTS_OPTIONS", o)
         self.ini_options += words(self.ini_get(section, "options"))
@@ -403,6 +430,15 @@ class Driver:
     def ini_load_files(self) -> None:
         home = None if self.testsuite else Path(self.get("HOME") or "/")
         self.ini.load_files(home, Path("."), self.get("SCBI_INI_FILE"))
+
+    def set_cmdline(self) -> None:
+        """Set the driver variables given by the command line, and the ones
+        of the ini files which it does not give."""
+        self.cmdline = {**self.ini_values, **self.cmdline}
+        for name, value in self.cmdline.items():
+            self.set(name, value)
+        if self.get("DO_TEST") == "yes-only":
+            self.do_clear_steps()
 
     # --------------------------------------------------------- first pass
 
@@ -1254,8 +1290,7 @@ class Driver:
         cache)."""
         self.prepare(args)
         self.set("DO_SUBCMD", "yes", export=True)
-        for name, value in self.cmdline.items():
-            self.set(name, value)
+        self.set_cmdline()
         self.set("DO_STAT", "no")
         self.use_plan_cache = False
         self.setup_generic_tool_env()
@@ -1274,8 +1309,7 @@ class Driver:
                 self.modules.pop(0)
             self.ini_apply_values(f"scbi-{subcmd}")
 
-        for name, value in self.cmdline.items():
-            self.set(name, value)
+        self.set_cmdline()
 
         if has_subcmd:
             if subcmd == "replay" and {"--script", "--script:inline"} & set(self.scbiopts + self.modules) \

@@ -1323,7 +1323,7 @@ With this file, \code{scbi \ddash{}ini=aws} builds \code{c-aws} with the environ
 
 \textbf{The files} are read in this order, a key read again replacing the previous one: \file{\$HOME/.scbi}, \file{\$PWD/.scbi}, then the file given by \code{SCBI\_INI\_FILE}.
 
-\textbf{The sections} are used as follows. The section given by \ddash{}ini overrides \code{common}, which overrides the global settings:
+\textbf{The sections} are the following. A value replaces the one of the same key in the sections listed before it, and an option of the command line replaces them all. Only the \code{enable} and \code{options} of the global settings are added to the ones of the other sections:
 
 \begin{description}
 	\item[Global settings] The keys before any section: used by all the runs.
@@ -1331,13 +1331,6 @@ With this file, \code{scbi \ddash{}ini=aws} builds \code{c-aws} with the environ
 	\item[scbi-<sub-command>] Used by this sub-command.
 	\item[<section>] Used with \ddash{}ini=<section>.
 \end{description}
-
-An option of the command line overrides the ini files. There are two limits:
-
-\begin{itemize}
-	\item The keys \code{env}, \code{plan}, \code{target}, \code{jobs} and the ones giving a directory cannot be changed by a section when they are in the global settings. Put their default value in \code{common} instead.
-	\item A value cannot contain the character \code{=}: the line is ignored. In \code{options}, write \code{-j 4} for example, not \ddash{}jobs=4.
-\end{itemize}
 
 \textbf{The keys} are:
 
@@ -1351,12 +1344,12 @@ An option of the command line overrides the ini files. There are two limits:
 	\code{jobs} & The number of parallel jobs, \code{SCBI\_JOBS}. \\
 	\code{modules} & The modules to build, as on the command line. \\
 	\code{enable} & The features to enable, separated by commas or blanks. \\
-	\code{deps}, \code{force}, \code{quiet}, \code{safe}, \code{no-patch}, \code{clear-cache} & \code{yes} for the option of the same name. \\
+	\code{deps}, \code{force}, \code{quiet}, \code{safe}, \code{no-patch}, \code{clear-cache} & \code{yes} for the option of the same name, \code{no} to cancel the \code{yes} of another section. \\
 	\code{update} & \code{yes}, or \code{prefetch} for \ddash{}update:prefetch. \\
 	\code{purge}, \code{stat} & \code{yes}, or the value of the option (\code{only}; \code{short}, \code{full}). \\
 	\code{color} & \code{no}, \code{light} or \code{dark}. \\
 	\code{setup}, \code{config}, \code{build}, \code{install}, \code{wrapup} & \code{no} to skip the step. \\
-	\code{tests} & \code{yes} for \ddash{}tests, or \code{only}. \\
+	\code{tests} & \code{yes} for \ddash{}tests, \code{only}, or \code{no}. \\
 	\code{tests-list} & The \code{OPTIONS} of \ddash{}tests. \\
 	\code{parallel} & \code{yes}, or the number of modules built at the same time. \\
 	\code{check-deps} & \code{yes}, or \code{error}, \code{trace}, \code{isolate} (several separated by commas). \\
@@ -1364,7 +1357,7 @@ An option of the command line overrides the ini files. There are two limits:
 	\code{archive} & \code{yes} for \ddash{}create-archive. \\
 	\code{tar} & \code{yes} for \ddash{}archive (its name in the first versions of SCBI). \\
 	\code{run} & A command to run in the environment of the modules, as with \code{scbi shell \ddash{}run} (\seeref{shell}). \\
-	\code{options} & Other options, as on the command line. For an option with a key of its own (\code{tests}, \code{stat}...), use this key. \\
+	\code{options} & Other options, as on the command line (e.g. \code{options = \ddash{}safe \ddash{}jobs=4}). For an option with a key of its own (\code{tests}, \code{stat}...), use this key. \\
 \end{tabularx}
 
 Any other key is set as an exported variable (e.g. \code{SCBI\_PROGRESS = line}).

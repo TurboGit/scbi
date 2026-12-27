@@ -27,7 +27,8 @@ MULTI_KEYS = ("enable", "modules", "options")
 #  expression matching the characters ":", "s", "p", "a", "c" and "e".
 _COMMENT = re.compile(r"^[:space:]*#(.*)")
 _SECTION = re.compile(r"^(\[)(.*)(\])$")
-_KEYVAL = re.compile(r"^([^=]+)=([^=]+)$")
+#  the first "=" ends the key, the value can contain others
+_KEYVAL = re.compile(r"^([^=]+)=(.+)$")
 
 
 class IniDB:

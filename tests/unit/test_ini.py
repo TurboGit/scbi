@@ -84,6 +84,14 @@ def test_get_option_expansion(tmp_path):
     assert db.get_option("ws ", "z", sv) == "sub"
 
 
+def test_value_with_equal_sign(tmp_path):
+    #  the first "=" ends the key
+    db = load(tmp_path, INI_SAMPLES["quirks"] + "options = --jobs=4 --prefix=/x\noptions = -q\n")
+    assert db.db["a"] == "b=c"
+    assert db.db["ws .options"] == " --jobs=4 --prefix=/x  -q "
+    assert "empty" not in db.db and "" not in db.db
+
+
 def test_last_line_without_newline_ignored(tmp_path):
     db = load(tmp_path, INI_SAMPLES["no-final-newline"])
     assert db.db == {"a": " 1"}
@@ -122,3 +130,97 @@ def test_section_list(tmp_path):
         ("run-it", home.as_posix(), "", "app --x"),
         ("aws", local.as_posix(), "c-aws c-aws-tools", ""),
         ("gnat", local.as_posix(), "p-gnat", "")]
+
+
+#  every key with a value of its own, at the three levels
+LEVELS = """
+stat = full
+update = prefetch
+tests = yes
+safe = yes
+clear-cache = yes
+check-deps = trace
+jobs = 1
+options = -a
+enable = f-global
+[common]
+quiet = no
+color = dark
+stat = yes
+deps = no
+jobs = 2
+options = -d
+enable = f-common
+[x.1]
+quiet = yes
+color = no
+stat = no
+update = yes
+tests = no
+safe = no
+clear-cache = no
+check-deps = error
+deps = yes
+jobs = 3
+run = pwd
+options = -n
+enable = f-x
+[scbi-show]
+stat = short
+quiet = no
+jobs = 4
+"""
+
+VARS = ("DO_QUIET", "DO_COLOR", "DO_STAT", "DO_UPDATE", "DO_PREFETCH", "DO_TEST", "DO_CLEAR_CACHE",
+        "DO_CHECK_DEPS", "DEPS", "SCBI_JOBS")
+
+
+def test_levels(tmp_path):
+    #  global settings, common, the section of a sub-command, the one of --ini
+    from scbi.driver import Driver
+
+    ini = tmp_path / "ini"
+    ini.write_text(LEVELS)
+
+    def values(*args, sub=""):
+        d = Driver("scbi", {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "SCBI_TESTSUITE": "yes",
+                            "SCBI_INI_FILE": str(ini)})
+        d.prepare(list(args))
+        if sub:
+            d.ini_apply_values(f"scbi-{sub}")
+        d.set_cmdline()
+        features = [k[5:-4] for k in ("SCBI_f_global_SET", "SCBI_f_common_SET", "SCBI_f_x_SET") if d.get(k)]
+        return " ".join(d.get(v) for v in VARS), d.ini_options, features
+
+    section = "yes no no yes no no no error yes 3"
+    assert values() == ("no no full yes yes yes yes trace no 1", ["--safe", "-a"], ["f_global"])
+    assert values("--ini") == ("no dark yes yes yes yes yes trace no 2", ["-a", "--safe", "-d"],
+                               ["f_global", "f_common"])
+    assert values("--ini=x.1") == (section, ["-a", "-n"], ["f_global", "f_x"])
+    assert values(sub="show")[0] == "no dark short yes yes yes yes trace no 4"
+    #  the section of --ini first, also with a sub-command (run: scbi shell)
+    assert values("--ini=x.1", sub="show")[0] == section
+    assert values("--ini=x.1", sub="shell")[0] == section
+    #  and the command line before all of them
+    for args in (("--stat:short", "--ini=x.1"), ("--ini=x.1", "--stat:short")):
+        assert values(*args, sub="show")[0] == section.replace("yes no no", "yes no short", 1)
+
+
+def test_tests_only(tmp_path):
+    #  tests = only runs no other step, unless a section replaces it
+    from scbi.driver import Driver
+
+    ini = tmp_path / "ini"
+    ini.write_text("tests = only\n[all]\ntests = yes\n[none]\ntests = no\n[only]\ntests = only\n")
+
+    def steps(*args):
+        d = Driver("scbi", {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "SCBI_TESTSUITE": "yes",
+                            "SCBI_INI_FILE": str(ini)})
+        d.prepare(list(args))
+        d.set_cmdline()
+        return d.get("DO_BUILD"), d.get("DO_TEST")
+
+    assert steps() == steps("--ini=only") == ("no", "yes-only")
+    assert steps("--ini=all") == ("yes", "yes")
+    assert steps("--ini=none") == ("yes", "no")
+    assert steps("--ini=all", "--tests:only") == ("no", "yes-only")
