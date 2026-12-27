@@ -1,3 +1,6 @@
+from harness import native
+
+
 def test(t):
     # check the precedence of the ini files: a section replaces common,
     # which replaces the global settings, and the command line all of them
@@ -74,7 +77,8 @@ done
 
     is_set('./scbi --plan=p-cmd --ini=aws', 'p-cmd', '/aws')
     is_set('./scbi --ini=aws --plan=p-cmd', 'p-cmd', '/aws')
-    is_set('./scbi --prefix=/cmd --ini=aws', 'p-section', '/cmd')
+    #  (MSYS2 converts the path given to a Windows program)
+    is_set('./scbi --prefix=/cmd --ini=aws', 'p-section', native('/cmd'))
     is_set('./scbi --jobs=14 --ini=aws', jobs='14')
     is_set('./scbi show --plan=p-cmd', 'p-cmd', '/show')
 
