@@ -140,6 +140,11 @@
 
 \setitemize[0]{font=\bfseries, label=$\bullet$ }
 
+% columns of the tables, not justified: the rest of the line, a given width
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% REFERENCE CARDS
 
 % An entry of a reference (hook, environment action, environment file
@@ -253,33 +258,135 @@
 
 \section{Introduction}
 
-SCBI is a Source Code Build Infrastructure.
+SCBI (Source Code Build Infrastructure) builds software from its sources, together with its dependencies. Each project is described by a small YAML file, a \emph{plug-in}, holding the commands you would type to build it by hand: configure, build, install. SCBI does the rest: it gets the sources, builds the dependencies first, sets the environment, and builds a module again only when something has changed.
 
-The goal is to automate the build of software from its sources. The main features are:
+The main features are:
 
 \begin{itemize}
-	\item recursive build of the dependencies;
-	\item build from a VCS (\emph{Git}, \emph{Subversion} and \emph{Mercurial} are supported);
-	\item build variants and automatic variants;
-	\item cross compilation;
-	\item build of a specific branch or tag;
-	\item build from an archive;
-	\item build from a user's checkout, for easy debugging in a controlled environment;
-	\item build plans (modules with a specific variant and/or version).
+	\item recursive build of the dependencies, which can also be packages of the distribution;
+	\item sources from a VCS (\emph{Git}, \emph{Subversion}, \emph{Mercurial}), at any branch, tag or commit, or from an archive;
+	\item build from the developer's own checkout, to debug in a controlled environment;
+	\item build variants, and automatic variants using the package of the distribution when there is one;
+	\item build plans, recording the variant and version of each module;
+	\item cross compilation.
 \end{itemize}
 
-The driver is written in Python (it needs \code{python3} and its YAML
-module, \code{python3-yaml} on Debian); the plug-in modules are YAML files.
+Once the plug-ins and a build plan are written, building any software is as easy as:
 
-For the developers of new plug-in modules, the setup, the copy of the sources and the installation are done by SCBI: they just need to fill in the hooks to configure, build and install (generally just calling \code{configure} from \code{autotools} or \code{cmake}, and \code{make}).
+\cmd{scbi \ddash{}plan=ver \ddash{}deps mysoft}
 
-Those hooks are very close to what would be typed to build manually from the command line. The goal is to reduce as much as possible the gap between a manual build and the commands of a plug-in module.
+\subsection{Vocabulary}
+\label{vocabulary}\index{vocabulary}
 
-When properly set up, building any software should be as easy as:
+These terms are used in the whole document:
 
-\cmd{scbi \ddash{}plan=ver mysoft}
+\begin{description}
+	\item[Plug-in] A YAML file describing how to build one project (\seeref{yaml-plugin}).
+	\item[Module] What a plug-in builds. The module \code{lcms} is described by the plug-in \file{lcms.yaml}.
+	\item[Hook] An entry of a plug-in: the commands of a step (\code{config}, \code{build}...) or an information about the module (\code{vcs}, \code{depends}...).
+	\item[Step] A part of the build of a module: \code{setup}, \code{config}, \code{build}, \code{install}, \code{tests} and \code{wrapup}, in this order.
+	\item[Variant] A way to build a module, chosen by the user: with other options, other dependencies...
+	\item[Version] The branch, tag, commit or archive a module is built from.
+	\item[Module reference] The name of a module with, optionally, its variant and version: \code{lcms/release:lcms2.20} (\seeref{modref}).
+	\item[Build plan] A file giving the variant and version of the modules (\seeref{build-plan}).
+	\item[Sandbox] The build directory of SCBI, \file{\$HOME/dev/builds} by default. Each module has there its sources, its build directory and its own install directory (\seeref{sandbox}).
+	\item[Global install directory] Where the installations of all the modules are copied together, \file{install} in the sandbox by default.
+	\item[Environment file] A YAML file with the settings of the user or of the site (\seeref{envfile}).
+	\item[Host, target] The machine running SCBI, and the one the software is built for. They differ in a cross build.
+\end{description}
 
-We'll see how to achieve that in this document.
+\subsection{A first build}
+\label{first-build}\index{tutorial}
+
+This example builds Little-CMS, a color management library. SCBI must be installed (\seeref{install}).
+
+The plug-in is the file \file{\$HOME/.config/scbi/lcms.yaml}:
+
+\begin{lstlisting}[language={yaml}]
+plugin: lcms
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/mm2/Little-CMS
+
+config: ../src/configure --prefix=$PREFIX
+
+build: make -j$SCBI_JOBS
+
+install: make install
+\end{lstlisting}
+
+The hook \code{vcs} says where the sources are; \code{config}, \code{build} and \code{install} are the commands of these steps. They run in the build directory of the module, and the sources are always in \file{../src}: there is no \code{cd} to write. \code{\$PREFIX} is the install directory of the module in the sandbox.
+
+Check the plug-in, then build the module:
+
+\cmd{scbi lint lcms}
+
+\cmd{scbi lcms}
+
+\begin{lstlisting}[basicstyle=\footnotesize\ttfamily]
+2026/12/15 23:09:15 : Building lcms [default] (master)
+2026/12/15 23:09:15 : native x86_64-linux-gnu
+2026/12/15 23:09:15 : steps: setup config build install wrapup
+2026/12/15 23:09:15 : get sources from git
+2026/12/15 23:09:29 : trigger: not yet built
+2026/12/15 23:09:29 : config starting
+2026/12/15 23:09:34 : config completed
+2026/12/15 23:09:34 : build starting
+2026/12/15 23:09:39 : build completed
+2026/12/15 23:09:39 : install starting
+2026/12/15 23:09:39 : install completed
+2026/12/15 23:09:39 : copy install into <sandbox>/install
+2026/12/15 23:09:39 : End Building lcms [default] (master)
+\end{lstlisting}
+
+The \code{trigger} line says why the module is built. The same command run again builds nothing, and says \code{no build needed: versions matching}. Other builds of the same plug-in are:
+
+\begin{description}[font=\texttt]
+	\item[scbi \ddash{}update lcms] Gets the new commits first, and builds only if there are some.
+	\item[scbi lcms:lcms2.20] Builds the tag \code{lcms2.20}.
+	\item[scbi lcms:dev] Builds the checkout of the user in \file{\$HOME/dev/repositories/git/Little-CMS}, with its local changes.
+	\item[scbi \ddash{}deps gimp] Builds another module and all its dependencies, \code{lcms} among them if its plug-in has it in \code{depends}.
+\end{description}
+
+\subsection{What a build does}
+\label{build-overview}
+
+With \ddash{}deps, the dependencies of a module are built before it, in the same way. For each module, SCBI:
+
+\begin{enumerate}
+	\item finds the variant and version to build, from the command line, else from the build plan, else the default ones (\seeref{modref});
+	\item gets the sources: clones the repository or downloads the archive when it is not in the sandbox yet, and switches to the version;
+	\item compares the module with its last build: when nothing it depends on has changed, no step is run (\seeref{build-id});
+	\item sets the environment given by the dependencies and by the plug-in (\seeref{build-environment});
+	\item runs the steps, the installation being done in the sandbox, in a directory of the module (\seeref{calling-order});
+	\item copies the installation into the global install directory (\seeref{global-install}).
+\end{enumerate}
+
+When a step fails, the build stops and displays the end of the log and the command to run the step again (\seeref{debugging}).
+
+\subsection{Where to look}
+
+\begin{tabularx}{\linewidth}{Yl}
+	\textbf{To...} & \textbf{See} \\
+	\hline
+	write the reference of a module, variant and version & section \ref{modref} p.\pageref{modref} \\
+	pin the versions of a set of modules & section \ref{build-plan} p.\pageref{build-plan} \\
+	find an option of the command line & section \ref{options} p.\pageref{options} \\
+	know why a module is built again, or not & section \ref{build-id} p.\pageref{build-id} \\
+	write a plug-in & section \ref{yaml-plugin} p.\pageref{yaml-plugin} \\
+	find a hook & section \ref{hooks} p.\pageref{hooks} \\
+	depend on packages of the distribution & section \ref{os-deps} p.\pageref{os-deps} \\
+	change an existing plug-in without copying it & section \ref{inheritance} p.\pageref{inheritance} \\
+	build for another target & section \ref{build-environment} p.\pageref{build-environment} \\
+	set the directories and defaults of a site & section \ref{env-files} p.\pageref{env-files} \\
+	speed up the builds & sections \ref{parallel} p.\pageref{parallel} and \ref{binary-store} p.\pageref{binary-store} \\
+	work on the code of a module & section \ref{userco} p.\pageref{userco} \\
+	understand a build failure & section \ref{debugging} p.\pageref{debugging} \\
+	find a file of the sandbox & section \ref{sandbox} p.\pageref{sandbox} \\
+\end{tabularx}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% SECTION
 
@@ -289,84 +396,90 @@ We'll see how to achieve that in this document.
 \label{modref}
 \index{module reference}
 
-A module is described by an SCBI plug-in (one plug-in per file). It can be referenced in different places (as a dependency in other plug-ins, in a build plan, etc.) with the following format, called a \emph{module reference}:
+A \emph{module reference} names a module and, optionally, the variant and the version to build. It is used on the command line, in the dependencies of the plug-ins and in the build plans:
 
 \code{[for\_module=][host@]name[/variant][:version]}
 \label{dev}
 
-\begin{description}[style=nextline]
-	\item[for\_module] The name of the plug-in depending on this module. This is optional and can be used to select a specific variant or version when the plug-in \code{name} is a dependency of \code{for\_module}. In a build plan an alternative syntax can be used, see \code{@for} (\seeref{formodule}).
+For example:
 
-	\item[host@] \index{host prefix (dependency)}Only in a dependency (\code{depends}, \code{build-depends}, \code{tests-depends}): the module built for the host, whatever the target. It makes a difference in a cross build only: the module is not built for the target, its build for the host is used (\seeref{host-deps}).
+\begin{tabularx}{\linewidth}{lY}
+	\textbf{Reference} & \textbf{What is built} \\
+	\hline
+	\code{lcms2} & the main branch of the repository (master, trunk) \\
+	\code{lcms2:v2.0} & the branch or tag \code{v2.0} \\
+	\code{lcms2:bfaf7b82ed} & this commit (Git only) \\
+	\code{lcms2:\#v1.0} & the archive of the version \code{v1.0} \\
+	\code{lcms2:dev} & the user's checkout (\seeref{userco}) \\
+	\code{lcms2:skip} & nothing: the module is ignored \\
+	\code{lcms2/fast} & the variant \code{fast}, from the main branch \\
+	\code{lcms2/fast:v2.0} & the variant \code{fast}, from the branch or tag \code{v2.0} \\
+	\code{lcms2/@:v2.0} & the variant given by the build plan, from the branch or tag \code{v2.0} \\
+	\code{gimp=lcms2/slow} & the variant \code{slow}, for \code{gimp} only (when it depends directly on \code{lcms2}) \\
+\end{tabularx}
 
-	\item[purge@] \index{purge prefix}Only on the command line (and in the \code{modules} of an ini file): purges this module before building it, as \ddash{}purge does for all of them (\seeref{purge-prefix}).
+The parts of a reference are:
 
-	\item[force@] \index{force prefix}Only on the command line (and in the \code{modules} of an ini file): builds this module even when it is up to date, as \ddash{}force does for all of them (\seeref{force-prefix}). Both prefixes can be combined: \code{purge@force@c-gmp}. They are not part of the reference itself: using them in a dependency or in a build plan is an error.
+\begin{description}
+	\item[name] The name of the plug-in. Its file, \file{<name>.yaml}, must be in \code{\$SCBI\_PLUGINS}.
 
-	\item[name] The name of the plug-in. The corresponding file, \file{<name>.yaml}, must be in \code{\$SCBI\_PLUGINS}.
+	\item[/variant] The variant to build (see below).
 
-	\item[variant] \label{variant}The build variant of the module. For example an application can be built with different configurations or dependencies.
+	\item[:version] The version to build (see below).
 
-	\begin{description}[font=\texttt]
-		\item[<ID>] The variant name. It selects the hooks of the plug-in defined for this variant.
+	\item[for\_module=] The reference is only for the module \code{for\_module}, when it depends on \code{name}. In a build plan this can also be written with \code{@for} (\seeref{formodule}).
 
-		\item[native] \index{variant!native}The variant using the packages of the distribution instead of building the module. It must have this name for \code{auto} to find it (see below). The \code{build-depends} hook is not used for it (\seeref{native variant}).
-
-		\item[auto] \index{variant!auto}Uses the \code{native} variant when the running OS has all its dependencies, otherwise the standard variant: the module is taken from the distribution when possible, else built.
-
-		\begin{itemize}
-			\item The packages must be installed, with at least the version of the build plan for the ones with the \code{[v]} tag (\seeref{native variant}).
-			\item When installing the missing packages is enough to use the \code{native} variant, a hint lists them.
-			\item An \code{os@-} dependency with no alias for the distribution (\seeref{os-deps}) is unknown: the standard variant is used.
-			\item \code{auto} is not defined in the plug-ins. It is only used in a build plan or on the command line.
-			\item With other variants, \code{auto} comes first: \code{module/auto.fast:v1.3}.
-		\end{itemize}
-
-		\item[@] \index{variant!@}Only on the command line: the variant given by the build plan, or the default one when the plan gives none. In a build plan, \code{@load <name>/@} has a similar meaning (\seeref{build-plan}).
-	\end{description}
-
-	\item[version] The version to build:
-
-	\begin{description}[font=\texttt]
-		\item[<ID>] A VCS version (a branch, a tag or a Git SHA-1 for example), or the version of an archive when it starts with \code{\#}.
-		\item[dev] \index{version!dev}The sources are taken from the user's checkout.
-		\item[keep] \index{version!keep}The module stays as it was last built: its sources are not updated and none of its steps is run. It is ignored when the module has not been built yet.
-		\item[skip] \index{version!skip}The module is ignored, as if it was not in the dependencies.
-		\item[force] \index{version!force}Builds the default version of the module, even when the build plan gives another reference or skips it.
-		\item[@] \index{version!@}Only on the command line: the version given by the build plan, or the default one (e.g. \code{master} for Git) when the plan gives none.
-	\end{description}
-
-	On the command line, an explicit version or variant overrides the build plan. A plain module name does not. The following command uses the reference of the plan \code{xyz}, and builds nothing if the plan skips the module:
-
-	\cmd{scbi \ddash{}plan=xyz mod}
-
-	To build the default version whatever the plan says:
-
-	\cmd{scbi \ddash{}plan=xyz mod:force}
+	\item[host@] \index{host prefix (dependency)}In a dependency only (\code{depends}, \code{build-depends}, \code{tests-depends}). In a cross build, the module is built for the host instead of the target (\seeref{host-deps}). It has no effect in a native build.
 \end{description}
 
-The following are examples of module references:
+\subsubsection{Variants}
+\label{variant}
 
-\begin{description}[style=nextline]
-	\item[lcms2] Build \code{lcms2} from the main branch of the repository (master/trunk).
+A variant is a way to build a module, with other options or dependencies for example. The plug-in defines the hooks used for each of its variants. Several variants are separated with dots: \code{lcms2/fast.shared}. These names have a special meaning:
 
-	\item[lcms2/fast] Build the \emph{fast} variant of \code{lcms2} from the main branch of the repository.
+\begin{description}[font=\texttt]
+	\item[native] \index{variant!native}Uses the packages of the distribution instead of building the module (\seeref{native variant}). The variant must have this name for \code{auto} to find it.
 
-	\item[gimp=lcms2/slow] When it is a direct dependency of \code{gimp}, build the \emph{slow} variant of \code{lcms2} from the main branch of the repository.
+	\item[auto] \index{variant!auto}Uses the variant \code{native} when the running OS has all its dependencies, else builds the standard variant. It is not defined in the plug-ins, only used in a build plan or on the command line.
 
-	\item[lcms2:v2.0] Build \code{lcms2} from the branch (or tag) \emph{v2.0} of the repository.
+	\begin{itemize}
+		\item The packages must be installed. A package with the \code{[v]} tag must also have at least the version given by the build plan (\seeref{native variant}).
+		\item When installing the missing packages is enough to use the \code{native} variant, a hint lists them.
+		\item An \code{os@-} dependency with no alias for the distribution (\seeref{os-deps}) is unknown: the standard variant is used.
+		\item With other variants, \code{auto} comes first: \code{module/auto.fast:v1.3}.
+	\end{itemize}
 
-	\item[lcms2/fast:v2.0] Build the \emph{fast} variant of \code{lcms2} from the branch (or tag) \emph{v2.0} of the repository.
+	\item[@] \index{variant!@}On the command line only: the variant given by the build plan, or the default one when the plan gives none. In a build plan, \code{@load <name>/@} has a similar meaning (\seeref{build-plan}).
+\end{description}
 
-	\item[lcms2/@:v2.0] Build \code{lcms2} with the variant given by the build plan, from the branch (or tag) \emph{v2.0} of the repository.
+\subsubsection{Versions}
+\label{version}
 
-	\item[lcms2:bfaf7b82ed] Build \code{lcms2} from the commit \emph{bfaf7b82ed} of the repository (Git only).
+A version is a branch, a tag or a commit of the repository, or the version of an archive when it starts with \code{\#}. These names have a special meaning:
 
-	\item[lcms2:\#v1.0] Build \code{lcms2} from the archive of version \emph{v1.0}.
+\begin{description}[font=\texttt]
+	\item[dev] \index{version!dev}The sources are the user's checkout (\seeref{userco}).
+	\item[keep] \index{version!keep}The module stays as it was last built: its sources are not updated and none of its steps is run. It is ignored when the module has not been built yet.
+	\item[skip] \index{version!skip}The module is ignored, as if it was not in the dependencies.
+	\item[force] \index{version!force}The default version is built, even when the build plan gives another version or skips the module.
+	\item[@] \index{version!@}On the command line only: the version given by the build plan, or the default one when the plan gives none.
+\end{description}
 
-	\item[lcms2:dev] Build \code{lcms2} from the user's checkout found in \code{\$SCBI\_GIT\_REPO} (assuming \code{lcms2} uses Git). For a discussion about user's checkouts \seeref{userco}.
+\subsubsection{On the command line}
 
-	\item[lcms2:skip] Do not build \code{lcms2}. This is especially useful in a build plan or on the command line to ignore a module.
+A variant or a version given on the command line overrides the build plan. A plain module name does not. So this command uses the reference of the plan \code{xyz}, and builds nothing if the plan skips the module:
+
+\cmd{scbi \ddash{}plan=xyz mod}
+
+while this one builds the default version whatever the plan says:
+
+\cmd{scbi \ddash{}plan=xyz mod:force}
+
+Two prefixes can be added to the modules of the command line (and to the \code{modules} of an ini file), but not in a dependency nor in a build plan. They can be combined: \code{purge@force@c-gmp}.
+
+\begin{description}
+	\item[force@] \index{force prefix}Builds this module even when it is up to date, as \ddash{}force does for all the modules (\seeref{force-prefix}).
+	\item[purge@] \index{purge prefix}Purges this module before building it, as \ddash{}purge does for all the modules (\seeref{purge-prefix}).
 \end{description}
 
 \subsection{Environment}
@@ -815,19 +928,28 @@ The build plan file is the first one found in this order:
 \label{standalone}
 \index{source archive}
 
-The \code{\ddash{}standalone} option creates a self-contained source archive: it embeds all the sources, the plug-ins and the driver needed to rebuild the software without access to the repositories or to the source archives.
+The option \ddash{}standalone creates a self-contained archive: all the sources, the plug-ins and the driver needed to build the software again, without access to the repositories:
 
-A build script is at the root of the archive, so a build from such an archive boils down to:
+\cmd{scbi \ddash{}plan=ver \ddash{}deps \ddash{}standalone mysoft}
+
+The archive is \file{sa-<name>.tgz}, \code{<name>} being the name of the build directory (\file{sa-builds.tgz} by default). It is written in \file{/tmp}, or in the directory given by \code{SCBI\_TMP}, as it can be very large. To build from it:
+
+\cmd{tar xf sa-builds.tgz}
+
+\cmd{cd sa-builds}
+
+\cmd{./build}
+
+It contains:
 
 \begin{description}
-	\item[Uncompress] \cmd{tar xf sa-archive.tgz}
-	\item[Enter the directory] \cmd{cd sa-archive}
-	\item[Start the build] \cmd{./build}
+	\item[\file{build}] The script building the modules.
+	\item[\file{build-deps}] The \code{apt} command installing the OS packages needed.
+	\item[\file{bin}, \file{lib}] The command \code{scbi} and the driver.
+	\item[\file{scripts.d}] The plug-ins of the modules and the build plan.
+	\item[\file{builds}] The sources and the patches.
+	\item[\file{.scbi-env-std.yaml}] The environment file used by the build.
 \end{description}
-
-The archive is created in \file{/tmp}, or in the directory given by the \code{SCBI\_TMP} variable (such an archive can be very large).
-
-The file \file{build-deps} at the root of the archive contains the \code{apt} command installing all the external (OS) dependencies needed to build the software.
 
 \subsection{Command line}
 
@@ -882,86 +1004,72 @@ The following sub-commands are available:
 \subsubsection{Options}
 \label{options}
 
-The following options are supported:
+The options are listed by theme. Some can also be set in an ini file (\seeref{inifile}).
+
+\paragraph{General}
 
 \begin{description}[font=\texttt]
 	\item[-h | \ddash{}help] Displays the sub-commands and the options; after a sub-command, its description and its options.
 
 	\item[-v | \ddash{}version] Displays the version of the SCBI driver and of the plug-in distributions\footnote{A plug-in distribution gives its version with a file \file{.scbi*version.txt} installed next to the plug-ins.}.
 
-	\item[-q | \ddash{}quiet] Does not display the information logs.
+	\item[\ddash{}stat{[}:short|full{]}] Displays the setup (directories, discriminants...) and, without module, the available modules and build plans. With \code{short} only the setup is displayed. With \code{full} the following is added:
+	\begin{itemize}
+		\item the build times of the modules;
+		\item the wall and CPU time of each step in the last run, all the modules together;
+		\item the share of the time spent in the steps using many cores (\code{build}, \code{tests}), and the CPU used compared with \code{SCBI\_JOBS} cores.
+	\end{itemize}
+	The times of the steps are recorded in \file{\$SCBI\_LOGS/<day>/<target>-steps.log} (\seeref{sandbox}).
+
+	\item[\ddash{}dry-run] Only lists the modules to handle. Nothing is built, no hook of a meta-module is run and the build directory is not changed.
+\end{description}
+
+\paragraph{Display}
+
+\begin{description}[font=\texttt]
+	\item[-q | \ddash{}quiet] Does not display the messages of the driver.
+
+	\item[-l | \ddash{}log:{[}yes|no|on-failure{]}] What is displayed of the output of the steps: everything, nothing, or (default \code{on-failure}) the end of the log of a failing step.
+
+	\item[\ddash{}progress:{[}bar|line|no{]}] \index{progress}How the progress of the build is shown on a terminal (\code{bar} without argument and by default, see \code{SCBI\_PROGRESS}).
 
 	\item[\ddash{}color:{[}no|light|dark{]}] Colored output for a \code{light} or \code{dark} console background. The default is \code{no}.
+\end{description}
 
-	\item[\ddash{}ini{[}=<section>{]}] Uses the given \code{section} of the ini files (\seeref{inifile}). Without a section only the global and common values are used.
+\paragraph{Configuration}
 
-	\item[\ddash{}prefix=<dir>] The global install directory, instead of \file{\$SCBI\_PREFIX}.
+\begin{description}[font=\texttt]
+	\item[\ddash{}plan=<name>{[}/<variants>{]}] Uses the build plan \file{.plan-<name>}, with optional variants separated with dots (\seeref{build-plan}).
 
-	\item[\ddash{}build-dir=<dir>] The build directory (sandbox), instead of \file{\$SCBI\_BDIR}.
+	\item[-e | \ddash{}env=<name>] Uses the environment file \file{.env-<name>.yaml} instead of the default \file{.env.yaml} (\seeref{envfile}).
 
-	\item[\ddash{}plugins=<directory>] The directory of the plug-ins, instead of \code{\$SCBI\_PLUGINS}.
-
-	\item[\ddash{}flat] A flatter directory structure in the sandbox: the build directory of a module is moved at the top of the sandbox and named with a number. This comes in handy on Windows to avoid paths that are too long for the OS.
-
-	\item[-e | \ddash{}env=<name>] Uses the environment file \file{.env-<name>.yaml} instead of the default \file{.env.yaml} (\seeref{build-env}).
-
-	\item[\ddash{}plan=<name>{[}/<variants>{]}] Uses the build plan \file{.plan-<name>} with optional variants separated with dots (\seeref{build-plan}).
+	\item[\ddash{}ini{[}=<section>{]}] Uses the given section of the ini files (\seeref{inifile}). Without a section, only their global and \code{common} values are used.
 
 	\item[\ddash{}enable-<name>] Enables the feature \emph{name} (\seeref{enable-feature}).
 
-	\item[-t | \ddash{}target=<name>] The target to build for, the host by default. Only needed for cross-compilation.
+	\item[\ddash{}plugins=<directory>] The directory of the plug-ins, instead of \code{\$SCBI\_PLUGINS}.
 
+	\item[\ddash{}build-dir=<dir>] The build directory (sandbox), instead of \file{\$SCBI\_BDIR}.
+
+	\item[\ddash{}prefix=<dir>] The global install directory, instead of \file{\$SCBI\_PREFIX}.
+
+	\item[\ddash{}flat] A flatter directory structure in the sandbox: the build directory of a module is moved at the top of the sandbox and named with a number. This is useful on Windows, to avoid paths that are too long for the OS.
+\end{description}
+
+\paragraph{What is built}
+
+\begin{description}[font=\texttt]
 	\item[-d | \ddash{}deps{[:warning]}] Checks all the dependencies and builds them if needed. With \code{warning}, a missing external dependency is reported but does not stop the build.
 
 	Without this option only the modules of the command line are built. When there are several, each one is built after the ones it depends on (directly or not). The given order is kept otherwise; when it changes, the new one is displayed (\code{build order: ...}).
 
-	\item[-u | \ddash{}update{[}:prefetch{]}] Updates the repositories before building. Without it, the repositories already cloned are not accessed: a module is built from the commits fetched last time, unless its reference changes in the build plan or on the command line. With \code{prefetch} the sources are fetched ahead, in the background (\seeref{prefetch}).
+	\item[-t | \ddash{}target=<name>] The target to build for, the host by default. Only needed for cross compilation.
 
 	\item[-f | \ddash{}force] Builds the modules even when they are up to date (\seeref{build-id}). The prefix \code{force@} does it for some modules only (\seeref{force-prefix}).
 
 	\item[-p | \ddash{}purge{[:only]}] Removes the build directory of the module, then builds it unless \code{only} is given. With \ddash{}deps all the modules handled (the dependencies too) are purged. The prefix \code{purge@} does it for some modules only (\seeref{purge-prefix}).
 
 	\item[\ddash{}safe] Safe mode: when a module is built, its previous build directory is removed first, so that an old configuration or old build artifacts cannot interfere with the new build.
-
-	\item[-s | \ddash{}setup] Does the setup step (default).
-
-	\item[-c | \ddash{}config] Does the config step (default).
-
-	\item[-b | \ddash{}build]  Does the build step (default).
-
-	\item[\ddash{}build-target=<target>] \index{build-target}The build step
-	runs the \code{build-<target>} hook of the module instead of
-	\code{build} (\seeref{hook:build-target}).
-
-	\item[-i | \ddash{}install] Does the install step (default).
-
-	\item[\ddash{}clean-install] Cleans the install directory of the module before installing.
-
-	\item[-w | \ddash{}wrapup] Does the wrapup step (default).
-
-	\item[-S | \ddash{}no-setup] Skips the setup step.
-
-	\item[-I | \ddash{}no-install] Skips the install step.
-
-	\item[-W | \ddash{}no-wrapup] Skips the wrapup step.
-
-	\item[-n | \ddash{}no-patch] Does not apply the patches.
-
-	\item[\ddash{}tests{[:only]}{[=OPTIONS]}] Builds the module and runs its testsuite if any. With \code{only} the testsuite is run without building. \code{OPTIONS} is given to the \code{tests} hook (parameter \code{OPTIONS}, \seeref{tests-hook}).
-
-	\item[-j | \ddash{}jobs=<n>] The number of parallel jobs, sets \code{SCBI\_JOBS} (\seeref{njobs}).
-
-	\item[\ddash{}parallel{[}=<k>{]}] \index{parallel build}Builds up to \code{k} modules at the same time (default 2). It needs \ddash{}deps (\seeref{parallel}).
-
-	\item[\ddash{}archive] Uses an archive only when the module reference asks for one (\code{:\#<version>}) or when the module has no \code{vcs} hook (\seeref{hookarchive}). Without this option, an archive of the module found in the archive directory (\file{\$SCBI\_ARCHIVES}) is used.
-
-	\item[-a | \ddash{}create-archive] Creates a binary archive when the build succeeds.
-
-	\item[\ddash{}standalone] Creates a standalone source archive (\seeref{standalone}).
-
-	\item[\ddash{}binary-store{[}:pull|:no{]}] \index{binary store}Installs the modules found in the binary stores instead of building them, and writes the modules built to these stores (\seeref{binary-store}). With \code{pull} the stores are only read. With \code{no}, or without this option, no store is used; \code{no} is useful to override the ini key \code{binary-store}.
-
-	\item[\ddash{}check-deps{[}:error|:trace|:isolate{]}] \index{check-deps}Reports the undeclared and the unused dependencies of the modules built (\seeref{check-deps}).
 
 	\item[\ddash{}clear-cache] Clears the cache of the module plan, to compute again the automatic variants and the propagation of the meta-modules. It is rarely needed, as the cache is cleared automatically when:
 	\begin{itemize}
@@ -973,23 +1081,53 @@ The following options are supported:
 		\item the plug-ins directory or the \code{os@-} aliases of the distribution have changed.
 	\end{itemize}
 	Other changes are not detected, or too costly to detect. \code{scbi show} never uses the cache.
+\end{description}
 
-	\item[\ddash{}dry-run] Only lists the modules to handle. Nothing is built, no hook of a
-		meta-module is run and the build directory is not changed.
+\paragraph{Sources}
 
-	\item[-l | \ddash{}log:{[}yes|no|on-failure{]}] What is displayed of the command logs: everything, nothing, or (default \code{on-failure}) the end of the log of a failing step.
+\begin{description}[font=\texttt]
+	\item[-u | \ddash{}update{[}:prefetch{]}] Updates the repositories before building. Without it, the repositories already cloned are not accessed: a module is built from the commits fetched last time, unless its reference changes in the build plan or on the command line. With \code{prefetch} the sources are fetched ahead, in the background (\seeref{prefetch}).
 
-	\item[\ddash{}progress:{[}bar|line|no{]}] \index{progress}How the progress of
-	the build is shown on a terminal (\code{bar} without argument and by
-	default, see \code{SCBI\_PROGRESS}).
+	\item[\ddash{}archive] Uses an archive only when the module reference asks for one (\code{:\#<version>}) or when the module has no \code{vcs} hook (\seeref{hookarchive}). Without this option, an archive of the version found in the archive directory (\file{\$SCBI\_ARCHIVES}) is used instead of the repository.
 
-	\item[\ddash{}stat{[}:short|full{]}] Displays the setup (directories, discriminants...) and, without module, the available modules and build plans. With \code{short} only the setup is displayed. With \code{full} the following is added:
-	\begin{itemize}
-		\item the build times of the modules;
-		\item the wall and CPU time of each step in the last run, all the modules together;
-		\item the share of the time spent in the steps using many cores (\code{build}, \code{tests}), and the CPU used compared with \code{SCBI\_JOBS} cores.
-	\end{itemize}
-	The times of the steps are recorded in \file{\$SCBI\_LOGS/<day>/<target>-steps.log} (\seeref{sandbox}).
+	\item[-n | \ddash{}no-patch] Does not apply the patches.
+\end{description}
+
+\paragraph{Steps}
+\label{step-options}\index{step!options}
+
+By default a module not up to date goes through the steps \code{setup}, \code{config}, \code{build}, \code{install} and \code{wrapup}.
+
+\begin{description}[font=\texttt]
+	\item[-s | \ddash{}setup, -c | \ddash{}config, -b | \ddash{}build, -i | \ddash{}install, -w | \ddash{}wrapup] Runs only the given step, or the given steps: \code{-c -b} runs \code{config} and \code{build}. This is meant to work on a failing step (\seeref{debugging}). It does not build a module which is up to date: add \ddash{}force.
+
+	\item[-S | \ddash{}no-setup, -I | \ddash{}no-install, -W | \ddash{}no-wrapup] Skips the step.
+
+	\item[\ddash{}tests{[:only]}{[=OPTIONS]}] Builds the module and runs its testsuite if any. With \code{only} the testsuite is run without building. \code{OPTIONS} is given to the \code{tests} hook (parameter \code{OPTIONS}, \seeref{tests-hook}).
+
+	\item[\ddash{}build-target=<target>] \index{build-target}The build step runs the \code{build-<target>} hook of the module instead of \code{build} (\seeref{hook:build-target}).
+
+	\item[\ddash{}clean-install] Cleans the install directory of the module before installing.
+\end{description}
+
+\paragraph{Speed}
+
+\begin{description}[font=\texttt]
+	\item[-j | \ddash{}jobs=<n>] The number of parallel jobs of a build, sets \code{SCBI\_JOBS} (\seeref{njobs}).
+
+	\item[\ddash{}parallel{[}=<k>{]}] \index{parallel build}Builds up to \code{k} modules at the same time (default 2). It needs \ddash{}deps (\seeref{parallel}).
+
+	\item[\ddash{}binary-store{[}:pull|:no{]}] \index{binary store}Installs the modules found in the binary stores instead of building them, and writes the modules built to these stores (\seeref{binary-store}). With \code{pull} the stores are only read. With \code{no}, or without this option, no store is used; \code{no} is useful to override the ini key \code{binary-store}.
+\end{description}
+
+\paragraph{Checks and archives}
+
+\begin{description}[font=\texttt]
+	\item[\ddash{}check-deps{[}:error|:trace|:isolate{]}] \index{check-deps}Reports the undeclared and the unused dependencies of the modules built (\seeref{check-deps}).
+
+	\item[-a | \ddash{}create-archive] When the build succeeds, creates an archive of the installation of the module, \file{<module>-bin.tar.bz2} in its directory \file{<target>-<variant>} of the sandbox.
+
+	\item[\ddash{}standalone] Creates a standalone source archive (\seeref{standalone}).
 \end{description}
 
 A Bash completion is provided (\seeref{completion}): it gives the possible values of many options, like the build plans for \code{\ddash{}plan=}, and the modules.
@@ -1160,83 +1298,100 @@ The namespace used is written in \file{logs/isolate} of the module.
 \subsubsection{Options from INI file}
 \label{inifile}
 
-Options can be stored in ini files, in sections: \code{\ddash{}ini=<section>} activates a section. The global settings (at the beginning of the file, before any section) and the \code{common} section are always used, \code{common} taking precedence over the global settings. A sub-command also uses the section \code{scbi-<sub-command>}, for settings specific to it.
-
-The ini files are:
-
-\begin{itemize}
-	\item \$HOME/.scbi
-	\item \$PWD/.scbi
-	\item \$SCBI\_INI\_FILE
-\end{itemize}
-
-The following keys are supported in the ini files:
-
-\begin{itemize}
-	\item \code{env}, \code{plan}, \code{target}: as the options of the same name;
-	\item \code{root-dir}, \code{plugins}, \code{prefix}, \code{build-dir}, \code{git-repo}, \code{svn-repo}, \code{hg-repo}, \code{archives}, \code{patch}, \code{log}, \code{jobs}: the directories and settings \code{SCBI\_ROOT}, \code{SCBI\_PLUGINS}, \code{SCBI\_PREFIX}, \code{SCBI\_BDIR}, \code{SCBI\_GIT\_REPO}, \code{SCBI\_SVN\_REPO}, \code{SCBI\_HG\_REPO}, \code{SCBI\_ARCHIVES}, \code{SCBI\_PATCH}, \code{SCBI\_LOGS}, \code{SCBI\_JOBS};
-	\item \code{setup}, \code{config}, \code{build}, \code{install}, \code{wrapup}, \code{color}, \code{quiet}, \code{force}, \code{update}, \code{purge}, \code{archive}, \code{stat}: the options of the same name (\code{yes} or \code{no}, or the value of the option; \code{update = prefetch} for \ddash{}update:prefetch);
-	\item \code{safe}, \code{no-patch}, \code{clear-cache}: the options of the same name when set to \code{yes};
-	\item \code{deps}: \code{yes} for \ddash{}deps;
-	\item \code{check-deps}: \code{yes}, \code{error}, \code{trace} or \code{isolate} (several separated by commas), as \ddash{}check-deps;
-	\item \code{parallel}: \code{yes} or the number of modules, as \ddash{}parallel;
-	\item \code{binary-store}: \code{yes} (as \ddash{}binary-store: the binary stores used), \code{pull} or \code{no} (as \ddash{}binary-store:pull and \ddash{}binary-store:no);
-	\item \code{modules}: the modules to build, as on the command line;
-	\item \code{enable}: the features to enable (comma or blank separated);
-	\item \code{options}: other options, as on the command line;
-	\item \code{run}: a command to run in the environment of the modules (as \code{scbi shell \ddash{}run}, \seeref{shell});
-	\item \code{tests} (\code{yes} or \code{only}), \code{tests-list}: as \ddash{}tests.
-\end{itemize}
-
-Any other key is set as an exported variable (e.g. \code{SCBI\_PROGRESS = line}).
-
-The \code{scbi ini} sub-command lists the sections of the ini files, the
-ones activated with \ddash{}ini (not \code{common} nor
-\code{scbi-<sub-command>}), with their modules or the command they run.
-With \ddash{}json the list is a JSON list of objects with the keys
-\code{name}, \code{file} (the last ini file defining the section),
-\code{modules}, \code{run} and \code{tests} (as written): an editor
-proposes a task per section, started with \code{scbi \ddash{}ini=<section>}.
-
-Example:
+The options used often can be stored in ini files, for all the builds or in named sections. For example:
 
 \begin{lstlisting}[language={Ini}]
+# global settings: used by all the runs
 prefix = $HOME/sandbox
 
+# used with --ini=aws
 [aws]
    env = std
    modules = c-aws
 
+# used with any --ini, and by all the sub-commands
 [common]
    git-repo = $HOME/dev/git
    jobs = 2
 
+# used by scbi show
 [scbi-show]
    stat = no
 \end{lstlisting}
+
+With this file, \code{scbi \ddash{}ini=aws} builds \code{c-aws} with the environment \code{std}.
+
+\textbf{The files} are read in this order, a key read again replacing the previous one: \file{\$HOME/.scbi}, \file{\$PWD/.scbi}, then the file given by \code{SCBI\_INI\_FILE}.
+
+\textbf{The sections} are used as follows. The section given by \ddash{}ini overrides \code{common}, which overrides the global settings:
+
+\begin{description}
+	\item[Global settings] The keys before any section: used by all the runs.
+	\item[common] Used with \ddash{}ini, whatever the section (even without one), and by the sub-commands. A plain build does not use it.
+	\item[scbi-<sub-command>] Used by this sub-command.
+	\item[<section>] Used with \ddash{}ini=<section>.
+\end{description}
+
+An option of the command line overrides the ini files. There are two limits:
+
+\begin{itemize}
+	\item The keys \code{env}, \code{plan}, \code{target}, \code{jobs} and the ones giving a directory cannot be changed by a section when they are in the global settings. Put their default value in \code{common} instead.
+	\item A value cannot contain the character \code{=}: the line is ignored. In \code{options}, write \code{-j 4} for example, not \ddash{}jobs=4.
+\end{itemize}
+
+\textbf{The keys} are:
+
+\begin{tabularx}{\linewidth}{P{4.6cm}Y}
+	\textbf{Key} & \textbf{Meaning} \\
+	\hline
+	\code{env}, \code{plan}, \code{target} & The options of the same name. \\
+	\code{root-dir}, \code{build-dir}, \code{prefix} & The directories \code{SCBI\_ROOT}, \code{SCBI\_BDIR}, \code{SCBI\_PREFIX}. \\
+	\code{plugins}, \code{patch}, \code{archives}, \code{log} & The directories \code{SCBI\_PLUGINS}, \code{SCBI\_PATCH}, \code{SCBI\_ARCHIVES}, \code{SCBI\_LOGS}. \\
+	\code{git-repo}, \code{svn-repo}, \code{hg-repo} & The directories of the user's checkouts, \code{SCBI\_GIT\_REPO}, \code{SCBI\_SVN\_REPO}, \code{SCBI\_HG\_REPO}. \\
+	\code{jobs} & The number of parallel jobs, \code{SCBI\_JOBS}. \\
+	\code{modules} & The modules to build, as on the command line. \\
+	\code{enable} & The features to enable, separated by commas or blanks. \\
+	\code{deps}, \code{force}, \code{quiet}, \code{safe}, \code{no-patch}, \code{clear-cache} & \code{yes} for the option of the same name. \\
+	\code{update} & \code{yes}, or \code{prefetch} for \ddash{}update:prefetch. \\
+	\code{purge}, \code{stat} & \code{yes}, or the value of the option (\code{only}; \code{short}, \code{full}). \\
+	\code{color} & \code{no}, \code{light} or \code{dark}. \\
+	\code{setup}, \code{config}, \code{build}, \code{install}, \code{wrapup} & \code{no} to skip the step. \\
+	\code{tests} & \code{yes} for \ddash{}tests, or \code{only}. \\
+	\code{tests-list} & The \code{OPTIONS} of \ddash{}tests. \\
+	\code{parallel} & \code{yes}, or the number of modules built at the same time. \\
+	\code{check-deps} & \code{yes}, or \code{error}, \code{trace}, \code{isolate} (several separated by commas). \\
+	\code{binary-store} & \code{yes}, \code{pull} or \code{no}. \\
+	\code{archive} & \code{yes} for \ddash{}create-archive. \\
+	\code{tar} & \code{yes} for \ddash{}archive (its name in the first versions of SCBI). \\
+	\code{run} & A command to run in the environment of the modules, as with \code{scbi shell \ddash{}run} (\seeref{shell}). \\
+	\code{options} & Other options, as on the command line. For an option with a key of its own (\code{tests}, \code{stat}...), use this key. \\
+\end{tabularx}
+
+Any other key is set as an exported variable (e.g. \code{SCBI\_PROGRESS = line}).
+
+\textbf{The sub-command \code{scbi ini}} lists the sections which can be started with \ddash{}ini (not \code{common} nor \code{scbi-<sub-command>}), with their modules or the command they run. With \ddash{}json the list is a JSON list of objects with the keys \code{name}, \code{file} (the last ini file defining the section), \code{modules}, \code{run} and \code{tests} (as written): an editor can propose a task per section.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% SECTION
 
 \section{Creating new plug-ins}
 
-A new plug-in is a single YAML file (one per module) in
-\code{\$SCBI\_PLUGINS}, named \file{<plug-in>.yaml}.
+A plug-in is a single YAML file, \file{<name>.yaml}, in \code{\$SCBI\_PLUGINS}. A first example is given in \secref{first-build}.
 
-The plug-in describes, with hooks, the steps of the build: mainly the
-configuration, the build and the installation, the main steps of most
-software builds. The steps are a few commands (in the command language,
-\seeref{yaml-command-language}); other hooks describe where to get the
-sources (a repository or an archive), the dependencies and the environment.
+It describes a module with hooks:
 
-The format of the file is described first, then all the hooks and the
-order in which SCBI calls them.
+\begin{itemize}
+	\item where to get the sources: a repository or an archive;
+	\item the dependencies, and the environment they need;
+	\item the steps, mainly the configuration, the build and the installation. Each one is a few commands, in the command language (\seeref{yaml-command-language}).
+\end{itemize}
+
+The format of the file is described first, then the hooks and the order in which SCBI calls them.
 
 \subsection{Plug-in format}
 \label{yaml-plugin}
 \index{YAML plug-in}
 
-A plug-in is a YAML file named \file{<name>.yaml}. It is a recipe: the
-driver only reads it.
+The driver only reads the plug-in: nothing in it is run by a shell.
 
 \subsubsection{Structure}
 
@@ -1248,33 +1403,8 @@ are hook names (including \code{pre-<step>} and \code{post-<step>}):
 	\item[replaces] The modules the plug-in stands for, a name or a list of
 	names: the dependencies on them, in all the plug-ins, use this plug-in
 	instead (\seeref{replace}). It is not inherited.
-	\item[vars] Variables of the plug-in, \code{\{NAME: value\}}, available in all its hooks
-	(command, value and environment hooks) and in the hooks of the
-	plug-ins inheriting it (their own variables override the inherited
-	ones). The values are expanded (\seeref{yaml-expansion}) each time a
-	hook runs, in the context of the hook and in order: a value may use
-	the previous variables, the hook parameters or the built-ins, e.g.
-	\code{DEBUG: \$(is-enabled debug ON OFF)}. A local variable or a hook
-	parameter of the same name hides a variable of the plug-in. The
-	modules aggregated by a meta-module see its variables too
-	(\seeref{yaml-scope}).
-
-	A value can be a list: a list variable, a word per item in the
-	command hooks, its items separated by blanks in the values and the
-	environment actions. Each item is expanded, an item expanding to
-	nothing is dropped. For example, options shared by several hooks, a
-	hook adding its own ones with \code{+=}:
-
-	\begin{lstlisting}[language={yaml}]
-vars:
-  GOPTS: [-XBUILD=PROD, --target=$TARGET]
-
-build: gprbuild -p $GOPTS lib.gpr
-
-install: |-
-  GOPTS += -p -f --prefix=$PREFIX
-  gprinstall $GOPTS lib.gpr
-	\end{lstlisting}
+	\item[vars] Variables of the plug-in, \code{\{NAME: value\}}, available in all
+	its hooks (\seeref{yaml-vars}).
 	\item[variants] Variants including other variants
 	(\seeref{yaml-variants}), \code{\{all: [ai, hdr, jxl]\}}.
 	\item[inherit] List of inherited plug-ins (\seeref{inheritance}), each
@@ -1285,54 +1415,93 @@ install: |-
 	other modules or OS packages (e.g. a \code{native} variant using the OS
 	libraries, \seeref{native variant}):
 	\code{\{native: \{packages: [...], env: [...]\}\}}.
-	\item[functions] Functions callable from the command hooks of the
-	plug-in, of the plug-ins inheriting them by name (\code{functions} of
-	\code{inherit}) and of the modules aggregated by the meta-module
-	(\seeref{yaml-scope}), written in the command language:
-	\code{\{name: \{params: [A, B], run: <commands>\}\}}. A function is
-	not a hook, whatever its name: \code{hook-output} does not call it,
-	\code{function-output} does (\seeref{yaml-functions}).
+	\item[functions] Functions of the plug-in, called by its command hooks and
+	written in the command language:
+	\code{\{name: \{params: [A, B], run: <commands>\}\}}. They can also be called
+	by the plug-ins inheriting them (\seeref{inheritance}) and by the modules
+	aggregated by a meta-module (\seeref{yaml-scope}). A function is not a hook,
+	whatever its name: \code{hook-output} does not call it, \code{function-output}
+	does (\seeref{yaml-functions}).
 \end{description}
 
 All scalars are strings: \code{yes}, \code{no}, \code{true} or
 \code{1.10} are never converted to booleans or numbers.
 
+\subsubsection{Variables of the plug-in}
+\label{yaml-vars}
+\index{YAML plug-in!variables}\index{vars}
+
+The variables of the key \code{vars} are available in all the hooks of the
+plug-in (command, value and environment hooks):
+
+\begin{lstlisting}[language={yaml}]
+vars:
+  DEBUG: $(is-enabled debug ON OFF)
+  GOPTS: [-XDEBUG=$DEBUG, --target=$TARGET]
+
+build: gprbuild -p $GOPTS lib.gpr
+
+install: |-
+  GOPTS += -p -f --prefix=$PREFIX
+  gprinstall $GOPTS lib.gpr
+\end{lstlisting}
+
+\begin{itemize}
+	\item The values are expanded (\seeref{yaml-expansion}) each time a hook
+	runs, in order: a value may use the previous variables, the parameters of
+	the hook and the functions.
+	\item A value can be a list, as \code{GOPTS} here: a list variable. It gives
+	a word per item in the commands; in the values and the environment actions
+	its items are separated by blanks. An item expanding to nothing is dropped.
+	\item A hook can change a variable for itself: here \code{install} adds its
+	own options with \code{+=}.
+	\item A local variable or a parameter of the hook hides a variable of the
+	plug-in of the same name.
+	\item The plug-ins inheriting this one get its variables, and can override
+	them. The modules aggregated by a meta-module see the variables of the
+	meta-module (\seeref{yaml-scope}).
+\end{itemize}
+
 \subsubsection{Scope of the variables and functions}
 \label{yaml-scope}
 \index{YAML plug-in!scope of the variables and functions}
 
-The plug-ins of a build are all loaded, but a hook of a module sees only
-the variables (\code{vars}) and the functions (\code{functions}) of
-some of them. A name is looked for:
+A hook of a module does not see the variables (\code{vars}) and the
+functions (\code{functions}) of all the plug-ins of the build. A name is
+looked for, in this order:
+
 \begin{enumerate}
-	\item in the plug-in of the module, then in the plug-ins it inherits:
-	their variables, and the functions the inheritance names
-	(\code{functions}, \seeref{inheritance}). A hook inherited from a
-	plug-in also sees the functions of this plug-in (after the ones of the
-	module's plug-in): it can call the functions it was written with;
-	\item when the module is aggregated in a meta-module (\code{aggregate}
-	hook, \seeref{aggregate}), in this meta-module (and the plug-ins it
-	inherits). With \code{direct} these are the modules of its
-	\code{modules} hook, with \code{recursive} their dependencies too. In
-	nested aggregate meta-modules the innermost one comes first. The
-	modules of a meta-module which does not aggregate them, and the
-	dependencies of the modules of a \code{direct} aggregate, do not see
-	it;
-	\item in the environment file (\seeref{env-files}): its
-	\code{functions}, and its variables as any other variable of the
-	environment.
+	\item in the plug-in of the module, then in the plug-ins it inherits;
+	\item in the meta-modules aggregating the module (\code{aggregate} hook,
+	\seeref{aggregate}) and the plug-ins they inherit, the innermost
+	meta-module first;
+	\item in the environment file (\seeref{env-files}).
 \end{enumerate}
 
-So two plug-ins can define functions or variables of the same name,
-each module using its own ones; a meta-module can give defaults to the
-modules it aggregates, which can override them. A function calling
-another one uses the scope of the module whose hook is running. The
-command hooks of the loaded plug-ins can be called by their name
-(\code{<module>-<hook>}) from any hook.
+So two plug-ins can define a function or a variable of the same name, each
+module using its own. A meta-module can give defaults to the modules it
+aggregates, which can override them.
 
-The variables and functions of the meta-modules aggregating a module are
-part of its build id (\seeref{build-id}): changing the ones the module
-uses rebuilds it, those it overrides do not.
+More precisely:
+
+\begin{description}
+	\item[Inherited functions] The hooks of the plug-in can call the functions
+	named in its \code{functions} list (\seeref{inheritance}). An inherited hook
+	can also call all the functions of the plug-in it was written in, looked for
+	after the ones of the module.
+	\item[Aggregated modules] With \code{aggregate: direct} these are the
+	modules of the \code{modules} hook, with \code{recursive} their dependencies
+	too. The modules of a meta-module without \code{aggregate} do not see it.
+	\item[A function calling another one] The second one is looked for as from
+	the hook which is running.
+	\item[The command hooks] They can be called by their full name
+	(\code{<module>-<hook>}) from any hook.
+	\item[Build id] The variables and functions of the aggregating meta-modules
+	are part of the build id of the module (\seeref{build-id}): changing one the
+	module uses builds it again, changing one it overrides does not.
+\end{description}
+
+For example:
 
 \begin{lstlisting}[language={yaml}]
 # meta.yaml
@@ -1346,18 +1515,31 @@ functions:
 \end{lstlisting}
 
 The hooks of \code{lib1} and \code{lib2} can use \code{\$OPTS} and
-call \code{check}, unless their plug-in defines its own ones.
+call \code{check}. When one of their plug-ins defines its own \code{OPTS} or
+\code{check}, its hooks use this one.
 
 \subsubsection{Hooks and variants}
 
-The value of a hook is either its body (the plain hook) or a mapping where each key names \emph{exactly one} qualifier:
-\code{\_} (the plain hook), \code{common} (cumulative hooks only),
-\code{default} or a variant name. The key \code{cross} holds the same kind of
-mapping (or directly a body), used when the target is not the host. There is
-no key combining variants: for a module reference \code{m/a.b} the driver
-takes the first variant defined for a hook like \code{config} or
-\code{install}, and all of them for a cumulative hook like \code{depends}
-or \code{config-options} (\seeref{calling-order}).
+The value of a hook is either its body, used for all the variants, or a
+mapping giving a body per \emph{qualifier}:
+
+\begin{description}[font=\texttt]
+	\item[\_] The plain hook, for the variants having no hook of their own.
+	\item[<variant>] The hook of this variant.
+	\item[default] The hook used when the module reference gives no variant.
+	\item[common] Added to the other ones, whatever the variant. For the
+	cumulative hooks only: the ones giving lists, such as \code{depends},
+	\code{env} or \code{config-options}.
+	\item[cross] Used when the target is not the host: a body, or a mapping with
+	the same qualifiers.
+\end{description}
+
+Each key names exactly one qualifier, never a combination of variants. For
+the reference \code{m/a.b}, a hook such as \code{config} is the first one
+defined for \code{a} or \code{b}; a cumulative hook is the lists of both, in
+order. The complete rules are in \secref{hook-selection}.
+
+For example:
 
 \begin{lstlisting}[language=yaml]
 plugin: c-gmp
@@ -1398,18 +1580,18 @@ variants:
   all: [ai, hdr, jxl]
 \end{lstlisting}
 
-For the module reference \code{c-darktable/all} the driver looks up the
-hooks of the variants \code{all ai hdr jxl}, in this order: each variant
-is followed by the variants it includes (recursively), and a variant
-already listed is not repeated. So \code{all} gets the \code{depends} of
-\code{ai}, \code{hdr} and \code{jxl} (a cumulative hook) and, for a hook
-like \code{config}, the first one defined for \code{all}, \code{ai},
-\code{hdr} or \code{jxl}. A hook defined for \code{all} itself is still
-used.
+The module reference \code{c-darktable/all} then uses the hooks of the
+variants \code{all}, \code{ai}, \code{hdr} and \code{jxl}, in this order:
 
-Only the lookup of the hooks is affected: the variant keeps its name for
-the sandbox directory, the build identifier, the logs and the build
-plans.
+\begin{itemize}
+	\item it gets the \code{depends} of all of them (a cumulative hook);
+	\item for a hook such as \code{config}, the first one defined is used. So
+	\code{all} can still have its own.
+\end{itemize}
+
+An included variant can include others in turn; a variant already listed is
+not repeated. Only the choice of the hooks is changed: the variant keeps its
+name (\code{all}) in the sandbox, the logs, the build id and the build plans.
 
 \subsubsection{Hook bodies}
 \label{yaml-hook-bodies}
@@ -1546,12 +1728,21 @@ unquoted word gives one word per element (an element with blanks stays one
 word, an empty list no word); elsewhere the elements are joined with
 spaces, e.g. \code{cmake \$(config-options) ../src}.
 
-The functions are listed in this order: the information on the build
-(\code{get-version} to \code{function-output}), the files and the system
-(\code{last-modified-directory} to \code{store-key}), the commands
-(\code{output}, \code{output-words}, \code{status}), the text
-(\code{uppercase} to \code{if}) and the final step of a module
-(\code{env-actions} to \code{target-dir}).
+The functions are, in the order of this section:
+
+\begin{tabularx}{\linewidth}{lY}
+	\textbf{For} & \textbf{Functions} \\
+	\hline
+	the module and its options & \code{get-version}, \code{get-build-type}, \code{is-enabled}, \code{config-options}, \code{all-variants} \\
+	the modules of the build & \code{all-modules}, \code{build-info}, \code{hook-output}, \code{function-output}, \code{module-dir} \\
+	files and paths & \code{last-modified-directory}, \code{ls}, \code{basename}, \code{dirname} \\
+	the system & \code{get-os-inc-dir}, \code{get-os-lib}, \code{get-os-lib-dir}, \code{get-os-bin}, \code{get-os-bin-dir}, \code{command-path} \\
+	the private store & \code{store-key} \\
+	the result of a command & \code{output}, \code{output-words}, \code{status} \\
+	texts and numbers & \code{uppercase}, \code{lowercase}, \code{replace}, \code{first-line}, \code{timestamp}, \code{calc}, \code{format} \\
+	a choice & \code{if} \\
+	the final step only & \code{env-actions}, \code{module-ref}, \code{module-name}, \code{target-dir} \\
+\end{tabularx}
 
 \begin{refcard}[\label{func:get-version}\index{function!get-version}]{get-version}{[<plug-in>]}{function}
 The version of the module in the build plan, or with an argument the
@@ -1973,55 +2164,73 @@ version: |
 \end{lstlisting}
 
 \textbf{Commands.} A command line is split into words as by a shell
-(quotes, backslash) and each word is expanded (\seeref{yaml-expansion}).
-Unquoted glob patterns are replaced by the matching files (left as they are
-when nothing matches). A variable holding a list gives a word per element;
-other values are never split; an unquoted word expanding to nothing is
-removed. Leading \code{NAME=value} words set the environment of the command
-only. \code{\&\&}, \code{||}, pipes \code{|} and the redirections
-\code{>}, \code{>>}, \code{<}, \code{2>}, \code{2>>}, \code{2>\&1},
-\code{\&>} work as in a shell.
+(quotes, backslash), then each word is expanded (\seeref{yaml-expansion}):
 
-\textbf{Assignments.} \code{NAME = <words>} sets a variable of the hook
-(one word gives a value, several a list); \code{NAME = <function> <args>}
-sets it to the result of a function (\seeref{yaml-functions});
-\code{NAME += <words>} (or \code{NAME += <function> <args>}) adds the words
-to the current value of the variable (\code{GOPTS += -x} for
-\code{GOPTS = \$GOPTS -x}). The
-variables are local to the hook call; \code{export NAME = ...} also puts
-the variable in the environment of the following commands.
+\begin{itemize}
+	\item an unquoted glob pattern is replaced by the matching files, and left
+	as it is when nothing matches;
+	\item a variable holding a list gives a word per element; any other value is
+	one word, even with blanks;
+	\item an unquoted word expanding to nothing is removed.
+\end{itemize}
+
+\code{NAME=value} words before the command set its environment only.
+\code{\&\&}, \code{||}, pipes \code{|} and the redirections \code{>},
+\code{>>}, \code{<}, \code{2>}, \code{2>>}, \code{2>\&1}, \code{\&>} work as
+in a shell.
+
+\textbf{Assignments.} They set the variables of the hook, local to this call:
+
+\begin{description}
+	\item[\code{NAME = <words>}] Sets the variable: one word gives a value, several a list.
+	\item[\code{NAME = <function> <args>}] Sets it to the result of a function (\seeref{yaml-functions}).
+	\item[\code{NAME += ...}] Adds words, or the result of a function, to its value: \code{GOPTS += -x} is \code{GOPTS = \$GOPTS -x}.
+	\item[\code{export NAME = ...}] Also puts the variable in the environment of the following commands.
+\end{description}
 
 \textbf{Built-in commands.} Some commands are built in the driver
 (\code{cd}, \code{echo}, \code{copy}, \code{edit-file}...); any other
 command is an external program or a function of the plug-in. They are
 described in \secref{builtins}.
 
-\textbf{Blocks.} A block line ends with \code{:}; its body is the
+\textbf{Blocks.} The line of a block ends with \code{:}; its body is the
 following lines indented more than it: \code{if}, \code{for},
-\code{write}, \code{append}... (\seeref{builtins}).
+\code{write}, \code{append}...
 
-\textbf{Status.} A step ending with a non-zero status stops the body (in a
-block of \code{if} or \code{for} too: the whole hook or plug-in function
-stops), and the body has the status of that step; otherwise it has the
-status of its last step. So steps on several lines are chained as with
-\code{\&\&}: \code{make a} then \code{make b} on two lines is
-\code{make a \&\& make b}. A plug-in function stopped this way fails the
-step calling it. A failure to ignore is written \code{<command> || true};
-a command whose status is tested is written in a condition,
-\code{if ok("<command>"):}. The failure of the step then gives the
-plug-in file and the line of the failing step, e.g.
-\code{build failed with error 2 (c-foo.yaml, line 12)} (a failing step in
-a plug-in function gives the line of the call). An error message gives the
-plug-in file, the hook and the line.
+\textbf{Failures.} A step ending with a non-zero status stops the hook (or
+the plug-in function), also from inside a block, and the hook fails with this
+status. So steps on several lines are chained as with \code{\&\&}: \code{make a}
+then \code{make b} on two lines is \code{make a \&\& make b}.
+
+\begin{itemize}
+	\item To ignore a failure: \code{<command> || true}.
+	\item To test the status of a command: \code{if ok("<command>"):}.
+	\item A plug-in function which fails makes the step calling it fail.
+	\item The message gives the plug-in file and the line, e.g. \code{build
+	failed with error 2 (c-foo.yaml, line 12)}. For a failure in a plug-in
+	function this is the line of the call.
+\end{itemize}
 
 \subsubsection{Built-in commands}
 \label{builtins}
 \index{YAML plug-in!built-in commands}
 
-The built-in commands of the command language (\seeref{yaml-command-language})
-run in the driver; any other command is an external program or a function
-of the plug-in. The blocks are the lines ending with \code{:}, their body
-being the following lines indented more than them.
+The built-in commands run in the driver: they need no tool. Any other command is an external program or a function of the
+plug-in. The ones changing files only work in the sandbox
+(\seeref{builtin-safe}).
+
+\begin{tabularx}{\linewidth}{lY}
+	\textbf{For} & \textbf{Built-ins} \\
+	\hline
+	the hook & \code{cd}, \code{echo}, \code{return}, \code{exit}, \code{true}, \code{false}, \code{export}, \code{unset}, \code{log} \\
+	files and directories & \code{copy}, \code{sync-tree}, \code{move}, \code{make-dir}, \code{link-dir}, \code{delete}, \code{delete-tree} \\
+	the contents of a file & \code{edit-file}, and the blocks \code{write}, \code{append}, \code{write-raw}, \code{append-raw} \\
+	a text to display or write & \code{format-line}, \code{source-refs} \\
+	versions & \code{check-versions} \\
+	the private store & \code{store-set-key} \\
+	the environment file & \code{apply-var} \\
+	the control of the hook & the blocks \code{if}, \code{for} \\
+\end{tabularx}
 
 \begin{refcard}[\label{builtin:cd}\index{cd}]{cd}{[<dir>]}{built-in}
 Changes the current directory of the hook (\code{\$HOME} without
@@ -2405,16 +2614,60 @@ There are two kinds of errors:
 
 The system commands \code{cp}, \code{rm}... are not restricted. The linter
 reports the ones the built-ins can replace (\seeref{linter}).
+
 \subsection{Hooks}
 \label{hooks}
 
-Each hook is a key of the plug-in file, all of them are optional. In
-this reference a hook which can be given per variant is written
-\code{<hook> [<variant>]} and \code{<hook> [common|<variant>]} for the
-cumulative hooks (\seeref{yaml-plugin}). The parameters are variables
-of the hook body; the result of a value hook is its list of values.
+Each hook is a key of the plug-in file, all of them are optional. These are
+the hooks of a module; the ones of the meta-modules are in
+\secref{meta-module}.
 
-\subsubsection{References}
+\begin{tabularx}{\linewidth}{llY}
+	\textbf{Hook} & \textbf{Kind} & \textbf{Use} \\
+	\hline
+	\multicolumn{3}{l}{\emph{Sources}} \\
+	\code{vcs} & value & the repository \\
+	\code{archive} & value & the archive \\
+	\code{archive-sha256} * & value & the SHA-256 of the archives \\
+	\code{patches} * & value & the patches to apply \\
+	\code{source-tree} & value & a source tree made of the sources of several modules \\
+	\code{out-of-tree} & value & build outside the source tree, or in it \\
+	\multicolumn{3}{l}{\emph{Dependencies}} \\
+	\code{depends} * & value & needed to build and to use the module \\
+	\code{build-depends} * & value & needed to build it only \\
+	\code{tests-depends} * & value & needed to run its testsuite \\
+	\code{external-env} * & value & external settings which build it again when they change \\
+	\multicolumn{3}{l}{\emph{Environment}} \\
+	\code{env} * & environment & for the modules using it, and for itself \\
+	\code{build-env} * & environment & for its own steps only \\
+	\code{tests-env} * & environment & for its testsuite \\
+	\multicolumn{3}{l}{\emph{Steps}} \\
+	\code{setup} & command & puts the sources in place (generally not needed) \\
+	\code{config} & command & configures the sources \\
+	\code{config-options} * & value & the options given to \code{config} \\
+	\code{build} & command & builds \\
+	\code{build-<target>} & command & replaces \code{build} with \ddash{}build-target \\
+	\code{install} & command & installs in \code{\$PREFIX} \\
+	\code{tests} & command & runs the testsuite \\
+	\code{wrapup} & command & anything needed after the installation \\
+	\code{pre-<step>}, \code{post-<step>} & command & before and after a step \\
+	\multicolumn{3}{l}{\emph{Use and information}} \\
+	\code{prefix} & value & the global install directory \\
+	\code{run} * & command & the command of \code{scbi shell \ddash{}run} \\
+	\code{version} & command & displays the version of the installed module \\
+	\code{license} & value & the license \\
+	\code{only-explicit-build} & value & built only when named on the command line \\
+	\code{isolate} * & value & the exceptions to \ddash{}check-deps:isolate \\
+\end{tabularx}
+
+The hooks marked * are cumulative: they can have a \code{common} body, and
+the ones of several variants are used together (\seeref{hook-selection}).
+
+\subsubsection{Reference of the hooks}
+
+In the title of each hook, \code{[<variant>]} means that it can be given per
+variant, \code{[common|<variant>]} that it is cumulative. The parameters are
+variables of the body. The result of a value hook is its list of values.
 
 \begin{hook}{vcs}{[<variant>]}{value}
 Describes the VCS of the module sources.
@@ -2713,7 +2966,7 @@ Whether the module is built out of its source tree (in \file{build}) or in it. D
 \hookio{\code{\$PREFIX \$TARGET \$VARIANT}}{\code{\textbf{true} | false}}
 \end{hook}
 
-The build directory is kept between builds, for incremental builds: new commits of the same branch only build what has changed. It is removed before the configuration when the module is built from another reference than the last time (another version, branch or tag), as what an earlier configuration left there (a CMake cache...) is for other sources. \ddash{}safe always removes it (\seeref{options}).
+The build directory is kept from one build to the next, so that new commits of the same branch only build what has changed. It is removed before the configuration when another reference than the last time is built (another version, branch or tag): a CMake cache for example would be the one of other sources. With \ddash{}safe it is always removed (\seeref{options}).
 
 Example:
 \begin{lstlisting}[language={yaml}]
@@ -2733,7 +2986,7 @@ only-explicit-build: false
 \begin{hook}{config}{[<variant>]}{command}
 Configures the sources before the build, generally with GNU \code{configure} or \code{cmake}. The source tree is always \code{../src}.
 \hookio[{	\begin{enumerate}
-		\item ./configure \ddash{}prefix=\$PREFIX ../src
+		\item ../src/configure \ddash{}prefix=\$PREFIX
 	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
 \end{hook}
 
@@ -2834,9 +3087,7 @@ Runs the testsuite of the module (\ddash{}tests), also when the module is up to 
 \begin{hook}{run}{[common|<variant>]}{command}
 The command line run by \code{scbi shell \ddash{}run} without argument (\seeref{cmd!run}). It is not part of the build id (\seeref{build-id}): a change does not rebuild the module.
 \hookio[{	\begin{enumerate}
-		\item myprog
-		\item option1
-		\item option2...
+		\item myprog option1 option2...
 	\end{enumerate}}]{\code{\$PREFIX \$TARGET \$VARIANT}}{none}
 \end{hook}
 
@@ -2897,7 +3148,13 @@ can define \code{pre-} and \code{post-} hooks; they run in this order:
 
 For example, the generic setup step puts the sources in place (the build directory and the sources to compile) from the \code{vcs}, \code{archive}, \code{patches} and \code{out-of-tree} hooks.
 
-The cumulative hooks (\code{patches}, \code{depends}, \code{build-depends}, \code{tests-depends}, \code{env}, \code{build-env}, \code{tests-env}, \code{external-env}, \code{config-options} and \code{modules}) can have a \code{common} qualifier, always used in addition to the variant hooks. The plain hook (\code{\_}) is used only when there is no hook for the variants of the module. The hooks are taken in this order:
+\subsubsection{Which body of a hook is used}
+\label{hook-selection}
+\index{hook!selection}\index{hook!cross}
+
+This depends on the variants of the module reference and on the target (\seeref{yaml-plugin}).
+
+\textbf{Cumulative hooks} (\code{patches}, \code{depends}, \code{build-depends}, \code{tests-depends}, \code{env}, \code{build-env}, \code{tests-env}, \code{external-env}, \code{config-options}, \code{modules}...). The bodies of \code{common} and of all the variants of the module are used together. The plain hook (\code{\_}) is used only when there is no hook for the variants. They are taken in this order:
 
 \begin{enumerate}
 	\item \code{cross: common}
@@ -2908,10 +3165,7 @@ The cumulative hooks (\code{patches}, \code{depends}, \code{build-depends}, \cod
 	\item \code{\_}
 \end{enumerate}
 
-The \code{cross} hooks are used when the target is not the host; when one is defined it replaces the hook of the same qualifier.
-\index{hook!cross}
-
-The other hooks have no \code{common} qualifier: the first one defined in this order is used:
+\textbf{The other hooks} have no \code{common} qualifier. The first one defined in this order is used:
 
 \begin{enumerate}
 	\item \code{cross: <variant>}
@@ -2920,13 +3174,37 @@ The other hooks have no \code{common} qualifier: the first one defined in this o
 	\item \code{\_}
 \end{enumerate}
 
+The \code{cross} hooks are used only when the target is not the host. When one is defined, it replaces the hook of the same qualifier.
+
 \subsection{Meta-module}
 \label{meta-module}
 \index{meta-module}
 
-A meta-module is a module listing other modules to build. It groups related modules which are generally built together but do not depend on each other. Other modules can depend on a meta-module.
+A meta-module is a module listing other modules to build. It groups related modules which are generally built together but do not depend on each other. Other modules can depend on a meta-module, and a module of a meta-module can itself be a meta-module.
 
-A module defining the \code{modules} hook (possibly with variants) is a meta-module. A meta-module defining the \code{aggregate} hook is an aggregate meta-module.
+A module is a meta-module when it has the \code{modules} hook (possibly with variants):
+
+\begin{lstlisting}[language={yaml}]
+plugin: gnatcoll
+modules:
+  - gnatcoll-core
+  - gnatcoll-bindings
+  - gnatcoll-db
+\end{lstlisting}
+
+A meta-module has no sources of its own, but it can be given a version, as in \code{gnatcoll:v25}. By default this version is propagated to its modules, and recursively to the modules of its meta-modules (see \code{propagate-version} below).
+
+An \emph{aggregate} meta-module (hook \code{aggregate}) also copies the installations of its modules in a single place.
+
+The driver only uses these hooks of a meta-module:
+
+\begin{description}[font=\texttt]
+	\item[modules, aggregate, propagate-version, plan] Described below.
+	\item[prefix] For an aggregate meta-module only, described below.
+	\item[setup, wrapup] Commands run before and after the build of its modules.
+	\item[build-depends] The modules needed by these commands.
+	\item[external-env] The settings its \code{wrapup} depends on: it is run again when they change. For example, when \code{wrapup} generates a package according to a feature (\seeref{enable-feature}), give this feature here.
+\end{description}
 
 \begin{hook}[hook:meta-modules]{modules}{[common|<variant>]}{value}
 The modules of the meta-module.
@@ -2947,7 +3225,7 @@ With \code{direct} or \code{recursive} the meta-module is an aggregate meta-modu
 \hookio{\code{\$PREFIX \$TARGET [\$VARIANT]}}{\code{direct | recursive | \textbf{no}}}
 \end{hook}
 
-Two modules copied into the meta-module installing the same file with different contents (the last copied wins) are reported: \code{warning: aggregate conflict, c-foo overwrites c-bar (1 file): bin/tool}, an error failing the meta-module with \ddash{}check-deps:error. A file installed identically by several modules (a license file, a Python \file{\_\_init\_\_.py}) is not reported.
+When two modules install the same file with different contents, the last one copied wins and a warning is displayed: \code{warning: aggregate conflict, c-foo overwrites c-bar (1 file): bin/tool}. With \ddash{}check-deps:error this is an error and the meta-module fails. A file installed identically by several modules (a license file, a Python \file{\_\_init\_\_.py}) is not reported.
 
 \begin{hook}[prefix]{prefix}{[<variant>]}{value}
 The global install directory of an aggregate meta-module (not used by the other meta-modules): \code{NONE} skips the global installation. Without this hook the module is installed in \code{\$SCBI\_PREFIX}.
@@ -2959,45 +3237,15 @@ The global install directory of an aggregate meta-module (not used by the other 
 	\end{enumerate}}
 \end{hook}
 
-A meta-module can also give the build plan used to build its modules:
-
 \begin{hook}[hook:plan]{plan}{[<variant>]}{value}
-The name of the build plan.
+The name of the build plan used to build the modules of the meta-module.
 \hookio{none}{string
 	\begin{enumerate}
 		\item <plan-name>
 	\end{enumerate}}
 \end{hook}
 
-Example:
-
-\begin{lstlisting}[language={yaml}]
-modules:
-  - gnatcoll-core
-  - gnatcoll-bindings
-  - gnatcoll-db
-plan: stable
-\end{lstlisting}
-
-A module listed in a meta-module can itself be a meta-module. The driver only uses these hooks of a meta-module:
-
-\begin{itemize}[font=\texttt]
-	\item modules
-	\item aggregate
-	\item propagate-version
-	\item plan
-	\item build-depends
-	\item external-env
-	\item setup
-	\item wrapup
-	\item prefix
-\end{itemize}
-
-A meta-module has no sources, but a version can be given for it: it is propagated to its modules, and recursively to the modules of its meta-modules. Set the \code{propagate-version} hook to \code{no} to disable this.
-
-The \code{external-env} hook makes sure that the \code{wrapup} hook is run again when needed: if \code{wrapup} uses environment variables or features (\seeref{enable-feature}) to generate a package for example, list them in \code{external-env}.
-
-\subsection{User's defined final step}
+\subsection{User-defined final step}
 \label{module-final-step}
 \index{hook!module-final-step}
 
@@ -3020,19 +3268,22 @@ language (\seeref{yaml-command-language}), with these variables:
 	\item [IS\_UP\_TO\_DATE] \code{yes} when the module was up-to-date (not rebuilt), else \code{no}.
 \end{description}
 
-and the functions \code{env-actions}, \code{module-ref},
-\code{module-name} and \code{target-dir}, available in this function only
-(\seeref{yaml-functions}).
+The functions \code{env-actions}, \code{module-ref}, \code{module-name} and
+\code{target-dir} are available in this function only
+(\seeref{yaml-functions}). Its output goes to the console. When it fails, the
+failure is reported and the build goes on.
 
-The final step is run once per module. \code{DEPENDS\_KIND} of a module
-needed in several ways is \code{default} when the module is on the command
-line, in the \code{modules} of a meta-module or in the \code{depends} of a
-module of the build; otherwise it is the first kind met. Only the direct
-dependency counts: the \code{depends} of a module which is itself only a
-build dependency are \code{default}.
+The final step is run once per module, even when the module is needed in
+several ways. \code{DEPENDS\_KIND} is then:
 
-The output of the function goes to the console. A failing function is
-reported and the build goes on. Example:
+\begin{itemize}
+	\item \code{default} when the module is on the command line, in the
+	\code{modules} of a meta-module or in the \code{depends} of any module of
+	the build, even of a module which is only a build dependency;
+	\item otherwise the first kind met, \code{build} or \code{tests}.
+\end{itemize}
+
+For example, to copy the modules an application needs to run:
 
 \begin{lstlisting}[language={yaml}]
 functions:
@@ -3212,9 +3463,25 @@ actions, in this order:
 	\item the \code{build-env} hook of the module.
 \end{enumerate}
 
-The base environment is given by the plug-in \code{c-sandbox}, used as the
-\emph{first} item of the \code{build-depends}: the dependencies then add
-to it. It is used in one of these forms:
+\subsubsection{The base environment: c-sandbox}
+\label{c-sandbox}
+
+The base environment is given by the plug-in \code{c-sandbox}. It must be the
+\emph{first} item of the \code{build-depends}, so that the other dependencies
+add to it:
+
+\begin{lstlisting}[language={yaml}]
+# a library, native or for the target with --target
+build-depends:
+  - c-sandbox
+
+# a cross compiler
+build-depends:
+  - c-sandbox/host
+  - c-binutils
+\end{lstlisting}
+
+It has three forms:
 
 \begin{description}[style=nextline]
 	\item[c-sandbox] The sandbox, for the target of the build.
@@ -3263,31 +3530,21 @@ also lets \code{wine} run the Windows programs:
 	\file{bin} directory to \code{WINEPATH} in its \code{env} hook.
 \end{itemize}
 
-For example:
+\textbf{Where the target libraries are installed.} In a cross build the
+libraries built for the target are installed in \file{\$SCBI\_PREFIX/<target>}
+(\code{prefix} hook, or \code{\ddash{}prefix=\$PREFIX/\$TARGET} given to
+\code{configure}), where the cross compiler of the sandbox finds them. The
+tools of the target installed with unprefixed names
+(\file{<target>/bin/as}...) are never put in \code{PATH}: they would replace
+the native ones.
 
-\begin{lstlisting}[language={yaml}]
-# a library, native or for the target with --target
-build-depends:
-  - c-sandbox
-
-# a cross compiler
-build-depends:
-  - c-sandbox/host
-  - c-binutils
-\end{lstlisting}
-
-In a cross build the libraries built for the target are installed in
-\file{\$SCBI\_PREFIX/<target>} (\code{prefix} hook, or
-\code{\ddash{}prefix=\$PREFIX/\$TARGET} given to \code{configure}) where the
-cross compiler of the sandbox finds them. The tools of the target
-installed with unprefixed names (\file{<target>/bin/as}...) are never put
-in \code{PATH}: they would replace the native ones.
-
+\subsubsection{Tools of the host: host@}
 \label{host-deps}\index{host prefix (dependency)}
-A tool needed to build a module, running on the host and able to build for
-any target (\code{gprbuild}...), is referenced with the prefix
-\code{host@} (\seeref{modref}): in a cross build the module uses the build
-of the tool for the host instead of building it for the target.
+
+Some modules are tools running during the build, able to build for any
+target: \code{cmake}, \code{gprbuild}... In a cross build they are needed for
+the host, not for the target. The prefix \code{host@} says so
+(\seeref{modref}):
 
 \begin{lstlisting}[language={yaml}]
 build-depends:
@@ -3295,12 +3552,12 @@ build-depends:
   - host@c-cmake
 \end{lstlisting}
 
-The tool can still be built for the target when a module needs it there
-(\code{c-cmake} without \code{host@}, or \code{scbi \ddash{}target=...
-c-cmake}). A module may also need its own build for the host, for
-example a library whose build runs its code generator: in its
-\code{build-depends}, \code{if cross: host@<itself>} (in a native build
-this would be a recursive dependency, hence the guard):
+Without \code{host@} in the dependency, or with \code{scbi
+\ddash{}target=... c-cmake}, the tool is still built for the target.
+
+A module may also need its own build for the host, for example a library whose
+build runs its code generator. The dependency is then guarded by a condition,
+as in a native build the module would depend on itself:
 
 \begin{lstlisting}[language={yaml}]
 plugin: c-orb
@@ -3354,28 +3611,28 @@ This setting only applies to the download of the archive or repository: the othe
 \label{enable-feature}
 \index{feature}\index{helpers!is-enabled}\index{is-enabled}
 
-A feature is a flag enabled with the option \code{\ddash{}enable-<feature>} or with the variables:
+A feature is a flag the user enables, and whose meaning is up to the plug-ins. It can be enabled in three ways, the first one found being used:
 
 \begin{description}[style=nextline]
-	\item [SCBI\_<feature>\_FEATURE] The feature for all the plug-ins (\code{true} or \code{false}).
-	\item [SCBI\_<plugin>\_<feature>\_FEATURE] The feature for the given plug-in (\code{true} or \code{false}).
+	\item [\ddash{}enable-<feature>] The option enables the feature for all the plug-ins.
+	\item [SCBI\_<plugin>\_<feature>\_FEATURE] The variable enables (\code{true}) or disables (\code{false}) the feature for this plug-in.
+	\item [SCBI\_<feature>\_FEATURE] The same for all the plug-ins.
 \end{description}
 
-The meaning of a feature is up to the plug-ins: for the driver it is only a flag.
-
-In a plug-in the feature is checked with the function \code{is-enabled}:
-
-\code{is-enabled <name> [then-value] [else-value]}
-
-which gives \code{then-value} (default \code{yes}) when the feature is enabled, else \code{else-value} (default empty). In a condition, \code{enabled(<name>)} is true when the feature is enabled.
-
-For example, to enable the \emph{installer} feature:
+In the names of the variables a dash is written \code{\_}. For example, to enable the feature \emph{installer}:
 
 \cmd{scbi \ddash{}enable-installer ...}
 
 or
 
 \cmd{export SCBI\_installer\_FEATURE=true}
+
+A plug-in checks a feature with:
+
+\begin{description}
+	\item[\code{is-enabled <name> [then] [else]}] A function giving \code{then} (default \code{yes}) when the feature is enabled, else \code{else} (default empty).
+	\item[\code{enabled(<name>)}] In a condition, true when the feature is enabled.
+\end{description}
 
 A feature check in a command hook:
 
@@ -3421,19 +3678,19 @@ config: |
   cmake -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_BUILD_TYPE=$BUILD_TYPE ../src
 \end{lstlisting}
 
-Here, when no variable is set, the build type is \code{Release}. For a \code{Debug} build, set in the environment file (or in the shell):
+Here, when no variable is set, the build type is \code{Release}. A \code{Debug} build is asked for in the environment file (\seeref{env-files}), for all the modules using \code{cmake} or for \code{c-lcms2} only:
 
-\begin{lstlisting}
-SCBI_CMAKE_BUILD_TYPE = "Debug"
+\begin{lstlisting}[language={yaml}]
+vars:
+  SCBI_CMAKE_BUILD_TYPE: Debug
+  SCBI_c_lcms2_BUILD_TYPE: Debug
 \end{lstlisting}
 
-for all the modules using \code{cmake}, or:
+or in the shell, before running \code{scbi}:
 
-\begin{lstlisting}
-SCBI_lcms2_BUILD_TYPE = "Debug"
-\end{lstlisting}
+\cmd{export SCBI\_CMAKE\_BUILD\_TYPE=Debug}
 
-for the \code{lcms2} module only. In both cases the plug-in must use \code{get-build-type} as above. In the variable name, the dashes of the plug-in name are replaced by underscores (\code{SCBI\_c\_lcms2\_BUILD\_TYPE} for \code{c-lcms2}).
+In the name of the variable, the dashes of the name of the plug-in are written \code{\_}.
 
 \subsection{Checking installed tools}
 \index{helpers!check-tool}\index{check-tool}
@@ -3503,13 +3760,19 @@ inherit:
 	\item[name] The name under which the inherited hooks are known (the hook \code{post-install} of a plug-in inherited with \code{name: base} is called \code{base-post-install}). This makes it possible to inherit the same hook from several plug-ins and call them in turn.
 \end{description}
 
-The hooks of the plug-in itself take precedence over the inherited ones:
-a plug-in can, for example, only redefine the \code{vcs} or \code{archive}
-hook of another one (and stand for it in the dependencies of the other
-modules with \code{replaces}, \seeref{replace}). An inherited hook can still call the functions of the
-plug-in it comes from, inherited or not (\seeref{yaml-scope}); the
-functions of the plug-in itself take precedence, so a plug-in can redefine
-a function used by an inherited hook.
+The hooks and the functions of the plug-in itself take precedence over the
+inherited ones:
+
+\begin{itemize}
+	\item a plug-in can redefine a single hook of another one, such as
+	\code{vcs} or \code{archive}. With \code{replaces} it also stands for this
+	plug-in in the dependencies of the other modules (\seeref{replace});
+	\item a plug-in can redefine a function used by an inherited hook. The other
+	functions the hook calls are still the ones of the plug-in it comes from,
+	inherited by name or not (\seeref{yaml-scope}).
+\end{itemize}
+
+For example:
 
 \begin{lstlisting}[language={yaml}]
 # base.yaml
@@ -3674,10 +3937,7 @@ them, so a plug-in installed since the last run is used at once.
 \index{native variant}\index{variant!native}
 \index{with-variants}
 
-A plug-in often needs a native variant, using the libraries of the OS instead of building from sources: a variant whose hooks do nothing, except the \code{depends} hook listing the packages of the OS and possibly the \code{env} hook.
-
-The key \code{with-variants} defines such a variant, native or any other
-variant which only depends on other modules or packages:
+Many modules have a \emph{native} variant, which uses the package of the distribution instead of building the module: its hooks do nothing, except \code{depends}, which lists the packages, and possibly \code{env}. The key \code{with-variants} defines such a variant:
 
 \begin{lstlisting}[language={yaml}]
 with-variants:
@@ -3686,14 +3946,16 @@ with-variants:
     env: [set-var ROOT_DIR /usr]
 \end{lstlisting}
 
-The key is the name of the variant (\code{native} here, but any name can be
-used). \code{packages} lists the modules or OS packages the variant
-depends on, or \code{NONE}; \code{env} gives the environment actions. With \code{NONE} the \code{depends} hook is empty: the dependency was installed by hand on the machine (because the OS does not package the library, for example). The \code{[v]} tag checks that the installed package has the version given for the module in the build plan.
+\begin{description}
+	\item[The name] The key is the name of the variant: \code{native} here, but any variant which only depends on other modules or packages can be defined.
+	\item[packages] The modules or OS packages the variant depends on. With the tag \code{[v]}, \code{auto} chooses the variant only when the installed package has at least the version given for the module in the build plan (this is not checked when the variant is named explicitly). \code{NONE} is for a dependency installed by hand on the machine, when the OS does not package it for example: nothing is checked.
+	\item[env] The actions of its \code{env} hook.
+\end{description}
 
 With the example above, in a plug-in \code{natv} with version \code{1.2} in the build plan, the variant \code{native} has:
 
 \begin{itemize}
-	\item a \code{depends} hook listing \code{pckA:1.2} and \code{pckB};
+	\item a \code{depends} hook listing \code{pckA} (at least \code{1.2} for \code{auto}) and \code{pckB};
 	\item an \code{env} hook with the actions of \code{env};
 	\item \code{prefix} set to \code{NONE};
 	\item empty \code{build-env}, \code{build-depends}, \code{config}, \code{build} and \code{install} hooks.
@@ -3912,7 +4174,7 @@ repository). It reads the YAML plug-ins and the YAML environment files,
 and runs no shell code.
 
 \subsection{Installing and running}
-\index{install}
+\label{install}\index{install}
 
 The driver needs \code{python3} (3.9 or later) and its YAML module
 (\code{python3-yaml} on Debian). From a checkout of SCBI:
@@ -4124,13 +4386,15 @@ variables of the body, not environment variables (use \code{export VAR =
 \label{parallel}
 \index{parallel build}
 
-With \ddash{}parallel the independent modules of a build are handled at the same time, up to \code{k} of them. A sequential build leaves cores idle in the steps using one core: the setup of the sources, the configuration (\code{configure}, \code{cmake}), the end of a build (link), the installation. A parallel build runs these steps of a module while another one builds. For example:
+With \ddash{}parallel the independent modules of a build are handled at the same time, up to \code{k} of them:
 
-\cmd{scbi \ddash{}parallel=3 -d \ddash{}plan=ver mysoft}
+\cmd{scbi \ddash{}parallel=3 \ddash{}deps \ddash{}plan=ver mysoft}
+
+Some steps use one core only: the setup of the sources, the configuration (\code{configure}, \code{cmake}), the end of a build (link), the installation. A sequential build leaves the other cores idle meanwhile. A parallel build runs these steps of a module while another one builds.
 
 What can be gained is the share of the time spent in the steps using one core, displayed by \ddash{}stat:full for the last run (\seeref{options}).
 
-The build ids are the ones of a sequential build: a module built in parallel is up to date for a sequential build, and conversely. The logs are the same too.
+The result is the same as with a sequential build: the build ids and the logs do not change, and a module built in parallel is up to date for a sequential build, and conversely.
 
 \subsubsection{Order of the modules}
 
@@ -4201,13 +4465,15 @@ parallel build: 212 modules in 0:42:17, 8 at a time
 
 The summary is also in the report log of \code{build}.
 
-\cmd{scbi \ddash{}parallel=3 -d \ddash{}plan=ver mysoft}
-
 \subsection{Binary store}
 \label{binary-store}
 \index{binary store}
 
-A binary store keeps the installations of the modules already built. With \ddash{}binary-store, a module whose build is in a store is installed from it instead of being built; otherwise it is built, and its installation is written to the store. The builds are so shared between sandboxes, machines and users.
+A binary store keeps the installations of the modules already built, to share them between sandboxes, machines and users. With \ddash{}binary-store, a module whose build is in a store is installed from it instead of being built. Otherwise it is built, and its installation is written to the store.
+
+For example, once a first sandbox was built with this command, a second one installs the same modules instead of building them:
+
+\cmd{scbi \ddash{}binary-store \ddash{}deps mysoft}
 
 This is an advanced feature, off by default:
 
@@ -4342,7 +4608,7 @@ Any other difference gives another key: SCBI builds a module again rather than i
 \subsubsection{Signatures}
 \label{binary-store-signatures}
 
-The entries can be signed with two functions of the environment file. \code{binary-store-sign FILE SIG} signs the metadata of an entry when it is written (\file{<key>.json.sig}). \code{binary-store-verify FILE SIG} checks it: an entry whose signature is not valid is not used, with a warning, and the module is built. The metadata holds the SHA-256 of the tarball, which is so protected too. For example with \code{ssh-keygen}:
+The entries can be signed with two functions of the environment file. \code{binary-store-sign FILE SIG} signs the metadata of an entry when it is written (\file{<key>.json.sig}). \code{binary-store-verify FILE SIG} checks it: an entry whose signature is not valid is not used, with a warning, and the module is built. As the metadata holds the SHA-256 of the tarball, the signature protects it too. For example with \code{ssh-keygen}:
 
 \begin{lstlisting}[language={yaml}]
 functions:
@@ -4364,7 +4630,7 @@ The installed files hold paths of the sandbox where they were built: \file{.pc},
 	\item in a binary file, in a NUL-terminated string (\code{RPATH}, a path compiled in), padded with NULs.
 \end{itemize}
 
-In a binary file the local path must not be longer than the original one. A longer \code{RPATH} or \code{RUNPATH} is set by \code{patchelf} when it is installed; otherwise the module is built. So a build made in a sandbox with a long path (a CI one, for example) can be installed in more sandboxes: it replaces the same build made in a shorter one.
+In a binary file the local path must not be longer than the original one. A longer \code{RPATH} or \code{RUNPATH} is set by \code{patchelf} when it is installed; otherwise the module is built. A build made in a sandbox with a long path can therefore be installed in more sandboxes, and replaces in the store the same build made in a shorter one. This is a reason to give a long path to the sandbox of a CI.
 
 An entry with a path elsewhere (in a compressed file for example) is not relocatable: it is only reused by a sandbox with the same paths. The Python byte-code files (\file{*.pyc}), which hold the path of their source, are not stored.
 
@@ -4442,13 +4708,6 @@ On Windows the script is run with the bash of MSYS2: \code{cygpath} converts the
 
 displays the same commands on a single line, to be pasted in a terminal. They run in a sub-shell: \code{( cd <dir> || exit 1; export A=... B=...; <commands> )}. The \code{write} blocks are written with \code{printf}.
 
-\subsection{Standalone archives}
-
-A standalone source archive (\code{\ddash{}standalone}, \seeref{standalone})
-contains the driver (the Python package in \file{lib}, the command
-\file{bin/scbi}), the plug-ins of the modules and an environment file
-(\file{.scbi-env-std.yaml}).
-
 \subsection{Testsuite}
 \index{testsuite}
 
@@ -4481,11 +4740,25 @@ With \code{SCBI\_TESTSUITE=yes}, set by the harness (\file{tests/harness.py}), t
 \index{show}
 \index{tools!show}
 
-The \code{show} sub-command lists the build plan and the dependencies, and shows module references.
+The \code{show} sub-command displays information about the modules, without building anything.
 
 \cmd{scbi show [options] [plugins]}
 
-The following options are supported:
+\begin{tabularx}{\linewidth}{Yl}
+	\textbf{To know...} & \textbf{Option} \\
+	\hline
+	what a module depends on & \code{\ddash{}depends}, \code{\ddash{}externals} \\
+	which modules depend on it & \code{\ddash{}rdepends} \\
+	which variant and version is built & \code{\ddash{}module-ref}, \code{\ddash{}build-plan} \\
+	where a setting of the build plan comes from & \code{\ddash{}build-plan:history} \\
+	what differs between two build plans & \code{\ddash{}plan-diff} \\
+	the plug-in as the driver uses it & \code{\ddash{}resolved} \\
+	how to build the same sources again & \code{\ddash{}freeze} \\
+	the SHA-256 of the archives & \code{\ddash{}archive-sha256} \\
+	the modules of the build, for a program & \code{\ddash{}json}, \code{\ddash{}sbom} \\
+\end{tabularx}
+
+The options are:
 
 \begin{description}[font=\texttt]
 	\item[\ddash{}depends:{[}direct|full{]}] Lists the dependencies of the modules: only the direct ones (\code{direct}, the default) or all of them recursively (\code{full}). \ddash{}externals without \ddash{}depends lists them recursively.
@@ -4509,7 +4782,7 @@ The following options are supported:
 
 	\item[\ddash{}filter:{[}all|run|dev{]} ] Restricts the dependencies or externals listed to \code{all} of them (default), the \code{dev} ones (needed to build) or the \code{run} ones (needed to run the software, computed from the \code{dev} ones for the packages of the OS).
 
-	\item[\ddash{}build-plan:{[}history{][}=filter{]}] Lists the resulting build plan: after loading the plan, the plans it loads (\code{@load}) and the module references of the command line. With \code{history} the history of each setting is displayed (which plan set it), handy for complex plans. \code{filter} is a comma-separated list of plug-ins to list.
+	\item[\ddash{}build-plan:{[}history{][}=filter{]}] Lists the resulting build plan: after loading the plan, the plans it loads (\code{@load}) and the module references of the command line. With \code{history} the plan which gave each setting is displayed. \code{filter} is a comma-separated list of plug-ins to list.
 
 	\item[\ddash{}module-ref:{[}version|variant|full{]} ] Displays the variant, the version or both of the modules, from the command line or the build plan.
 
@@ -4595,7 +4868,7 @@ The following options are supported:
 \index{shell}
 \index{tools!shell}
 
-The \code{shell} sub-command starts a shell (\code{\$SHELL}), or runs a command, in the environment of the modules: to build or test by hand in the very environment SCBI uses for these modules.
+The \code{shell} sub-command starts a shell (\code{\$SHELL}), or runs a command, in the environment SCBI uses for the modules: to build or test them by hand, or to use them.
 
 \cmd{scbi shell [options] [plugins]}
 
@@ -5244,22 +5517,15 @@ To install the hands-on plug-ins:
 \label{userco}
 \index{user's checkout}
 
-This is certainly the most important use case. A complex piece of software is built with SCBI, and a bug (in the configuration, the build or the dependencies) is found in one module. The module must be debugged and fixed; the complete cycle is:
+This is certainly the most important use case. A complex piece of software is built with SCBI, and one of its modules has a bug: it must be debugged and fixed.
 
-\begin{itemize}
-	\item check out the module;
-	\item compile it by hand in debug mode;
-	\item debug the application;
-	\item fix the code;
-	\item commit the changes;
-	\item push and integrate the changes (possibly in a new branch).
-\end{itemize}
+The user's checkout of this module can be built instead of the sources of the sandbox, in the same environment and with the same dependencies. The cycle is then: check out the module, build it with SCBI, debug the application, fix the code, commit and push.
 
-SCBI supports this directly: a user's checkout can be used instead of the sources of the sandbox. Do not modify the sources in the sandbox: depending on the options, SCBI may overwrite them and the changes would be lost.
+Do not modify the sources in the sandbox: depending on the options, SCBI may overwrite them and the changes would be lost.
 
-The recommended steps are (assuming the module uses Git):
+The next sections show each step, for a module using Git.
 
-\subsubsection{Checkout modules}
+\subsubsection{Check out the modules}
 
 Check out the modules to work on:
 
@@ -5289,7 +5555,7 @@ Mercurial and Subversion are also supported, with these variables:
 	\item[Subversion] \tabto{3cm} SCBI\_SVN\_REPO\index{user's checkout!SCBI\_SVN\_REPO}
 \end{description}
 
-\subsubsection{Build using the sources from checkout}
+\subsubsection{Build from the checkout}
 
 The version \code{dev} tells SCBI to use the sources of the user's checkout. Here \code{h-handson-lib} is built from the checkout made above, and \code{h-handson-app} from the master branch of its repository.
 
@@ -5321,7 +5587,7 @@ make: *** [Makefile:136: all] Error 2
 \end{verbatim}
 \end{footnotesize}
 
-\subsubsection{Fix sources from checkout}
+\subsubsection{Fix the sources of the checkout}
 
 Edit \file{hello/hello.cpp}, replace \code{x} by \code{return}, and build again:
 
@@ -5353,34 +5619,34 @@ Edit \file{hello/hello.cpp}, replace \code{x} by \code{return}, and build again:
 2024/10/07 15:44:07 : End Building h-handson-app [default] (master)
 \end{verbatim}
 
-\subsubsection{Commit fixed sources in checkout}
+\subsubsection{Commit and push the fix}
 
 \begin{shellcommand}
 	\item git commit -m "..." ...
-\end{shellcommand}
-
-Then push the fix upstream.
-
-\begin{shellcommand}
 	\item git push
 \end{shellcommand}
 
-\subsubsection{Copy artifacts into main application}
+\subsubsection{Copy the artifacts into the application}
 
 When the module contains shared libraries used by an application, the fix can be tested by copying the newly installed artifacts of the module into the right place:
 
 \begin{shellcommand}
-	\item cp /<...>/h-handson-lib/install/.. /dir/for/testing
+	\item cp -r /<...>/h-handson-lib/build/install/. /dir/for/testing
 \end{shellcommand}
 
 \subsection{Analyzing build failures}
 \label{debugging}
 
-When a build fails, the full logs and the commands of the failing step (configuration, build, installation...) help to understand why.
+When a step fails, SCBI displays the end of its log, the line of the plug-in and the command to run the step again. There are four ways to go further, described in the next sections:
 
-A build interrupted (Ctrl-C) stops with the message \code{build has been interrupted} (in red, also in the report log of \code{build}, even with \ddash{}quiet) and the exit status 130; with \ddash{}parallel the modules in progress are stopped too.
+\begin{itemize}
+	\item look at the logs in the sandbox;
+	\item run the step again with \code{scbi \ddash{}build} (or \ddash{}config, \ddash{}install);
+	\item run its commands again with \code{scbi replay};
+	\item open a shell in the environment of the build with \code{scbi shell}.
+\end{itemize}
 
-The following command shows a build failure. The next sections give three ways to find and test a fix.
+They are shown on this failure:
 
 \cmd{scbi \ddash{}deps \ddash{}plan=broken h-handson-app}
 
@@ -5416,7 +5682,9 @@ make: *** [Makefile:136 : all] Error 2
 
 To test the fix, the artifacts installed (shared libraries for example) can be copied where the application looks for them.
 
-\subsubsection{Look at the sandbox status}
+A build interrupted by the user (Ctrl-C) is not a failure: it stops with the message \code{build has been interrupted} (also in the report log of \code{build}, even with \ddash{}quiet) and the exit status 130. With \ddash{}parallel the modules in progress are stopped too.
+
+\subsubsection{Look at the logs}
 
 The driver records everything needed in the directory \file{<module>/build/logs/} of the sandbox:
 
@@ -5434,9 +5702,9 @@ The driver records everything needed in the directory \file{<module>/build/logs/
 
 The log files contain a trace of every command executed, on lines starting with \code{\_TRACE:}: \file{config.log} has the full configuration command, \file{build.log} the full build command.
 
-\subsubsection{Replay one specific step}
+\subsubsection{Run a single step}
 
-A single step can be run again, displaying its full log:
+A single step can be run again (\seeref{step-options}), displaying its full log:
 
 \begin{description}
 	\item[The configuration step] \tabto{3cm}  \cmd{scbi \ddash{}config \ddash{}log:yes h-handson-lib}
@@ -5506,7 +5774,7 @@ This time the compilation succeeds:
 
 The compilation is now fixed.
 
-\subsubsection{Use scbi shell command}
+\subsubsection{Use a shell}
 
 Another way is to start a shell with the environment of the module, to run the configuration and build commands by hand in the sandbox:
 
@@ -5547,7 +5815,7 @@ When done, leave the shell:
 \section{The Sandbox}
 \label{sandbox}
 
-This section describes the structure of the sandbox. It is generally not needed to look into it, except to debug a new plug-in (\seeref{debugging}).
+This section describes the files of the sandbox, the build directory \code{\$SCBI\_BDIR}. It is generally not needed to look into it, except to debug a new plug-in (\seeref{debugging}).
 
 \vspace{1cm}
 
@@ -5574,7 +5842,7 @@ This section describes the structure of the sandbox. It is generally not needed 
 	.3 state.yaml \des{the records of the module: its sources, the archive extracted, its global installs}.
 	.3 vcs $\rightarrow$ \des{symlink to repository (.vcs or user's checkout)}.
 	.3 \textbf{[<target>-<variant>]} \des{directory, or symlink in flat mode}.
-	.4 \textbf{[logs]} \des{commands \& output for each steps}.
+	.4 \textbf{[logs]} \des{commands \& output of each step}.
 	.4 \textbf{[build]} \des{build directory}.
 	.4 state.yaml \des{the records of the build: its sources, build id, dependencies and steps}.
 	.4 \textbf{[install]} \des{installation directory}.
@@ -5607,7 +5875,7 @@ installs:                # the global installs, per target
     prefix: /opt/tools
 \end{lstlisting}
 
-and the one of \file{<target>-<variant>} a build:
+The \file{state.yaml} of the directory \file{<target>-<variant>} holds the records of one build:
 
 \begin{lstlisting}[language={yaml}]
 format: 1
@@ -5675,7 +5943,7 @@ these differences:
 
 The plug-ins coming with SCBI are good examples of the different features.
 
-As a complete example, let's build the latest version of GIMP. The plug-in below is a simplified version of \file{c-gimp.yaml} (in \file{\$SCBI\_PLUGINS}, \file{\$HOME/.config/scbi} by default). The packages of the OS it depends on may have changed since this document was written.
+This section builds GIMP with three modules built by SCBI, the other dependencies being packages of Debian. The plug-in below is a simplified version of \file{c-gimp.yaml}. The names of the packages may have changed since this document was written.
 
 \begin{lstlisting}[language={yaml}]
 plugin: c-gimp
