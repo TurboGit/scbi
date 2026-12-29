@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Plug-ins: the function `build-info` and the built-in `source-refs` are
   highlighted.
+- Build plans: the version `unskip` is completed and highlighted, it
+  replaces `force`; `keep` is removed (now the prefix `keep@` of the
+  command line).
 
 ## 0.5.0
 
