@@ -2,12 +2,14 @@ import pytest
 
 from scbi.modref import (
     FORCE_PREFIX,
+    KEEP_PREFIX,
     PURGE_PREFIX,
     ModuleRef,
     all_variants,
     cli_prefix,
     has_variant,
     is_host_prefixed,
+    obsolete_keyword,
     parse_module_ref,
     split_prefixes,
     strip_host,
@@ -65,4 +67,16 @@ def test_cli_prefixes():
     assert split_prefixes("purge@force@gpr") == ("gpr", {PURGE_PREFIX, FORCE_PREFIX})
     assert cli_prefix("host@force@gpr") == FORCE_PREFIX
     assert cli_prefix("purge@gpr") == PURGE_PREFIX
+    assert split_prefixes("keep@gpr/v") == ("gpr/v", {KEEP_PREFIX})
+    assert cli_prefix("keep@gpr") == KEEP_PREFIX
     assert cli_prefix("gpr") is None
+
+
+@pytest.mark.parametrize("ref, message", [
+    ("gpr:keep", "gpr:keep: use keep@gpr (on the command line only)"),
+    ("app=gpr/v:keep", "app=gpr/v:keep: use keep@gpr/v (on the command line only)"),
+    ("gpr/v:force", "gpr/v:force: use gpr/v:unskip"),
+    ("gpr", None), ("gpr:#keep", None), ("gpr:keep-v1", None), ("keep:v1", None), ("gpr:unskip", None),
+])
+def test_obsolete_keyword(ref, message):
+    assert obsolete_keyword(ref) == message

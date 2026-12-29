@@ -13,10 +13,10 @@ interpreted when registering a plan (``SCBI_MODVER`` keys).
 ``host@`` (a dependency): the build of the module for the host, whatever
 the target. It is not part of the module name (``ModuleRef.host``).
 
-``purge@`` and ``force@`` (a module of the command line only, in any
-order): the module purged before it is built, the module built even when
-it is up to date. They are not part of the reference: removed by the
-driver (``split_prefixes``) before the reference is used.
+``purge@``, ``force@`` and ``keep@`` (a module of the command line only, in
+any order): the module purged before it is built, built even when it is up
+to date, kept as it was last built. They are not part of the reference:
+removed by the driver (``split_prefixes``) before the reference is used.
 """
 
 from __future__ import annotations
@@ -37,8 +37,10 @@ HOST_PREFIX = "host@"
 PURGE_PREFIX = "purge@"
 #  Prefix of a module of the command line built even when up to date
 FORCE_PREFIX = "force@"
+#  Prefix of a module of the command line kept as it was last built
+KEEP_PREFIX = "keep@"
 #  The prefixes of the modules of the command line only
-CLI_PREFIXES = (PURGE_PREFIX, FORCE_PREFIX)
+CLI_PREFIXES = (PURGE_PREFIX, FORCE_PREFIX, KEEP_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -98,8 +100,8 @@ def is_host_prefixed(modref: str) -> bool:
 
 
 def split_prefixes(modref: str) -> tuple[str, frozenset[str]]:
-    """The reference without its ``purge@`` / ``force@`` prefixes (in any
-    order), and the prefixes it had."""
+    """The reference without its ``purge@`` / ``force@`` / ``keep@``
+    prefixes (in any order), and the prefixes it had."""
     found: set[str] = set()
     while True:
         prefix = next((p for p in CLI_PREFIXES if modref.startswith(p)), None)
@@ -110,9 +112,20 @@ def split_prefixes(modref: str) -> tuple[str, frozenset[str]]:
 
 
 def cli_prefix(modref: str) -> str | None:
-    """The ``purge@`` / ``force@`` prefix of a reference (host@ removed),
-    None without one."""
+    """The ``purge@`` / ``force@`` / ``keep@`` prefix of a reference (host@
+    removed), None without one."""
     return next((p for p in CLI_PREFIXES if strip_host(modref).startswith(p)), None)
+
+
+def obsolete_keyword(modref: str) -> str | None:
+    """The error of a reference with a former keyword as version (``:keep``,
+    ``:force``), None without one."""
+    name, _, version = strip_host(modref).partition(":")
+    if version == "keep":
+        return f"{modref}: use {KEEP_PREFIX}{name.rsplit('=', 1)[-1]} (on the command line only)"
+    if version == "force":
+        return f"{modref}: use {name}:unskip"
+    return None
 
 
 def strip_host(modref: str) -> str:

@@ -445,7 +445,7 @@ def build_graph(driver, builder) -> list[Job]:
         #  none for the module: a worker given the name only would resolve
         #  another one
         if plan.modver.get(fkey) or not plan.modver.get(module):
-            wref = format_ref(module, variant, kind, ref.removeprefix("keep:"))
+            wref = format_ref(module, variant, kind, ref)
         else:
             wref = module
         job = Job(key, module, variant, wref, needed_by=list(stack), depends_kind=kind_of_dep,
@@ -691,9 +691,10 @@ class Scheduler:
                     NEEDED_BY_ENV: " ".join(job.needed_by),
                     KIND_ENV: f"{job.depends_kind} {job.is_aggregated}",
                     AGG_METAS_ENV: " ".join(job.agg_metas), META_PHASE_ENV: job.phase})
-        #  the purge@ and force@ modules of the run
+        #  the purge@, force@ and keep@ modules of the run
         env.pop("SCBI_PURGE_MODULES", None)
         env.pop("SCBI_FORCE_MODULES", None)
+        env.pop("SCBI_KEEP_MODULES", None)
         env.update(self.d.cli_modules_env())
         return env
 

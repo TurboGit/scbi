@@ -7,7 +7,7 @@ Port of the plan handling of scripts.d/9_versions (``load-module-plan``,
 The state is the same as the Bash global variables:
 
 - ``modver``       SCBI_MODVER       module (or ``for=module``) -> module ref,
-                                     plus ``<module>.skip`` / ``.keep`` flags
+                                     plus the ``<module>.skip`` flags
 - ``plan_hist``    SCBI_PLAN_HIST    module -> ";plan,ref;plan,ref..."
 - ``plan_loaded``  SCBI_PLAN_LOADED  plan names already loaded
 - ``module_alias`` SCBI_MODULE_ALIAS plug-in -> alternate plug-in
@@ -28,7 +28,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scbi.bashcompat import assoc_keys, read_fields, read_lines, words
-from scbi.modref import DEFAULT_VARIANT, all_variants, cli_prefix, has_variant, parse_module_ref
+from scbi.modref import (
+    DEFAULT_VARIANT,
+    all_variants,
+    cli_prefix,
+    has_variant,
+    obsolete_keyword,
+    parse_module_ref,
+)
 
 
 class PlanError(Exception):
@@ -148,9 +155,6 @@ def _bash_regex_groups(pattern: str, value: str) -> tuple[str, str] | None:
     return group(1), group(2)
 
 
-IsBuilt = Callable[[str, str], bool]
-
-
 @dataclass
 class PlanState:
     modver: dict[str, str] = field(default_factory=dict)
@@ -168,7 +172,7 @@ class PlanState:
 
     # ------------------------------------------------------------ registering
 
-    def register(self, args: list[str], is_built: IsBuilt) -> None:
+    def register(self, args: list[str]) -> None:
         """Port of ``register-module-plan FROM MOD REF KIND``.
 
         ``args`` are the words passed to the Bash function (the callers use
@@ -176,21 +180,25 @@ class PlanState:
         """
         frm, mod, ref, kind = (args + ["", "", "", ""])[:4]
 
+        obsolete = obsolete_keyword(ref)
+        if obsolete is not None:
+            raise PlanError(obsolete)
+
         if kind == "skip":
             self.modver[f"{mod}.skip"] = "yes"
             if not self.modver.get(mod):
                 self.modver[mod] = mod
-        elif kind == "force":
+        elif kind == "unskip":
             self.modver.pop(f"{mod}.skip", None)
-            if not self.modver.get(mod):
-                self.modver[mod] = mod
-        elif kind == "keep":
-            mref = self.modver.get(mod, "")
-            #  Keep module only if already built
-            if mref:
-                m = parse_module_ref(mref)
-                if is_built(m.module, m.variant):
-                    self.modver[f"{mod}.keep"] = "yes"
+            #  The version of the plan (for <for-module>=<module> the one of
+            #  the module by default), its variant unless one is given
+            name = mod.rsplit("=", 1)[-1]
+            cur = self.modver.get(mod) or self.modver.get(name) or name
+            given = ref.split(":", 1)[0]
+            if "/" in given:
+                _, sep, version = cur.partition(":")
+                cur = f"{given}{sep}{version}"
+            self.modver[mod] = cur
         else:
             self.modver[mod] = ref
 
@@ -206,15 +214,18 @@ class PlanState:
         for_module = re.sub(r":.*", "", for_module, count=1, flags=re.DOTALL)
         for_module = re.sub(r"/.*", "", for_module, count=1, flags=re.DOTALL)
 
-        #  purge@ and force@ are removed from the modules of the command
-        #  line by the driver: anywhere else (a dependency, a plan) they are
-        #  an error
+        #  purge@, force@ and keep@ are removed from the modules of the
+        #  command line by the driver: anywhere else (a dependency, a plan)
+        #  they are an error
         name = parse_module_ref(modref).module
         for ref in (modref, self.modver.get(f"{for_module}={name}", ""), self.modver.get(name, "")):
             prefix = cli_prefix(ref)
             if prefix is not None:
                 return [modref, "default", "NONE", "NONE",
                         *words(f"error: {prefix} is only allowed on the command line ({ref})")]
+            obsolete = obsolete_keyword(ref)
+            if obsolete is not None:
+                return [modref, "default", "NONE", "NONE", *words(f"error: {obsolete}")]
 
         info = (parse_module_ref(modref).to_bash_array() + [""] * 4)[:4]
         module = info[0]
@@ -240,8 +251,6 @@ class PlanState:
 
         if self.modver.get(f"{module}.skip") == "yes":
             info[3] = "skip"
-        elif self.modver.get(f"{module}.keep") == "yes":
-            info[3] = f"keep:{info[3]}"
 
         return words(" ".join(info))
 
@@ -276,13 +285,11 @@ class PlanLoader:
         plugins_dir: Path,
         discriminants: Iterable[str] = (),
         cwd: Path | None = None,
-        is_built: IsBuilt | None = None,
     ):
         self.state = state
         self.plugins_dir = Path(plugins_dir)
         self.discriminants = set(discriminants)
         self.cwd = Path(cwd) if cwd is not None else Path(os.getcwd())
-        self.is_built = is_built or (lambda module, variant: False)
 
     def plan_file(self, name: str) -> Path:
         local = self.cwd / f".scbi-plan-{name}"
@@ -322,7 +329,7 @@ class PlanLoader:
             args: list[str] = []
             for p in parts:
                 args += p if isinstance(p, list) else words(p)
-            state.register(args, self.is_built)
+            state.register(args)
 
         def barrier(discs: str) -> bool:
             return check_barrier(variant, discs, self.discriminants)

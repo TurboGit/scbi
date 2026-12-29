@@ -15,7 +15,7 @@ def list_build_plan(plan: PlanState, kind: str = "", regex: str = "") -> list[st
     rows: list[tuple[str, str]] = []
     width = 0
     for module in assoc_keys(plan.modver):
-        if module.endswith((".skip", ".keep")):
+        if module.endswith(".skip"):
             continue
         if regex:
             try:
@@ -50,5 +50,5 @@ def list_build_plan(plan: PlanState, kind: str = "", regex: str = "") -> list[st
 
 
 def display_build_plan(plan: PlanState, kind: str = "", regex: str = "") -> list[str]:
-    count = sum(1 for m in plan.modver if not m.endswith((".skip", ".keep")))
+    count = sum(1 for m in plan.modver if not m.endswith(".skip"))
     return [f"There is {count} module(s) in the plan", *list_build_plan(plan, kind, regex)]

@@ -189,7 +189,7 @@ def ensure_running(driver) -> None:
     env = dict(driver.environ)
     #  a run of its own, not a worker of a parallel build
     for k in ("SCBI_TEST_PROGRESS", "SCBI_NESTED", "SCBI_PURGE_MODULES", "SCBI_FORCE_MODULES",
-              parallel.WORKER_ENV, parallel.STATE_ENV, parallel.SLOTS_ENV):
+              "SCBI_KEEP_MODULES", parallel.WORKER_ENV, parallel.STATE_ENV, parallel.SLOTS_ENV):
         env.pop(k, None)
     pkg = str(Path(scbi.__file__).resolve().parent.parent)
     env["PYTHONPATH"] = pkg + (f"{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")

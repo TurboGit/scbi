@@ -418,6 +418,8 @@ For example:
 	\code{gimp=lcms2/slow} & the variant \code{slow}, for \code{gimp} only (when it depends directly on \code{lcms2}) \\
 \end{tabularx}
 
+A reference tells \emph{what} is used: a module, its variant and its version. What is \emph{done} with the module in a run (build it again, purge it, keep it) is not part of the reference: it is given with a prefix on the command line (\seeref{cmdline-ref}).
+
 The parts of a reference are:
 
 \begin{description}
@@ -459,27 +461,28 @@ A version is a branch, a tag or a commit of the repository, or the version of an
 
 \begin{description}[font=\texttt]
 	\item[dev] \index{version!dev}The sources are the user's checkout (\seeref{userco}).
-	\item[keep] \index{version!keep}The module stays as it was last built: its sources are not updated and none of its steps is run. It is ignored when the module has not been built yet.
 	\item[skip] \index{version!skip}The module is ignored, as if it was not in the dependencies.
-	\item[force] \index{version!force}The default version is built, even when the build plan gives another version or skips the module.
+	\item[unskip] \index{version!unskip}Cancels a \code{skip} of the build plan. The version is the one the plan gives to the module, or the default one when it gives none. So is the variant, unless the reference has one: \code{lcms2/fast:unskip}. In a build plan, it cancels the \code{skip} of a plan loaded before.
 	\item[@] \index{version!@}On the command line only: the version given by the build plan, or the default one when the plan gives none.
 \end{description}
 
 \subsubsection{On the command line}
+\label{cmdline-ref}
 
-A variant or a version given on the command line overrides the build plan. A plain module name does not. So this command uses the reference of the plan \code{xyz}, and builds nothing if the plan skips the module:
+A variant or a version given on the command line overrides the one of the build plan. With a version, the module is built even when the plan skips it (a variant alone does not cancel the \code{skip}). A plain module name does not. So this command uses the reference of the plan \code{xyz}, and builds nothing if the plan skips the module:
 
 \cmd{scbi \ddash{}plan=xyz mod}
 
-while this one builds the default version whatever the plan says:
+while this one builds the module, with the variant and the version of the plan:
 
-\cmd{scbi \ddash{}plan=xyz mod:force}
+\cmd{scbi \ddash{}plan=xyz mod:unskip}
 
-Two prefixes can be added to the modules of the command line (and to the \code{modules} of an ini file), but not in a dependency nor in a build plan. They can be combined: \code{purge@force@c-gmp}.
+Prefixes can be added to the modules of the command line (and to the \code{modules} of an ini file), but not in a dependency nor in a build plan. \code{purge@} and \code{force@} can be combined: \code{purge@force@c-gmp}.
 
 \begin{description}
 	\item[force@] \index{force prefix}Builds this module even when it is up to date, as \ddash{}force does for all the modules (\seeref{force-prefix}).
 	\item[purge@] \index{purge prefix}Purges this module before building it, as \ddash{}purge does for all the modules (\seeref{purge-prefix}).
+	\item[keep@] \index{keep prefix}Keeps this module as it was last built (\seeref{keep-prefix}).
 \end{description}
 
 \subsection{Environment}
@@ -904,13 +907,13 @@ A build plan is used with the \ddash{}plan option:
 
 \cmd{scbi \ddash{}plan=next lcms2 aws}
 
-If a module is set to \code{skip} in the build plan, building its default version needs \code{force} on the command line:
+If a module is set to \code{skip} in the build plan, building it needs a version, or \code{unskip} for the one of the plan, on the command line:
 
-\cmd{scbi \ddash{}plan=next lcms2:force aws}
+\cmd{scbi \ddash{}plan=next lcms2:unskip aws}
 
 Variants of the build plan, separated with dots, can be given after its name. Here the variant \code{mpi} of the build plan \code{next} is set, and the groups with the barrier \code{= mpi} are used:
 
-\cmd{scbi \ddash{}plan=next/mpi lcms2:force aws}
+\cmd{scbi \ddash{}plan=next/mpi lcms2:unskip aws}
 
 The \code{scbi show \ddash{}build-plan} command lists the resulting build plan: all the modules with their variant and version (\seeref{listing}).
 
@@ -1178,7 +1181,7 @@ A build is recorded as complete once all its steps are done (\seeref{state-file}
 
 The module is still built in full with \ddash{}force or \ddash{}check-deps, when a function or a variable of the plug-in has changed (even when only these hooks use it), and when the \code{build} step itself put files in the install directory (they would be lost).
 
-\subsubsection{Building again or purging some modules}
+\subsubsection{Building again, purging or keeping some modules}
 \label{force-prefix}\index{force prefix}
 
 \ddash{}force and \ddash{}purge apply to all the modules built. To name the modules, use the prefixes \code{force@} and \code{purge@} on the command line:
@@ -1193,12 +1196,20 @@ builds \code{c-gmp} again, and \code{c-mpfr} only when it is not up to date.
 
 purges \code{c-gmp} only, and builds both modules.
 
+\label{keep-prefix}\index{keep prefix}
+
+\cmd{scbi \ddash{}deps \ddash{}update keep@c-gmp c-mpfr}
+
+keeps \code{c-gmp} as it was last built: its sources are not updated and none of its steps is run (but its testsuite with \ddash{}tests), even when it is not up to date.
+
 \begin{itemize}
 	\item The prefix applies to all the variants of the module handled in the run, or to the one given (\code{force@c-gmp/shared}).
 	\item It also applies when the module is reached first as a dependency of another module of the command line.
 	\item A module built again keeps its build id when nothing changed: the modules depending on it are not built again.
 	\item As with \ddash{}force, a \code{force@} module is not looked up in the binary stores.
 	\item With \ddash{}purge:only, only the \code{purge@} modules are purged and nothing is built. With \ddash{}purge, all the modules are purged.
+	\item \code{keep@} is ignored for a module (or a variant) not built yet: it is built.
+	\item A \code{keep@} module is neither built again by \ddash{}force nor purged by \ddash{}purge. \code{keep@} cannot be used with \code{force@} or \code{purge@} on the same module.
 \end{itemize}
 
 \subsubsection{Checking the dependencies}

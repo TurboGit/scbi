@@ -31,6 +31,19 @@ feature in detail.
 - **Rebuilds**: the modules with hooks of a testsuite or a `run` hook, and
   the modules depending on them, are rebuilt once: these hooks are no
   longer part of the build id (see *Builds*).
+- **Module references**: the versions `keep` and `force` are replaced, the
+  former ones are errors giving the new form (command line, ini files,
+  build plans, dependencies):
+  - `<module>:keep` is now the prefix `keep@<module>`, as `force@` and
+    `purge@`: on the command line and in the `modules` of an ini file only,
+    not in a build plan. It also works for a module without a reference in
+    the build plan, for one variant (`keep@<module>/<variant>`), and wins
+    over `--force` and `--purge`.
+  - `<module>:force` is now `<module>:unskip`: it cancels a `:skip` of the
+    build plan and has nothing to do with `force@`. A variant given with it
+    is used (it was ignored).
+  - A version given on the command line (`<module>:v2`) now builds the
+    module even when the build plan skips it.
 - **Ini files**: the precedence of the sections is fixed, a value which
   was ignored may now apply (see *Ini files*).
 

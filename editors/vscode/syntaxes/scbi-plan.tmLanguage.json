@@ -372,7 +372,7 @@
           "include": "#variable"
         },
         {
-          "match": "(?<=[:#])(?:dev|keep|skip|force)(?=\\s|$)",
+          "match": "(?<=[:#])(?:dev|skip|unskip)(?=\\s|$)",
           "name": "constant.language.version.scbi-plan"
         }
       ]

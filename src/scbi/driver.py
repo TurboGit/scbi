@@ -89,7 +89,8 @@ USAGE_OPTIONS = """
       | --standalone             create a standalone source archive
    -l | --log:n                  log display control yes|no|on-failure
    -f | --force                  force rebuild, do not check build id
-                                 (force@<module>: this module only)
+                                 (force@<module>: this module only,
+                                 keep@<module>: this module not built)
    -p | --purge[:only]           remove build directory, build eventually
                                  (purge@<module>: this module only)
       | --safe                   clean-up build directory before configure
@@ -178,6 +179,9 @@ class Driver:
         #  module -> the variants to purge (to build), None: all of them
         self.purge_modules: dict[str, set[str] | None] = {}
         self.force_modules: dict[str, set[str] | None] = {}
+        self.keep_modules: dict[str, set[str] | None] = {}
+        #  the keep@ builds: (target, module, variant) -> kept (is_kept)
+        self._kept: dict[tuple[str, str, str], bool] = {}
         self.ini_subcmd = ""
         #  the modules of the build (planned_modules)
         self._planned: list[tuple[str, str, str, str, str]] | None = None
@@ -1003,7 +1007,7 @@ class Driver:
         if self.get("DO_CLEAR_CACHE") == "yes":
             shutil.rmtree(f"{bdir}/.cache", ignore_errors=True)
 
-        #  purge@ and force@ removed first: the modules of the command line
+        #  purge@, force@ and keep@ removed first: the modules of the command line
         #  set their variant and version in the plan without them
         self.split_cli_prefixes()
 
@@ -1050,7 +1054,7 @@ class Driver:
             plan_cached = True
             self.load_cached_plan(cached_plan)
         elif self.get("SCBI_PLAN"):
-            loader = PlanLoader(self.plan, plugins, self.discriminants, Path.cwd(), self.is_built)
+            loader = PlanLoader(self.plan, plugins, self.discriminants, Path.cwd())
             try:
                 loader.load(self.get("SCBI_PLAN"))
             except PlanError as e:
@@ -1183,12 +1187,19 @@ class Driver:
         return os.path.isdir(f"{tdf}/install")
 
     def set_module_ref(self, modref: str) -> None:
-        """Port of ``set-module-ref``."""
+        """Port of ``set-module-ref``. A version given cancels the skip of
+        the build plan (not a variant alone)."""
         r = (parse_module_ref(modref).to_bash_array() + [""] * 4)
         module, variant, kind, ref = r[:4]
         if variant != "default" or kind.upper() != "NONE" or ref.upper() != "NONE":
-            self.plan.register(["set", *words(module), *words(re.sub(r"^.*=", "", modref, flags=re.DOTALL)),
-                                *words(ref)], self.is_built)
+            try:
+                self.plan.register(["set", *words(module),
+                                    *words(re.sub(r"^.*=", "", modref, flags=re.DOTALL)), *words(ref)])
+            except PlanError as e:
+                self.log.elog(e.module, e.message)
+                raise Exit(1) from None
+            if ref.upper() != "NONE" and ref != "skip":
+                self.plan.modver.pop(f"{module}.skip", None)
 
     def rewrite_module_plan(self, quiet: bool = False) -> int:
         """Port of ``rewrite-module-plan``: auto variants, then the
@@ -1215,7 +1226,7 @@ class Driver:
             f = read_fields(line, 3)
             e, k, v = f
             if e == "0":
-                self.plan.register(["auto", *words(k), *words(v)], self.is_built)
+                self.plan.register(["auto", *words(k), *words(v)])
             elif e == "1":
                 #  the report log of the module (k: <formodule>=<module>
                 #  for a module referenced with @for)
@@ -1346,6 +1357,7 @@ class Driver:
             self.set("STEPS", "")
             self.purge_modules = {}
             self.force_modules = {}
+            self.keep_modules = {}
 
         bdir = Path(self.get("SCBI_BDIR"))
         bdir.mkdir(parents=True, exist_ok=True)
@@ -1443,16 +1455,17 @@ class Driver:
             self.log.ilog("build", f"binary store: {left} write(s) pending, in the background"
                                    " (scbi binary-store --pending)")
 
-    # -------------------------------------------------------- purge@ force@
+    # -------------------------------------------------------- purge@ force@ keep@
 
     #  prefix -> (attribute, variable of the workers of a parallel build)
     CLI_TABLES: ClassVar[dict[str, tuple[str, str]]] = {"purge@": ("purge_modules", "SCBI_PURGE_MODULES"),
-                  "force@": ("force_modules", "SCBI_FORCE_MODULES")}
+                  "force@": ("force_modules", "SCBI_FORCE_MODULES"),
+                  "keep@": ("keep_modules", "SCBI_KEEP_MODULES")}
 
     def split_cli_prefixes(self) -> None:
-        """The purge@ and force@ prefixes removed from the modules of the
-        command line (and of the ini file), the modules recorded in
-        purge_modules and force_modules."""
+        """The purge@, force@ and keep@ prefixes removed from the modules of
+        the command line (and of the ini file), the modules recorded in
+        purge_modules, force_modules and keep_modules."""
         from scbi import parallel
         from scbi.modref import parse_module_ref, split_prefixes
 
@@ -1476,11 +1489,17 @@ class Driver:
                 add(getattr(self, self.CLI_TABLES[prefix][0]), ref)
             modules.append(ref)
         self.modules = modules
+        for module, kept in self.keep_modules.items():
+            for prefix in ("purge@", "force@"):
+                table = getattr(self, self.CLI_TABLES[prefix][0])
+                if module in table and (kept is None or table[module] is None or kept & table[module]):
+                    self.log.elog("build", f"{module}: keep@ and {prefix} cannot be used together")
+                    raise Exit(1)
 
     def cli_modules_env(self) -> dict[str, str]:
-        """The purge@ and force@ modules for the workers
-        (SCBI_PURGE_MODULES, SCBI_FORCE_MODULES), the empty ones left
-        out."""
+        """The purge@, force@ and keep@ modules for the workers
+        (SCBI_PURGE_MODULES, SCBI_FORCE_MODULES, SCBI_KEEP_MODULES), the
+        empty ones left out."""
         out = {}
         for attr, var in self.CLI_TABLES.values():
             table = getattr(self, attr)
@@ -1501,9 +1520,21 @@ class Driver:
         return self._selected(self.purge_modules, module, variant)
 
     def is_forced(self, module: str, variant: str) -> bool:
-        """A module built even when up to date: --force, or given as
-        force@<module>[/<variant>]."""
+        """A module built even when up to date: --force (not a module
+        kept), or given as force@<module>[/<variant>]."""
+        if self.is_kept(module, variant):
+            return False
         return self.get("DO_FORCE") == "yes" or self._selected(self.force_modules, module, variant)
+
+    def is_kept(self, module: str, variant: str) -> bool:
+        """A module given as keep@<module>[/<variant>] and already built.
+        Decided at the first call: a module built by this run is not kept."""
+        if not self._selected(self.keep_modules, module, variant):
+            return False
+        key = (self.get("SCBI_TARGET"), module, variant)
+        if key not in self._kept:
+            self._kept[key] = self.is_built(module, variant)
+        return self._kept[key]
 
     # ------------------------------------------------------------ progress
 

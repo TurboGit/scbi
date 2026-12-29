@@ -41,7 +41,7 @@ xxxx/xx/xx xx:xx:xx : mainmult (FAILED) use <debug> option for debug
 """)
 
     # echo ========== lib1 forced
-    t.runs('./scbi --plan=skip --deps lib1:force')
+    t.runs('./scbi --plan=skip --deps lib1:unskip')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Building lib1 [default] (master)
@@ -61,7 +61,7 @@ xxxx/xx/xx xx:xx:xx : End Building lib1 [default] (master)
     t.sh('rm -fr .root/builds/install .root/builds/.logs')
 
     # echo ========== lib1 forced on mainmult
-    t.runs('./scbi --plan=skip --deps lib1:force mainmult')
+    t.runs('./scbi --plan=skip --deps lib1:unskip mainmult')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Building lib1 [default] (master)

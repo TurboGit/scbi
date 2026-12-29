@@ -317,7 +317,7 @@ class Builder:
         mver = get_version_number((words(mver) or [""])[0])
         nref = "0" if ref.upper() == "NONE" else get_version_number((words(ref) or [""])[0])
 
-        #  --force, force@<module>
+        #  --force, force@<module> (not a module kept)
         forced = self.d.is_forced(module, variant)
         if forced:
             self.states.update_build(module, variant, lambda s: s.steps.clear())
@@ -505,7 +505,7 @@ class Builder:
         if idir.upper() == "NONE":
             self.ilog(module, "skip global install")
             return True, idir
-        if (ref.split(":", 1)[0] != "keep" and self.get("DO_INSTALL") != "no"
+        if (not self.d.is_kept(module, variant) and self.get("DO_INSTALL") != "no"
                 and os.path.isdir(f"{tvdir}/install")):
             bdir = self.get("SCBI_BDIR")
             idest = idir.replace(bdir, "<sandbox>", 1) if bdir else idir
@@ -699,6 +699,9 @@ class Builder:
             do_purge = selected or purge == "yes"
         else:
             do_purge = purge in ("yes", "only")
+        #  checked before the build: a module built by this run is not kept
+        if d.is_kept(module, variant):
+            do_purge = False
         if do_purge:
             self.ilog(module, "%BPurging", f"%t{module}%c", "for", f"{self.get('SCBI_TARGET')}/{variant}")
             if os.path.isdir(f"{bdir}/{module}"):
@@ -774,7 +777,7 @@ class Builder:
     def handle_meta_module(self, formodule: str, meta: str, variant: str, ref: str,
                            depends_kind: str, is_aggregated: str, log: str) -> int:
         """Port of ``handle-meta-module``; returns the status."""
-        from scbi.plan import PlanLoader
+        from scbi.plan import PlanError, PlanLoader
 
         d = self.d
         bdir = self.get("SCBI_BDIR")
@@ -786,8 +789,12 @@ class Builder:
             name = d.runner().hook_value(meta, variant, "plan", [self.get("SCBI_PLAN")], d.plan,
                                          self.modules_list) or ""
             first = (words(name) or [""])[0]
-            PlanLoader(d.plan, Path(self.get("SCBI_PLUGINS")), d.discriminants, Path.cwd(),
-                       d.is_built).load(first)
+            try:
+                PlanLoader(d.plan, Path(self.get("SCBI_PLUGINS")), d.discriminants,
+                           Path.cwd()).load(first)
+            except PlanError as e:
+                d.log.elog(e.module, e.message)
+                raise Exit(1) from None
 
         dry = self.get("DRY_RUN") == "yes"
         if not dry:
@@ -1326,7 +1333,7 @@ class Builder:
                         module, variant, kind, ref, log, tvdir) -> tuple[int, str]:
         d = self.d
         bdir = self.get("SCBI_BDIR")
-        keep = ref.split(":", 1)[0] == "keep"
+        keep = d.is_kept(module, variant)
         if keep:
             steps = self.get("STEPS")
             for s in ("setup", "config", "build", "install", "wrapup"):

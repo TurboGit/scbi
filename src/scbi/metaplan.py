@@ -18,6 +18,8 @@ import re
 from pathlib import Path
 
 from scbi.bashcompat import assoc_keys, words
+from scbi.errors import Exit
+from scbi.plan import PlanError
 from scbi.plugin import formats
 
 
@@ -109,7 +111,11 @@ def propagate_meta_versions(driver) -> int:
         new: list[str] = []
         for key in mods:
             for m, modref in handle_meta(driver, runner, snapshot, key):
-                plan.register(["meta", *words(m), *words(modref)], driver.is_built)
+                try:
+                    plan.register(["meta", *words(m), *words(modref)])
+                except PlanError as e:
+                    driver.log.elog(key.rsplit("=", 1)[-1], e.message)
+                    raise Exit(1) from None
                 if may_be_meta(plugins, m):
                     new.append(m)
         mods = new

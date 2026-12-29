@@ -41,10 +41,10 @@ xxxx/xx/xx xx:xx:xx : End Building mainlib [default] (master)
 
     t.sh('cp .root/repos/lib1-changed.bundle .root/repos/lib1.bundle')
 
-    t.runs('./scbi --plan=keep --deps --update --tests lib1:keep mainlib')
+    t.runs('./scbi --plan=keep --deps --update --tests keep@lib1 mainlib')
 
     t.clean_diff("""\
-xxxx/xx/xx xx:xx:xx : Building lib1 [variant-no-patch] (keep:master)
+xxxx/xx/xx xx:xx:xx : Building lib1 [variant-no-patch] (master)
 xxxx/xx/xx xx:xx:xx : native x86_64-linux-gnu
 xxxx/xx/xx xx:xx:xx : steps: tests
 xxxx/xx/xx xx:xx:xx : no update, keep current build
@@ -53,7 +53,7 @@ xxxx/xx/xx xx:xx:xx : tests [variant-no-patch] starting
 main
 liba.C master
 xxxx/xx/xx xx:xx:xx : tests [variant-no-patch] completed
-xxxx/xx/xx xx:xx:xx : End Building lib1 [variant-no-patch] (keep:master)
+xxxx/xx/xx xx:xx:xx : End Building lib1 [variant-no-patch] (master)
 
 xxxx/xx/xx xx:xx:xx : Building mainlib [default] (master)
 xxxx/xx/xx xx:xx:xx : native x86_64-linux-gnu

@@ -65,7 +65,7 @@ def load_plan(driver, name: str) -> int:
     driver.set("SCBI_PLAN", plan)
     if plan:
         loader = PlanLoader(driver.plan, Path(driver.get("SCBI_PLUGINS")), driver.discriminants,
-                            Path.cwd(), driver.is_built)
+                            Path.cwd())
         try:
             loader.load(plan)
         except PlanError as e:

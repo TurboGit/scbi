@@ -5,7 +5,7 @@ def test(t):
 xxxx/xx/xx xx:xx:xx : Module lib1 marked to be skipped
 """)
 
-    t.runs('./scbi --plan=skipforce lib1:force')
+    t.runs('./scbi --plan=skipforce lib1:unskip')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Building lib1 [variant-no-patch] (v1)
@@ -27,7 +27,7 @@ xxxx/xx/xx xx:xx:xx : End Building lib1 [variant-no-patch] (v1)
 xxxx/xx/xx xx:xx:xx : Module lib1 marked to be skipped
 """)
 
-    t.runs('./scbi --plan=skipforceg lib1:force')
+    t.runs('./scbi --plan=skipforceg lib1:unskip')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Building lib1 [variant-no-patch] (v1)
@@ -40,7 +40,7 @@ xxxx/xx/xx xx:xx:xx : End Building lib1 [variant-no-patch] (v1)
 
     t.nruns('./scbi --plan=skipforcefor --deps mainlib')
 
-    t.runs('./scbi --plan=skipforcefor mainlib=lib1:force --deps mainlib')
+    t.runs('./scbi --plan=skipforcefor mainlib=lib1:unskip --deps mainlib')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Building lib1 [variant-no-patch] (v1)
@@ -64,11 +64,11 @@ xxxx/xx/xx xx:xx:xx : End Building mainlib [default] (master)
 
     #  Delete lib1 & mainlib to ensure recompilation later
 
-    t.sh('./scbi --quiet --plan=skipforceuse --purge:only --deps lib1:force mainlib')
+    t.sh('./scbi --quiet --plan=skipforceuse --purge:only --deps lib1:unskip mainlib')
 
     t.nruns('./scbi --plan=skipforceuse --deps mainlib')
 
-    t.runs('./scbi --plan=skipforceuse lib1:force --deps mainlib')
+    t.runs('./scbi --plan=skipforceuse lib1:unskip --deps mainlib')
 
     t.clean_diff("""\
 xxxx/xx/xx xx:xx:xx : Using cached module plan (xxxxxxxxxxxxxxxxxxxx)

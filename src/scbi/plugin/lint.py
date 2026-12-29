@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from scbi.modref import cli_prefix, strip_host
+from scbi.modref import cli_prefix, obsolete_keyword, strip_host
 from scbi.plugin import catalog, yamlfmt
 from scbi.plugin.model import Commands, EnvOp, EnvOps, Guarded, LocalAssign, SourceEntry, Values, guarded_branches
 
@@ -375,8 +375,8 @@ class Linter:
                     self.error("inherit", f"inherit from {inh.parent}: no function {f}")
 
     def check_cli_prefixes(self) -> None:
-        """purge@ and force@ are for the command line only, not in a
-        dependency."""
+        """purge@, force@ and keep@ are for the command line only, not in a
+        dependency; the former versions keep and force."""
         for key in _DEP_HOOKS:
             if key not in self.data:
                 continue
@@ -390,6 +390,9 @@ class Linter:
                         prefix = cli_prefix(w)
                         if prefix is not None:
                             self.error(key, f"{w}: {prefix} is only allowed on the command line")
+                        obsolete = obsolete_keyword(w)
+                        if obsolete is not None:
+                            self.error(key, obsolete)
 
     def check_source_tree(self) -> None:
         """source-tree: each from a dependency (depends, build-depends, any

@@ -37,21 +37,17 @@ class Node:
     plan_key: str = ""
 
     @property
-    def keep(self) -> bool:
-        return self.ref.startswith("keep:")
-
-    @property
     def version(self) -> str:
-        """The version of the reference (keep: removed)."""
-        return self.ref[len("keep:"):] if self.keep else self.ref
+        """The version of the reference."""
+        return self.ref
 
 
 def plan_modules(driver) -> list[str]:
-    """The modules of the build plan (not the @for, skipped nor kept
+    """The modules of the build plan (not the @for nor the skipped
     entries), replaced by their replacement (scbi.plugin.replace)."""
     plan = driver.plan
     mods = [driver.registry.replacement(m) for m in assoc_keys(plan.modver)
-            if "=" not in m and not m.endswith((".skip", ".keep")) and plan.modver.get(f"{m}.skip") != "yes"]
+            if "=" not in m and not m.endswith(".skip") and plan.modver.get(f"{m}.skip") != "yes"]
     return list(dict.fromkeys(mods))
 
 

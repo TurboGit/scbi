@@ -163,7 +163,8 @@ class Prefetcher:
         """Submit the jobs of the modules ``planned`` (formodule, module,
         variant, kind, ref), in build order."""
         for _formodule, module, variant, kind, ref in planned:
-            if variant == "native" or kind == "DEV" or ref in ("skip", "keep"):
+            if variant == "native" or kind == "DEV" or ref == "skip" \
+                    or self.d.is_kept(module, variant):
                 continue
             try:
                 if kind == "BRANCH" and self.d.get("ARCHIVE_CACHE") == "yes" \

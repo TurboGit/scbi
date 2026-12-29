@@ -159,6 +159,44 @@ def test_replace(tmp_path):
     assert s.module_ref("plib")[3] == "skip"
 
 
+@pytest.mark.parametrize("text, module, parent, expected", [
+    #  the reference of the plan
+    ("lib/x:v1\nlib:skip\nlib:unskip\n", "lib", "@root", ["lib", "x", "BRANCH", "v1"]),
+    ("lib/x:#1\nlib:skip\nlib/y:unskip\n", "lib", "@root", ["lib", "y", "VERSION", "1"]),
+    ("lib/x:v1\nlib:skip\nlib/default:unskip\n", "lib", "@root", ["lib", "default", "BRANCH", "v1"]),
+    ("lib/x:v1\n[\n  lib\n] :skip\n[\n  lib\n] :unskip\n", "lib", "@root", ["lib", "x", "BRANCH", "v1"]),
+    #  none: the default version
+    ("lib:unskip\n", "lib", "@root", ["lib", "default", "NONE", "NONE"]),
+    ("lib/y:unskip\n", "lib", "@root", ["lib", "y", "NONE", "NONE"]),
+    #  for a module only
+    ("lib/x:v1\nlib:skip\n@for app use lib:unskip\n", "lib", "app", ["lib", "x", "BRANCH", "v1"]),
+    ("lib/x:v1\nlib:skip\n@for app use lib:unskip\n", "lib", "@root", ["lib", "x", "BRANCH", "skip"]),
+    #  in a plan, a version does not cancel a skip
+    ("lib:skip\nlib:v2\n", "lib", "@root", ["lib", "default", "BRANCH", "skip"]),
+])
+def test_unskip(tmp_path, text, module, parent, expected):
+    assert load(tmp_path, text).module_ref(module, parent) == expected
+
+
+def test_unskip_loaded_plan(tmp_path):
+    s = load(tmp_path, "@load base\nlib:unskip\n", base="lib:v1\nlib:skip\n")
+    assert s.module_ref("lib") == ["lib", "default", "BRANCH", "v1"]
+
+
+@pytest.mark.parametrize("text, message", [
+    ("lib:keep\n", "lib:keep: use keep@lib"),
+    ("lib:force\n", "lib:force: use lib:unskip"),
+    ("@set V = force\nlib:$V\n", "lib:force: use lib:unskip"),
+    ("@for app use lib:keep\n", "lib:keep: use keep@lib"),
+    ("@on deb use lib:force\n", "lib:force: use lib:unskip"),
+    ("[\n  lib/x\n] :force\n", "lib/x:force: use lib/x:unskip"),
+])
+def test_obsolete_keywords(tmp_path, text, message):
+    with pytest.raises(PlanError) as e:
+        load(tmp_path, text, discs=["deb"])
+    assert message in e.value.message
+
+
 def test_ref_with_pattern(tmp_path):
     s = load(tmp_path, "m1/var:1.2.3\n@ref m2 as m1 version v/^([0-9]).([0-9])/\n")
     assert s.modver["m2"] == "m2/var:v12"

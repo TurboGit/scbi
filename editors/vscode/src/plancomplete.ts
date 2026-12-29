@@ -52,9 +52,8 @@ const VARIANTS: PlanItem[] = [
 
 const VERSIONS: PlanItem[] = [
   { label: "dev", kind: "version", insert: "dev", detail: "the sources of the user's checkout" },
-  { label: "keep", kind: "version", insert: "keep", detail: "not rebuilt, kept as built last time" },
   { label: "skip", kind: "version", insert: "skip", detail: "ignored, as if not a dependency" },
-  { label: "force", kind: "version", insert: "force", detail: "enabled even if skipped elsewhere" },
+  { label: "unskip", kind: "version", insert: "unskip", detail: "used even if skipped elsewhere" },
 ];
 
 function keyword(word: string, detail: string): PlanItem {

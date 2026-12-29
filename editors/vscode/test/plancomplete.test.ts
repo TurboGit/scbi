@@ -39,9 +39,9 @@ test("variants, versions, variables", () => {
   assert.deepEqual(labels("] /"), [3, ["native", "auto"]]);
   assert.deepEqual(labels("] /+a"), [4, ["native", "auto"]]);
   assert.deepEqual(labels("lib/variant-no")[0], 4);
-  assert.deepEqual(labels("c-gmp/fast:d"), [11, ["dev", "keep", "skip", "force"]]);
-  assert.deepEqual(labels("c-gmp:#"), [7, ["dev", "keep", "skip", "force"]]);
-  assert.deepEqual(labels("@on deb use c-gmp:"), [18, ["dev", "keep", "skip", "force"]]);
+  assert.deepEqual(labels("c-gmp/fast:d"), [11, ["dev", "skip", "unskip"]]);
+  assert.deepEqual(labels("c-gmp:#"), [7, ["dev", "skip", "unskip"]]);
+  assert.deepEqual(labels("@on deb use c-gmp:"), [18, ["dev", "skip", "unskip"]]);
   assert.deepEqual(labels("c-gmp:$V"), [6, ["$VER", "$PV"]]);
   assert.deepEqual(planCompletion("] :${", DATA).items.map((i) => i.insert), ["${VER}", "${PV}"]);
   assert.deepEqual(labels("mainlib=c-l"), [8, ["c-gmp", "c-lcms2"]]);
