@@ -89,12 +89,16 @@ lib1 [other]: kept
         t.grep('Module lib1 marked to be skipped')
         t.ngrep('Building lib1')
     # also as a dependency, and in a parallel build
-    t.nruns('./scbi --plan=skipforceuse --deps mainlib')
+    t.runs('./scbi --plan=skipforce --dry-run --deps mainlib')
+    t.grep('mainlib')
+    t.ngrep('^lib1')
     for opt in ('', '--parallel '):
-        t.runs(f'./scbi {opt}--plan=skipforceuse --deps lib1/variant-no-patch:v1 mainlib')
+        t.runs(f'./scbi {opt}--plan=skipforce --deps lib1/variant-no-patch:v1 mainlib')
         t.ngrep('the build was sequential')
         t.grep('End Building lib1 .variant-no-patch. (v1)')
         t.grep('End Building mainlib')
+    t.runs('./scbi --plan=skipforce --dry-run --deps lib1:v1 mainlib')
+    t.grep('^lib1')
 
     # in a plan loading another one
     t.sh('printf "@load skipforce\\nlib1:unskip\\n" > scripts.d/.plan-unskip')
