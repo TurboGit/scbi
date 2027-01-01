@@ -2,6 +2,8 @@
 plugin: c-foo
 #       ^^^^^ string.unquoted.plain.out.yaml
 #       ^^^^^ - entity.name.function.command.scbi
+targets: '*mingw*'
+#         ^^^^^^^ string.quoted.single.yaml
 vcs:
   url: https://example.org/foo
 #      ^^^^^^^^^^^^^^^^^^^^^^^ - entity.name.function.command.scbi

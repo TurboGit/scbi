@@ -71,6 +71,15 @@ test("schema from the driver", async () => {
   assert.ok(schema.properties["archive-sha256"].description.startsWith("The SHA-256"));
   assert.ok(JSON.stringify(schema.properties["archive-sha256"]).includes("[0-9A-Fa-f]{64}"));
   assert.ok(schema.properties.license.description.startsWith("The license"));
+  //  the * of the patterns shown in the help on hover
+  assert.ok(schema.properties.targets.markdownDescription.includes('"\\*mingw\\*"'));
+});
+
+test("targets hook checked by the driver", async () => {
+  const lint = await driver(lintArgs("/w/edit.yaml"), "plugin: edit\ntargets: mingw\nconfig: make\n", tmpdir());
+  assert.deepEqual(parseLintOutput(lint.stdout).map((i) => [i.line, i.level, i.hook]), [[2, "error", "targets"]]);
+  const ok = await driver(lintArgs("/w/edit.yaml"), "plugin: edit\ntargets: '*mingw*'\nconfig: make\n", tmpdir());
+  assert.deepEqual(parseLintOutput(ok.stdout), []);
 });
 
 test("sections: parse, task and shell arguments", () => {

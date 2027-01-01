@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Plug-ins: the new hook `targets` (the targets a module can be built
+  for, `'*mingw*'`) is completed, described on hover and checked as you
+  type, with an `scbi` which has it.
+
 ## 0.6.0
 
 - Plug-ins: the function `build-info` and the built-in `source-refs` are
