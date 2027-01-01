@@ -50,6 +50,13 @@ def test_invalid(validator, data):
     assert list(validator.iter_errors(data))
 
 
+def test_targets(validator):
+    for value in ("*mingw*", ["*mingw*", "x86_64-*"], {"cross": {"_": "*mingw*"}}):
+        assert list(validator.iter_errors({"targets": value})) == []
+    #  the patterns readable in the Markdown help of the editors
+    assert '"\\*mingw\\*"' in schema()["properties"]["targets"]["markdownDescription"]
+
+
 def test_build_target(validator):
     #  build-<target>, but build-depends is not one
     props = schema()["patternProperties"]

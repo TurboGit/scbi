@@ -111,7 +111,8 @@ def _hook(hook: str) -> dict:
     more = f"{kind}; parameters: {params}" + ("; cumulative (common, then each variant)" if spec.cumulative else "")
     return {
         "description": f"{text}\n({more})",
-        "markdownDescription": f"{text}\n\n*{more}*",
+        #  the * of the text (patterns) is not an emphasis
+        "markdownDescription": text.replace("*", "\\*") + f"\n\n*{more}*",
         "anyOf": [body, qualified],
     }
 
