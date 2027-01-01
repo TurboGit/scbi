@@ -1,5 +1,7 @@
 plugin: c-mingw-header
 
+targets: '*mingw*'
+
 vcs:
   proxy: default
   options: none
@@ -11,13 +13,6 @@ depends:
 
 env:
   - add-to-var C_INCLUDE_PATH $PREFIX/include
-
-setup: |-
-  if $TARGET =~ "^(?:.*mingw.*)$":
-      true
-  else:
-      echo $TARGET not supported for mingw.
-      false
 
 out-of-tree: true
 

@@ -1,5 +1,7 @@
 plugin: c-win32ada
 
+targets: '*mingw*'
+
 vcs:
   proxy: default
   options: none

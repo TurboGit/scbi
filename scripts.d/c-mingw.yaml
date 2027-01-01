@@ -1,5 +1,7 @@
 plugin: c-mingw
 
+targets: '*mingw*'
+
 vcs:
   proxy: default
   options: none
@@ -12,13 +14,6 @@ depends:
 build-depends:
   - c-sandbox
   - c-pgcc
-
-setup: |-
-  if $TARGET =~ "^(?:.*mingw.*)$":
-      true
-  else:
-      echo $TARGET not supported for mingw.
-      return 1
 
 out-of-tree: true
 

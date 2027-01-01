@@ -5,7 +5,8 @@ modules:
   - c-ada-toml
   - c-libgpr
   - c-gnatcoll
-  - c-win32ada
-  - c-wposix
+  - if target =~ mingw:
+      - c-win32ada
+      - c-wposix
   - c-aws
   - c-templates-parser

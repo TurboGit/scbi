@@ -1,5 +1,7 @@
 plugin: c-wposix
 
+targets: '*mingw*'
+
 vcs:
   proxy: default
   options: none
@@ -25,12 +27,7 @@ config:
 build:
   _: make PROCESSORS=$SCBI_JOBS
   cross:
-    _: |-
-      if $TARGET =~ "^(?:.*mingw.*)$":
-          make
-      else:
-          echo Cannot build for target : $TARGET
-          false
+    _: make
 
 install: make install
 
