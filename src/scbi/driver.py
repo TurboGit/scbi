@@ -1368,6 +1368,7 @@ class Driver:
         builder = Builder(self)
         #  a module given twice is built once
         self.modules = list(dict.fromkeys(self.modules))
+        self.check_targets(builder)
         if self.get("DEPS") != "yes" and len(self.modules) > 1:
             #  without --deps the modules are built in the order of the
             #  command line: a module after its dependencies
@@ -1424,6 +1425,21 @@ class Driver:
 
             Standalone(builder).create(self.modules)
         return 0
+
+    def check_targets(self, builder) -> None:
+        """The modules which cannot be built for the target (``targets``
+        hook) reported before anything is built."""
+        from scbi import parallel
+        from scbi.walker import unsupported_targets
+
+        if parallel.is_worker(self):
+            return
+        errors = unsupported_targets(builder, self.modules)
+        assert self.log is not None
+        for module, error in errors:
+            self.log.elog_raw(module, error)
+        if errors:
+            raise Exit(1)
 
     def binary_store_spool(self, when: str) -> None:
         """The writes queued for the asynchronous binary stores

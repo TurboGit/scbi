@@ -556,6 +556,11 @@ class Linter:
             for it in items:
                 if isinstance(it, str) and "$" not in it and it.lower() not in CHOICES[hook]:
                     self.error(label, f"{it!r} is not one of {'/'.join(CHOICES[hook])}")
+        if isinstance(body, Values) and hook == "targets":
+            for it in items:
+                for pattern in it.split() if isinstance(it, str) else ():
+                    if not any(c in pattern for c in "*?[-$"):
+                        self.error(label, f"{pattern!r} matches no target triplet (*{pattern}* ?)")
         if isinstance(body, Values) and hook == "isolate":
             for it in items:
                 if (isinstance(it, str) and not it.startswith(("/", "$", "~"))

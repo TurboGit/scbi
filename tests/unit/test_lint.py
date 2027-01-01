@@ -42,6 +42,7 @@ out-of-tree: false
     ("env: {cross: {cross: [set-var A b]}}\n", (ERROR, "env.cross.cross", "nested cross")),
     ("vcs: {proxy: none, options: none}\n", (ERROR, "vcs", "missing fields ['protocol', 'url']")),
     ("out-of-tree: maybe\n", (ERROR, "out-of-tree", "'maybe' is not one of true/false")),
+    ("targets: mingw\n", (ERROR, "targets", "'mingw' matches no target triplet (*mingw* ?)")),
     ("aggregate: all\n", (ERROR, "aggregate", "'all' is not one of direct/recursive/no")),
     ("env: [frob-var A b]\n", (ERROR, "env", "unknown environment action 'frob-var'")),
     ("env: [mkdir $PREFIX/x]\n", (ERROR, "env", "unknown environment action 'mkdir' (renamed make-dir)")),
@@ -57,6 +58,10 @@ def test_errors(text, expected):
     assert errors, found
     if expected:
         assert expected in errors
+
+
+def test_targets():
+    assert issues("targets: ['*mingw*', x86_64-linux-gnu]\n") == []
 
 
 def test_all_problems_reported():

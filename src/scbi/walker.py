@@ -306,17 +306,17 @@ def _int(value: str) -> int:
         return 0
 
 
-def default_modules(builder, modrefs: list[str]) -> set[str]:
-    """The modules (``module+variant+ref``) which are a default dependency
-    (``depends``, ``modules`` or the command line) of a module of a build
-    with --deps of ``modrefs``: for the final step, run once per module
-    when it is first reached, maybe as a build or tests dependency.
-    Same walk as the build (Builder.handle_all_depends, scbi.parallel); the
-    modules of a meta-module with a plan hook, resolved with another build
-    plan, are not walked."""
+def visit_build(builder, modrefs: list[str], built: Callable[[str, str, str], None] | None = None,
+                reached: Callable[[str, str], None] | None = None, deps: bool = True) -> None:
+    """Same walk as the build of ``modrefs`` (Builder.handle_module,
+    scbi.parallel), with --deps or not (``deps``). ``built`` is called once
+    per module built, before its dependencies: (the plug-in needing it or
+    @root, module, variant); ``reached`` each time a module is reached:
+    (``module+variant+ref``, the depends kind). The modules of a meta-module
+    with a plan hook, resolved with another build plan, are not walked. An
+    error stops the walk: it is reported when the module is built."""
     d = builder.d
     reg = d.registry
-    found: set[str] = set()
     seen: set[str] = set()
     hooks = [("build-depends", "build"), ("depends", "default")]
     if d.get("DO_TEST") != "no":
@@ -328,8 +328,8 @@ def default_modules(builder, modrefs: list[str]) -> set[str]:
         if ref == "skip" or reg.plugin_file(module) is None or builder.is_host_dep(modref):
             return
         key = f"{module}+{variant}+{ref}"
-        if kind == "default":
-            found.add(key)
+        if reached is not None:
+            reached(key, kind)
         if key in seen:
             return
         seen.add(key)
@@ -339,14 +339,22 @@ def default_modules(builder, modrefs: list[str]) -> set[str]:
                 module, variant, "only-explicit-build", [*args, variant], d.plan,
                 builder.modules_list) or "").upper() in ("TRUE", "YES"):
             return
+        if built is not None:
+            built(formodule, module, variant)
         if reg.loaded.get(f"{module}.{variant}") == "meta":
-            for m in builder.get_all_depends(module, variant, "build-depends"):
-                visit(module, m, "build")
+            if deps:
+                for m in builder.get_all_depends(module, variant, "build-depends"):
+                    visit(module, m, "build")
+            elif any(get_hook(reg, module, variant, step, runner.cross) for step in ("setup", "wrapup")):
+                #  only its steps are run (Builder.handle_meta_module)
+                return
             if get_hook(reg, module, variant, "plan", runner.cross):
                 return
             for m in words("\n".join(runner.variant_values(
                     module, variant, "modules", [*args, variant], d.plan, builder.modules_list))):
                 visit(module, m, "default")
+            return
+        if not deps:
             return
         for hook, dkind in hooks:
             for m in builder.get_all_depends(module, variant, hook):
@@ -358,6 +366,34 @@ def default_modules(builder, modrefs: list[str]) -> set[str]:
     except Exit:
         #  reported when the module is built
         pass
+
+
+def default_modules(builder, modrefs: list[str]) -> set[str]:
+    """The modules (``module+variant+ref``) which are a default dependency
+    (``depends``, ``modules`` or the command line) of a module of a build
+    with --deps of ``modrefs``: for the final step, run once per module
+    when it is first reached, maybe as a build or tests dependency."""
+    found: set[str] = set()
+
+    def reached(key: str, kind: str) -> None:
+        if kind == "default":
+            found.add(key)
+
+    visit_build(builder, modrefs, reached=reached)
+    return found
+
+
+def unsupported_targets(builder, modrefs: list[str]) -> list[tuple[str, str]]:
+    """The modules of the build of ``modrefs`` which cannot be built for the
+    target (``targets`` hook): (module, error)."""
+    found: list[tuple[str, str]] = []
+
+    def built(formodule: str, module: str, variant: str) -> None:
+        error = builder.target_error(formodule, module, variant)
+        if error:
+            found.append((module, error))
+
+    visit_build(builder, modrefs, built, deps=builder.get("DEPS") == "yes")
     return found
 
 

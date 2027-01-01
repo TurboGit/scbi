@@ -24,7 +24,7 @@ ALL_HOOKS = (
     "out-of-tree", "modules", "aggregate", "propagate-version", "build-depends",
     "tests-depends", "depends", "external-env", "build-env", "tests-env", "env",
     "setup", "config-options", "config", "build", "install", "wrapup", "prefix",
-    "tests", "run", "license", "isolate",
+    "tests", "run", "license", "targets", "isolate",
 )
 
 #  Kinds
@@ -81,6 +81,9 @@ _SPECS = [
     HookSpec("run", COMMAND, cumulative=True),
     #  license: the SPDX license expression of the module (SBOM)
     HookSpec("license", VALUE, ()),
+    #  targets: the target triplets (shell patterns) the module can be
+    #  built for
+    HookSpec("targets", VALUE, ()),
     #  isolate: paths bound in the namespace of --check-deps:isolate,
     #  network (kept), or none (not isolated)
     HookSpec("isolate", VALUE, cumulative=True),
@@ -126,6 +129,8 @@ DESCRIPTIONS = {
     "tests": "Runs the testsuite of the module (--tests).",
     "run": "The command line run by scbi shell --run without argument.",
     "license": "The license of the module, an SPDX expression (MIT, GPL-2.0-or-later...): scbi show --sbom.",
+    "targets": "The targets the module can be built for, shell patterns of the target triplet: \"*mingw*\","
+               " \"x86_64-*\" (default: all); an error before any build for another target.",
     "isolate": "--check-deps:isolate: the paths outside the sandbox used by the build, bound read-write in"
                " its namespace; network: the network kept; or none: not isolated.",
     "plugin": "The name of the plug-in (optional): it must match the file name.",
@@ -164,7 +169,7 @@ FINAL_STEP = HookSpec(
 #  between its pre- and post- hooks), others, meta-modules
 HEADER_KEYS = ("plugin", "replaces", "inherit", "with-variants", "vars", "functions", "variants")
 _ORDER = (
-    "license",
+    "license", "targets",
     "modules", "aggregate", "propagate-version", "plan",
     "vcs", "archive", "archive-sha256", "patches", "source-tree",
     "depends", "build-depends", "tests-depends",

@@ -1165,7 +1165,7 @@ So a module is built again when a hook, a function or a variable it uses changes
 	\item a comment, the formatting, the order of the keys (hooks, variables, functions, qualifiers);
 	\item a hook of another variant, a guarded item or a branch (\code{elif}, \code{else}) not selected;
 	\item the \code{env} hook of the module: it is the environment of the modules depending on it, so these modules are built again, not the module itself;
-	\item the hooks not run by the build: \code{tests}, \code{pre-tests}, \code{post-tests}, \code{tests-env}, \code{tests-depends}, \code{run}, \code{license}, \code{isolate} and \code{archive-sha256}. The functions and variables of the plug-in do count, even when only these hooks use them;
+	\item the hooks not run by the build: \code{tests}, \code{pre-tests}, \code{post-tests}, \code{tests-env}, \code{tests-depends}, \code{run}, \code{license}, \code{targets}, \code{isolate} and \code{archive-sha256}. The functions and variables of the plug-in do count, even when only these hooks use them;
 	\item the order of the dependencies. This order matters when the \code{env} hooks of two dependencies set the same variable: use \ddash{}force after swapping them.
 \end{itemize}
 
@@ -2661,6 +2661,7 @@ the hooks of a module; the ones of the meta-modules are in
 	\code{version} & command & displays the version of the installed module \\
 	\code{license} & value & the license \\
 	\code{only-explicit-build} & value & built only when named on the command line \\
+	\code{targets} & value & the targets the module can be built for \\
 	\code{isolate} * & value & the exceptions to \ddash{}check-deps:isolate \\
 \end{tabularx}
 
@@ -3103,6 +3104,36 @@ The license of the module, as an SPDX license expression (\code{MIT}, \code{GPL-
 Example:
 \begin{lstlisting}[language={yaml}]
 license: LGPL-2.1-or-later
+\end{lstlisting}
+
+\begin{hook}[hook-targets]{targets}{[<variant>]}{value}
+The targets the module can be built for: shell patterns matched against the whole target triplet (\code{\$SCBI\_TARGET}), for a native build as for a cross build. One matching pattern is enough. Without this hook, or when it gives no pattern, the module can be built for all the targets.
+
+For another target the build stops with an error before any module is built, also when the module is a dependency (with \ddash{}deps) or a module of a meta-module:
+
+\begin{verbatim}
+c-win32ada (FAILED) cannot be built for x86_64-linux-gnu
+   (supported targets: *mingw*), needed by c-wposix
+\end{verbatim}
+
+It is not checked by \ddash{}purge:only and \ddash{}clean-install, which build nothing. It is not part of the build id (\seeref{build-id}): a change does not rebuild the module.
+\hookio{none}{array of patterns, for example
+	\begin{description}
+		\item[*mingw*] Windows, any architecture;
+		\item[x86\_64-*] the x86\_64 architecture, any OS;
+		\item[aarch64-*linux*] Linux on 64-bit ARM only. The triplet has a vendor on some distributions (\code{x86\_64-redhat-linux}): prefer \code{*linux*} to \code{*-linux-gnu}.
+	\end{description}}
+\end{hook}
+
+Example (the quotes are needed, a \code{*} starts an alias in YAML):
+\begin{lstlisting}[language={yaml}]
+targets: '*mingw*'
+\end{lstlisting}
+
+A module which needs such a module on this target only has a guarded dependency:
+\begin{lstlisting}[language={yaml}]
+depends:
+  - if target =~ mingw: c-win32ada
 \end{lstlisting}
 
 \begin{hook}[hook-isolate]{isolate}{[common|<variant>]}{value}
@@ -5041,6 +5072,7 @@ These are errors:
 \begin{itemize}
 	\item an unknown key (the closest known name is given), a wrong qualifier (\code{common} for a non-cumulative hook, a nested \code{cross}), missing fields of \code{vcs} and \code{archive};
 	\item a wrong value of \code{out-of-tree}, \code{only-explicit-build}, \code{aggregate} or \code{propagate-version};
+	\item in \code{targets}, a pattern which matches no target triplet (\code{mingw} for \code{*mingw*});
 	\item an error in a condition, or in a function of a value or of an environment action;
 	\item a level of \code{log} which is not an integer >= 1;
 	\item an option given to a built-in which has none (\code{copy}, \code{delete}, \code{delete-tree}, \code{move}, \code{make-dir}, \code{link-dir}, \code{format-line}, \code{source-refs});
@@ -5165,7 +5197,7 @@ formatting an unsaved buffer). An invalid plug-in is not formatted (see
 	\begin{enumerate}
 		\item \code{plugin}, \code{replaces}, \code{inherit},
 		\code{with-variants}, \code{vars}, \code{functions}, \code{variants},
-		\code{license};
+		\code{license}, \code{targets};
 		\item the meta-module hooks \code{modules}, \code{aggregate},
 		\code{propagate-version}, \code{plan};
 		\item the sources: \code{vcs}, \code{archive}, \code{archive-sha256},

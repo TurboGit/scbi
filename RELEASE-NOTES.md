@@ -68,6 +68,11 @@ feature in detail.
   does not rebuild the module and the modules depending on it; `--tests`
   runs the testsuite of a module up to date too. Their binary keys change
   once.
+- **`targets`** (a new hook): the targets a module can be built for, shell
+  patterns of the target triplet (`'*mingw*'`, `'x86_64-*'`). A build for
+  another target stops with an error before any module is built, also when
+  the module is a dependency or is in a meta-module. `c-win32ada`,
+  `c-wposix`, `c-mingw` and `c-mingw-header` use it.
 - **Archives**:
   - a module with an `archive` hook and no `vcs` hook is built from its
     archive whatever its reference: without a version (`$VERSION` is then

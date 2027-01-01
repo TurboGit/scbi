@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import fnmatch
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -260,6 +262,19 @@ class Builder:
         value = self.hook_value(module, variant, hook) or ""
         value = (value or default).upper()
         return value in ("TRUE", "YES")
+
+    def target_error(self, formodule: str, module: str, variant: str) -> str:
+        """The error when MODULE cannot be built for the target (its
+        ``targets`` hook), "" when it can. Never one when nothing is built
+        (--purge:only, --clean-install)."""
+        if self.get("DO_PURGE") == "only" or self.get("DO_CLEAN_INSTALL") == "yes":
+            return ""
+        patterns = (self.hook_value(module, variant, "targets") or "").split()
+        target = self.get("SCBI_TARGET")
+        if not patterns or any(fnmatch.fnmatchcase(target, p) for p in patterns):
+            return ""
+        needed = "" if formodule == "@root" else f", needed by {re.split('[/:]', formodule)[0]}"
+        return f"cannot be built for {target} (supported targets: {' '.join(patterns)}){needed}"
 
     def load_module(self, module: str, variant: str) -> None:
         """Port of ``load-module``: plug-in loaded, meta/final recorded."""
@@ -628,6 +643,13 @@ class Builder:
             self.progress_next(module, variant)
             self.ilog(module, "%BModule", f"%t{module}%c", "built only if explitly specified")
             return
+
+        #  found before the build (driver.check_targets), except a module of
+        #  a meta-module with a plan hook
+        error = self.target_error(formodule, module, variant)
+        if error:
+            d.log.elog_raw(module, error)
+            raise Exit(1)
 
         self.modules_list.append(module if variant == "default" else f"{module}/{variant}")
         try:

@@ -44,8 +44,8 @@ class ResolveError(Exception):
 #  command of scbi shell --run), its environment for the modules depending
 #  on it (part of their build id, see env_md5), information (license),
 #  checks (the SHA-256 of the archives, the archive itself is in the build
-#  id; the paths of --check-deps:isolate)
-NOT_IN_BUILD_ID = ("env", "license", "archive-sha256", "isolate",
+#  id; the targets supported; the paths of --check-deps:isolate)
+NOT_IN_BUILD_ID = ("env", "license", "targets", "archive-sha256", "isolate",
                    "tests", "pre-tests", "post-tests", "tests-env", "tests-depends", "run")
 
 #  the hooks run from the install on: a change of only these does not

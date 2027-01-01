@@ -189,3 +189,10 @@ build-depends:
     - os@-llvm-$V
 """
     assert format_text("p", out) == out
+
+
+def test_targets():
+    #  the quotes kept (* starts an alias), after the header
+    text = format_text("p", "modules: [a]\ntargets: \"*mingw*\"\nplugin: p\n")
+    assert text.startswith("plugin: p\n\ntargets: '*mingw*'\n\nmodules:")
+    assert format_text("p", text) == text

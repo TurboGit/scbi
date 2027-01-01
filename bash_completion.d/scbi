@@ -33,7 +33,7 @@ _SCBI_SRT_ARGS="${_SCBI_COMMON} --target= --env= -e --build-dir= --plan= --list 
 
 _SCBI_BST_ARGS="${_SCBI_COMMON} --env= -e --build-dir= --plan= --show-key --list --explain --gc --rm --max-size= --older-than= --dry-run --pending --push --retry-failed --binary-store --binary-store:pull --binary-store:no"
 
-_SCBI_HOOKS="((pre|post)-)?(cross-)?(archive|vcs|build-depends|depends|out-of-tree|build-env|env|config|build|install|prefix|tests|tests-depends|config-options|modules|version|only-explicit-build|patches)"
+_SCBI_HOOKS="((pre|post)-)?(cross-)?(archive|vcs|build-depends|depends|out-of-tree|build-env|env|config|build|install|prefix|tests|tests-depends|config-options|modules|version|only-explicit-build|patches|targets)"
 
 _SCBI_MODE=std
 
