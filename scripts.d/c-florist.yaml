@@ -1,0 +1,50 @@
+plugin: c-florist
+
+#  configure always uses the Linux configuration
+targets: '*linux*'
+
+vcs:
+  proxy: default
+  options: none
+  protocol: git
+  url: https://github.com/AdaCore/florist.git
+
+build-depends:
+  - c-sandbox
+  - p-gnat
+  - host@c-gprbuild
+
+env:
+  - add-to-var GPR_PROJECT_PATH $PREFIX/share/gpr
+
+out-of-tree: false
+
+config-options:
+  - --prefix=$PREFIX
+  - --with-build-type=$(get-build-type CONFIGURE Production)
+
+config: ./configure $(config-options)
+
+#  no make -j: the rule generating the sources would run several times at
+#  once, the parallelism is given to gprbuild
+build: make GPRBUILD="gprbuild -j$SCBI_JOBS"
+
+install: make install
+
+version: |-
+  write prj.gpr:
+      with "florist";
+      project prj is
+         for Main use ("main.adb");
+      end prj;
+  write main.adb:
+      with POSIX.Process_Identification;
+      procedure main is
+         n : POSIX.Process_Identification.Process_ID;
+      begin
+         n := POSIX.Process_Identification.Get_Process_ID;
+      end main;
+  if ok("gprbuild -p -q prj.gpr -cargs -gnatwA 2> /dev/null"):
+      echo $VERSION_OK
+  else:
+      echo $VERSION_ERROR
